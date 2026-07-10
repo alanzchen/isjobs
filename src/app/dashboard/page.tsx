@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, FilePlus2, ListChecks, TableProperties } from "lucide-react";
 
 import { listApplicationsForUser, listSubmittedJobsForUser } from "@/lib/db/queries";
-import { requireUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function DashboardPage() {
-  const user = await requireUser();
+  const user = await requirePageUser("/dashboard");
   const [applications, submissions] = await Promise.all([
     listApplicationsForUser(user.id),
     listSubmittedJobsForUser(user.id),

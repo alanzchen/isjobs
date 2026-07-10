@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth";
 import { listSubmittedJobsForUser } from "@/lib/db/queries";
 import { formatDate } from "@/lib/utils";
 
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export default async function SubmissionsPage() {
-  const user = await requireUser();
+  const user = await requirePageUser("/dashboard/submissions");
   const jobs = await listSubmittedJobsForUser(user.id);
 
   return (

@@ -1,8 +1,13 @@
 import { compare, hash } from "bcryptjs";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { registerWithPassword, signInWithPassword } from "@/lib/auth";
+import {
+  registerWithPassword,
+  requirePageUser,
+  signInWithPassword,
+} from "@/lib/auth";
 import { createUser, findUserByEmail } from "@/lib/db/queries";
 
 vi.mock("bcryptjs", () => ({
@@ -12,6 +17,15 @@ vi.mock("bcryptjs", () => ({
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+  redirect: vi.fn((destination: string) => {
+    throw new Error(`NEXT_REDIRECT:${destination}`);
+  }),
 }));
 
 vi.mock("@/lib/db/queries", () => ({
@@ -27,6 +41,7 @@ describe("password authentication", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(cookies).mockResolvedValue({
+      get: vi.fn(() => undefined),
       set: vi.fn(),
     } as never);
   });
@@ -71,5 +86,15 @@ describe("password authentication", () => {
       email: "maya@example.com",
       passwordHash: "password-hash",
     });
+  });
+
+  it("redirects signed-out page requests to a validated return path", async () => {
+    await expect(requirePageUser("/dashboard/tracker")).rejects.toThrow(
+      "NEXT_REDIRECT:/sign-in?returnTo=%2Fdashboard%2Ftracker",
+    );
+
+    expect(redirect).toHaveBeenCalledWith(
+      "/sign-in?returnTo=%2Fdashboard%2Ftracker",
+    );
   });
 });

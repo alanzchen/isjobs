@@ -5,7 +5,7 @@ import { Database, Plus } from "lucide-react";
 import { moveApplicationStatusAction } from "@/app/actions/applications";
 import { TrackerView } from "@/components/tracker-view";
 import { Button } from "@/components/ui/button";
-import { requireUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth";
 import { listApplicationsForUser } from "@/lib/db/queries";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export default async function TrackerPage() {
-  const user = await requireUser();
+  const user = await requirePageUser("/dashboard/tracker");
   const applications = await listApplicationsForUser(user.id);
 
   return (

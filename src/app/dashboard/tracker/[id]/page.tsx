@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { requireUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth";
 import { getApplicationForUser, listApplicationEvents } from "@/lib/db/queries";
 import { applicationStatuses } from "@/lib/domain";
 import { coalesceTimelineEvents, splitStatusChangeBody } from "@/lib/timeline";
@@ -26,8 +26,8 @@ export default async function TrackerDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await requireUser();
   const { id } = await params;
+  const user = await requirePageUser(`/dashboard/tracker/${id}`);
   const [application, events] = await Promise.all([
     getApplicationForUser(id, user.id),
     listApplicationEvents(id, user.id),

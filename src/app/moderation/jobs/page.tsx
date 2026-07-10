@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireModerator } from "@/lib/auth";
+import { requirePageModerator } from "@/lib/auth";
 import { listModerationJobs } from "@/lib/db/queries";
 import { formatDate } from "@/lib/utils";
 
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ModerationJobsPage() {
-  const user = await requireModerator();
+  const user = await requirePageModerator("/moderation/jobs");
   const jobs = await listModerationJobs(user);
 
   return (

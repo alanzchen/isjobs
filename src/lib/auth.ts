@@ -1,6 +1,7 @@
 import { compare, hash } from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 
 import {
   createSession,
@@ -11,7 +12,7 @@ import {
   userHasSeasonModeratorGrant,
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
-import { canModerateJobs } from "@/lib/domain";
+import { canModerateJobs, safeReturnTo } from "@/lib/domain";
 
 const sessionCookieName = "isjobs_session";
 const sessionMaxAgeSeconds = 60 * 60 * 24 * 30;
@@ -34,10 +35,27 @@ export async function requireUser(): Promise<PublicUser> {
   return user;
 }
 
+export async function requirePageUser(returnTo = "/dashboard"): Promise<PublicUser> {
+  const user = await getCurrentUser();
+  if (!user) {
+    const destination = safeReturnTo(returnTo);
+    redirect(`/sign-in?returnTo=${encodeURIComponent(destination)}`);
+  }
+  return user;
+}
+
 export async function requireModerator(): Promise<PublicUser> {
   const user = await requireUser();
   if (!canModerateJobs(user.role) && !(await userHasSeasonModeratorGrant(user.id))) {
     throw new Error("You do not have permission to moderate jobs");
+  }
+  return user;
+}
+
+export async function requirePageModerator(returnTo = "/moderation/jobs"): Promise<PublicUser> {
+  const user = await requirePageUser(returnTo);
+  if (!canModerateJobs(user.role) && !(await userHasSeasonModeratorGrant(user.id))) {
+    notFound();
   }
   return user;
 }
