@@ -1,5 +1,6 @@
 import type { JobRecord } from "@/lib/db/types";
 import type { JobType, Region } from "@/lib/domain";
+import type { PublicJobRecord } from "@/lib/public-records";
 
 export type PublicJobFilters = {
   q?: string;
@@ -51,7 +52,7 @@ export function filterPublishedJobs(
   });
 }
 
-export function buildJobsCsv(jobs: JobRecord[]): string {
+export function buildJobsCsv(jobs: PublicJobRecord[]): string {
   const rows = [
     jobsCsvHeaders,
     ...jobs.map((job) => [
@@ -71,5 +72,6 @@ export function buildJobsCsv(jobs: JobRecord[]): string {
 }
 
 function csvCell(value: string): string {
-  return `"${value.replaceAll('"', '""')}"`;
+  const neutralized = /^[\t\r\n ]*[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${neutralized.replaceAll('"', '""')}"`;
 }

@@ -60,6 +60,18 @@ describe("public job records", () => {
       ].join("\n"),
     );
   });
+
+  it.each([
+    "=2+2",
+    "+SUM(1,2)",
+    "-10+20",
+    "@SUM(1,2)",
+    " \t=WEBSERVICE(\"https://evil.example\")",
+  ])("neutralizes spreadsheet formula payload %s", (positionName) => {
+    const csv = buildJobsCsv([makeJob({ positionName })]);
+
+    expect(csv.split("\n")[1]).toContain(`"'${positionName.replaceAll('"', '""')}"`);
+  });
 });
 
 function makeJob(overrides: Partial<JobRecord>): JobRecord {

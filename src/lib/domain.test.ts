@@ -9,6 +9,8 @@ import {
   detectDuplicateJob,
   jobSubmissionSchema,
   jobTypes,
+  passwordSchema,
+  safeReturnTo,
   nextApplicationStatus,
   slugifyJob,
 } from "@/lib/domain";
@@ -33,6 +35,12 @@ describe("job identity", () => {
   it("canonicalizes URLs for duplicate checks", () => {
     expect(canonicalizeUrl(" HTTPS://Example.edu/jobs/42/?utm_source=list#apply ")).toBe(
       "https://example.edu/jobs/42",
+    );
+  });
+
+  it("preserves non-default ports while canonicalizing URLs", () => {
+    expect(canonicalizeUrl("https://Example.edu:8443/jobs/42/?utm_source=list#apply")).toBe(
+      "https://example.edu:8443/jobs/42",
     );
   });
 
@@ -112,6 +120,46 @@ describe("application lifecycle", () => {
 });
 
 describe("form validation", () => {
+  it.each(["javascript:alert(1)", "data:text/html,hello", "ftp://example.edu/job"])(
+    "rejects non-HTTP job URL %s",
+    (url) => {
+      expect(
+        jobSubmissionSchema.safeParse({
+          positionName: "Assistant Professor",
+          university: "Example University",
+          url,
+          type: ["Assistant Professor"],
+          tenureTrack: "tenure_track",
+          region: "North America",
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it("rejects malformed IDs and impossible calendar dates", () => {
+    expect(
+      applicationSchema.safeParse({
+        jobId: "not-a-uuid",
+        status: "applied",
+        priority: "high",
+        deadline: "2026-02-31",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("bounds bcrypt passwords by UTF-8 byte length", () => {
+    expect(passwordSchema.safeParse("short").success).toBe(false);
+    expect(passwordSchema.safeParse("correct horse battery staple").success).toBe(true);
+    expect(passwordSchema.safeParse("é".repeat(37)).success).toBe(false);
+  });
+
+  it("accepts only safe same-origin relative return paths", () => {
+    expect(safeReturnTo("/jobs/example?tracked=1")).toBe("/jobs/example?tracked=1");
+    expect(safeReturnTo("//evil.example/path")).toBe("/dashboard");
+    expect(safeReturnTo("https://evil.example/path")).toBe("/dashboard");
+    expect(safeReturnTo("/\\evil.example/path")).toBe("/dashboard");
+  });
+
   it("models open-rank roles as Assistant and Associate multi-selects", () => {
     expect(jobTypes).not.toContain("Open Rank");
 
@@ -155,7 +203,7 @@ describe("form validation", () => {
 
   it("requires enough application tracker detail to be useful", () => {
     const result = applicationSchema.safeParse({
-      jobId: "job_1",
+      jobId: "550e8400-e29b-41d4-a716-446655440000",
       status: "applied",
       priority: "high",
       deadline: "2026-10-01",

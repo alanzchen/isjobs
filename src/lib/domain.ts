@@ -48,29 +48,54 @@ export type ApplicationStatus = (typeof applicationStatuses)[number];
 export const applicationPriorities = ["low", "medium", "high"] as const;
 export type ApplicationPriority = (typeof applicationPriorities)[number];
 
+const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+export const httpUrlSchema = z
+  .string()
+  .trim()
+  .max(2048, "URL is too long")
+  .url("A valid URL is required")
+  .refine((value) => {
+    const protocol = new URL(value).protocol;
+    return protocol === "http:" || protocol === "https:";
+  }, "Only HTTP and HTTPS URLs are allowed");
+
+export const optionalHttpUrlSchema = z.union([z.literal(""), httpUrlSchema]);
+export const uuidSchema = z.string().trim().uuid("A valid identifier is required");
+export const emailSchema = z.string().trim().toLowerCase().max(254).email("Enter a valid email address");
+export const passwordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters")
+  .refine((value) => new TextEncoder().encode(value).length <= 72, "Password must be at most 72 bytes");
+export const isoDateSchema = z
+  .string()
+  .trim()
+  .refine(isValidIsoDate, "Enter a valid date in YYYY-MM-DD format");
+export const optionalIsoDateSchema = z.union([z.literal(""), isoDateSchema]);
+
 export const jobSubmissionSchema = z.object({
-  seasonId: z.string().trim().optional().default(""),
-  universityId: z.string().trim().optional().default(""),
-  positionName: z.string().trim().min(3, "Position name is required"),
-  university: z.string().trim().min(2, "University is required"),
-  schoolDepartment: z.string().trim().optional().default(""),
-  url: z.string().trim().url("A valid job URL is required"),
+  seasonId: z.union([z.literal(""), uuidSchema]).optional().default(""),
+  universityId: z.union([z.literal(""), uuidSchema]).optional().default(""),
+  positionName: z.string().trim().min(3, "Position name is required").max(200),
+  university: z.string().trim().min(2, "University is required").max(200),
+  schoolDepartment: z.string().trim().max(300).optional().default(""),
+  url: httpUrlSchema,
   type: z.array(z.enum(jobTypes)).min(1, "Select at least one job type"),
   tenureTrack: z.enum(tenureTracks),
-  deadline: z.string().trim().optional().default(""),
+  deadline: optionalIsoDateSchema.optional().default(""),
   region: z.enum(regions),
   submitterAnonymous: z.boolean().optional().default(false),
 });
 export type JobSubmissionInput = z.infer<typeof jobSubmissionSchema>;
 
 export const applicationSchema = z.object({
-  jobId: z.string().trim().min(1).optional(),
-  externalTitle: z.string().trim().optional(),
-  externalOrganization: z.string().trim().optional(),
-  externalUrl: z.string().trim().url().optional().or(z.literal("")),
+  jobId: uuidSchema.optional(),
+  externalTitle: z.string().trim().max(200).optional(),
+  externalOrganization: z.string().trim().max(200).optional(),
+  externalUrl: optionalHttpUrlSchema.optional(),
   status: z.enum(applicationStatuses),
   priority: z.enum(applicationPriorities).default("medium"),
-  deadline: z.string().trim().optional().default(""),
+  deadline: optionalIsoDateSchema.optional().default(""),
   notes: z.string().trim().max(5000).optional().default(""),
 });
 export type ApplicationInput = z.infer<typeof applicationSchema>;
@@ -109,7 +134,25 @@ export function canonicalizeUrl(rawUrl: string): string {
   url.hostname = url.hostname.toLowerCase();
   const query = url.searchParams.toString();
   const path = url.pathname.replace(/\/+$/, "");
-  return `${url.protocol}//${url.hostname}${path}${query ? `?${query}` : ""}`;
+  return `${url.protocol}//${url.host}${path}${query ? `?${query}` : ""}`;
+}
+
+export function safeReturnTo(value: string | null | undefined, fallback = "/dashboard"): string {
+  const candidate = value?.trim();
+  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//") || candidate.includes("\\")) {
+    return fallback;
+  }
+
+  try {
+    const base = new URL("https://isjobs.invalid");
+    const resolved = new URL(candidate, base);
+    if (resolved.origin !== base.origin || !resolved.pathname.startsWith("/")) {
+      return fallback;
+    }
+    return `${resolved.pathname}${resolved.search}`;
+  } catch {
+    return fallback;
+  }
 }
 
 export function detectDuplicateJob<T extends JobIdentity>(
@@ -183,4 +226,13 @@ function normalizeText(value: string): string {
 
 function isTerminalStatus(status: ApplicationStatus): boolean {
   return status === "accepted" || status === "rejected" || status === "withdrawn";
+}
+
+function isValidIsoDate(value: string): boolean {
+  if (!isoDatePattern.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
