@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const [jobs, currentUser, seasons, currentSeason] = await Promise.all([
-    listCurrentSeasonPublishedJobs(),
+    listCurrentSeasonPublishedJobs({ limit: 8 }),
     getCurrentUser(),
     listSeasons(),
     getCurrentSeason(),
@@ -23,7 +23,7 @@ export default async function HomePage() {
   const trackedApplications = currentUser
     ? await listTrackedPublicApplicationsForUser(currentUser.id)
     : [];
-  const latestJobs = jobs.slice(0, 8);
+  const latestJobs = jobs;
   const currentSeasonPath = currentSeason ? `/seasons/${currentSeason.slug}` : "/seasons";
 
   return (

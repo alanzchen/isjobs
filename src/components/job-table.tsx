@@ -12,11 +12,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { JobRecord, PublicUser } from "@/lib/db/types";
+import type { PublicUser } from "@/lib/db/types";
+import type { PublicJobRecord } from "@/lib/public-records";
 import { cn, formatDate, titleize } from "@/lib/utils";
 
 type JobTableProps = {
-  jobs: JobRecord[];
+  jobs: PublicJobRecord[];
   currentUser?: PublicUser;
   trackedApplications?: Array<{ jobId: string; applicationId: string }>;
   showTrackerAction?: boolean;

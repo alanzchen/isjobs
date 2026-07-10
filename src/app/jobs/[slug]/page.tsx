@@ -6,14 +6,14 @@ import { trackPublicJobAction } from "@/app/actions/applications";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
-import { getApplicationForPublicJob, getJobBySlug } from "@/lib/db/queries";
+import { getApplicationForPublicJob, getPublishedJobBySlug } from "@/lib/db/queries";
 import { formatDate, titleize } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 export default async function JobDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [job, currentUser] = await Promise.all([getJobBySlug(slug), getCurrentUser()]);
+  const [job, currentUser] = await Promise.all([getPublishedJobBySlug(slug), getCurrentUser()]);
   if (!job) {
     notFound();
   }

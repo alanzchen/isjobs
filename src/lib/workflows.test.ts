@@ -99,13 +99,14 @@ describe("job submission workflow", () => {
 
 describe("application tracker workflow", () => {
   it("creates a default private tracker record from a public job", () => {
+    const jobId = "550e8400-e29b-41d4-a716-446655440000";
     const result = createPublicJobApplicationDraft({
       actor: { id: "user_1", role: "member" },
-      jobId: "job_1",
+      jobId,
     });
 
     expect(result.userId).toBe("user_1");
-    expect(result.jobId).toBe("job_1");
+    expect(result.jobId).toBe(jobId);
     expect(result.status).toBe("saved");
     expect(result.priority).toBe("medium");
     expect(result.externalTitle).toBe("");
@@ -116,7 +117,7 @@ describe("application tracker workflow", () => {
     const result = createApplicationDraft({
       actor: { id: "user_1", role: "member" },
       input: {
-        jobId: "job_1",
+        jobId: "550e8400-e29b-41d4-a716-446655440000",
         status: "saved",
         priority: "medium",
         deadline: "2026-10-01",

@@ -1,5 +1,7 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -87,9 +89,24 @@ export async function moveApplicationStatusAction(
   } catch (error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : "Unable to move application status",
+      message: publicApplicationMutationError(error),
     };
   }
+}
+
+function publicApplicationMutationError(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  if (
+    message === "Application not found" ||
+    message === "Application changed before this update completed" ||
+    message.startsWith("Cannot move an application")
+  ) {
+    return message;
+  }
+
+  const correlationId = randomUUID();
+  console.error("Unexpected application status mutation failure", { correlationId, error });
+  return `Unable to move application status. Reference: ${correlationId}`;
 }
 
 function emptyToUndefined(value: string): string | undefined {

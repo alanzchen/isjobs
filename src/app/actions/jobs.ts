@@ -5,14 +5,12 @@ import { redirect } from "next/navigation";
 
 import { requireModerator, requireUser } from "@/lib/auth";
 import {
-  approveJob,
-  archiveJob,
   findUniversityByNameOrAlias,
   getCurrentSeason,
   getExistingJobIdentities,
   insertApplication,
   insertJobSubmission,
-  rejectJob,
+  moderateJob,
 } from "@/lib/db/queries";
 import { createJobSubmission, createPrivateJobApplicationDraft } from "@/lib/workflows";
 
@@ -62,7 +60,7 @@ export async function submitJobAction(formData: FormData): Promise<void> {
 
 export async function approveJobAction(formData: FormData): Promise<void> {
   const user = await requireModerator();
-  await approveJob(String(formData.get("jobId") ?? ""), user.id);
+  await moderateJob({ action: "approve", actor: user, jobId: String(formData.get("jobId") ?? "") });
   revalidatePath("/");
   revalidatePath("/jobs");
   revalidatePath("/moderation/jobs");
@@ -70,13 +68,13 @@ export async function approveJobAction(formData: FormData): Promise<void> {
 
 export async function rejectJobAction(formData: FormData): Promise<void> {
   const user = await requireModerator();
-  await rejectJob(String(formData.get("jobId") ?? ""), user.id);
+  await moderateJob({ action: "reject", actor: user, jobId: String(formData.get("jobId") ?? "") });
   revalidatePath("/moderation/jobs");
 }
 
 export async function archiveJobAction(formData: FormData): Promise<void> {
   const user = await requireModerator();
-  await archiveJob(String(formData.get("jobId") ?? ""), user.id);
+  await moderateJob({ action: "archive", actor: user, jobId: String(formData.get("jobId") ?? "") });
   revalidatePath("/");
   revalidatePath("/jobs");
   revalidatePath("/moderation/jobs");

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getCurrentSeason, listCurrentSeasonPublishedJobs } from "@/lib/db/queries";
-import { toPublicJobRecord, toPublicSeasonRecord } from "@/lib/public-records";
+import { toPublicSeasonRecord } from "@/lib/public-records";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export async function GET() {
   ]);
   return NextResponse.json({
     season: season ? toPublicSeasonRecord(season) : null,
-    jobs: jobs.map(toPublicJobRecord),
+    jobs,
     count: jobs.length,
   });
 }

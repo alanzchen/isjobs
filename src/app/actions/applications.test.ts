@@ -66,4 +66,24 @@ describe("moveApplicationStatusAction", () => {
 
     expect(result).toEqual({ ok: false, message: "Application not found" });
   });
+
+  it("hides unexpected persistence details behind a correlation reference", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(moveApplicationStatus).mockRejectedValue(
+      new Error('duplicate key value violates unique constraint "applications_pkey"'),
+    );
+
+    const result = await moveApplicationStatusAction("app_1", "interview");
+
+    expect(result).toEqual({
+      ok: false,
+      message: expect.stringMatching(/^Unable to move application status\. Reference: [0-9a-f-]+$/),
+    });
+    if (result.ok) {
+      throw new Error("Expected the move to fail");
+    }
+    expect(result.message).not.toContain("duplicate key");
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
+  });
 });

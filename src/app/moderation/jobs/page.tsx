@@ -16,8 +16,8 @@ import { formatDate } from "@/lib/utils";
 export const dynamic = "force-dynamic";
 
 export default async function ModerationJobsPage() {
-  await requireModerator();
-  const jobs = await listModerationJobs();
+  const user = await requireModerator();
+  const jobs = await listModerationJobs(user);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">

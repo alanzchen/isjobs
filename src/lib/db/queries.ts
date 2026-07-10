@@ -1,13 +1,15 @@
+import type postgres from "postgres";
+
 import {
   canonicalizeUrl,
-  correctApplicationStatus,
+  canModerateJobs,
   nextApplicationStatus,
   type ApplicationStatus,
   type JobIdentity,
   type JobType,
   type Region,
 } from "@/lib/domain";
-import { getSql, hasDatabaseUrl } from "@/lib/db/client";
+import { getSql, hasDatabaseUrl, shouldUseSampleData } from "@/lib/db/client";
 import {
   sampleJobs,
   sampleSeasons,
@@ -22,10 +24,13 @@ import type {
   SeasonMaintainerRecord,
   SeasonRecord,
   UserRecord,
-  UniversityAliasRecord,
   UniversityRecord,
 } from "@/lib/db/types";
 import { filterPublishedJobs, type PublicJobFilters } from "@/lib/job-records";
+import {
+  toPublicJobRecord,
+  type PublicJobRecord,
+} from "@/lib/public-records";
 import { compareSeasonsDescending, resolveCurrentSeason } from "@/lib/seasons";
 import { buildStatusChangeBody } from "@/lib/timeline";
 import {
@@ -35,10 +40,16 @@ import {
 } from "@/lib/universities";
 import type { ApplicationDraft, JobSubmissionResult } from "@/lib/workflows";
 
-export type JobFilters = PublicJobFilters;
+export type JobFilters = PublicJobFilters & { limit?: number };
+
+const defaultPublicJobLimit = 500;
+const maximumPublicJobLimit = 1000;
+
+type SqlExecutor = postgres.Sql | postgres.TransactionSql;
+type ModerationAction = "approve" | "archive" | "reject";
 
 export async function listSeasons(): Promise<SeasonRecord[]> {
-  if (!hasDatabaseUrl()) {
+  if (shouldUseSampleData()) {
     return [...sampleSeasons].sort(compareSeasonsDescending);
   }
 
@@ -75,12 +86,17 @@ export async function getCurrentSeason(date = new Date()): Promise<SeasonRecord 
   return resolveCurrentSeason(await listSeasons(), date);
 }
 
-export async function listPublishedJobs(filters: JobFilters = {}): Promise<JobRecord[]> {
-  if (!hasDatabaseUrl()) {
-    return filterPublishedJobs(sampleJobs, filters);
+export async function listPublishedJobs(filters: JobFilters = {}): Promise<PublicJobRecord[]> {
+  const limit = clampPublicJobLimit(filters.limit);
+  if (shouldUseSampleData()) {
+    return filterPublishedJobs(sampleJobs, filters).slice(0, limit).map(toPublicJobRecord);
   }
 
   const sql = getSql();
+  const seasonSlug = filters.seasonSlug?.trim() || null;
+  const query = filters.q?.trim() || null;
+  const types = filters.types ?? [];
+  const regions = filters.regions ?? [];
   const rows = await sql`
     select
       jobs.*,
@@ -91,13 +107,24 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<JobRe
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
-    where status = 'published'
-    order by deadline nulls last, created_at desc
+    where jobs.status = 'published'
+      and (${seasonSlug}::text is null or seasons.slug = ${seasonSlug})
+      and (
+        ${query}::text is null
+        or to_tsvector(
+          'english',
+          jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+        ) @@ websearch_to_tsquery('english', ${query})
+      )
+      and (${types.length} = 0 or jobs.job_types && ${types}::text[])
+      and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
+    order by jobs.deadline nulls last, jobs.created_at desc
+    limit ${limit}
   `;
-  return filterPublishedJobs(rows.map(mapJob), filters);
+  return rows.map(mapJob).map(toPublicJobRecord);
 }
 
-export async function listCurrentSeasonPublishedJobs(filters: JobFilters = {}): Promise<JobRecord[]> {
+export async function listCurrentSeasonPublishedJobs(filters: JobFilters = {}): Promise<PublicJobRecord[]> {
   const season = await getCurrentSeason();
   return listPublishedJobs({
     ...filters,
@@ -108,12 +135,12 @@ export async function listCurrentSeasonPublishedJobs(filters: JobFilters = {}): 
 export async function listPublishedJobsForSeason(
   seasonSlug: string,
   filters: Omit<JobFilters, "seasonSlug"> = {},
-): Promise<JobRecord[]> {
+): Promise<PublicJobRecord[]> {
   return listPublishedJobs({ ...filters, seasonSlug });
 }
 
 export async function listUniversityOptions(query = ""): Promise<UniversityOption[]> {
-  if (!hasDatabaseUrl()) {
+  if (shouldUseSampleData()) {
     return searchUniversityOptions({
       universities: sampleUniversities,
       aliases: sampleUniversityAliases,
@@ -122,22 +149,36 @@ export async function listUniversityOptions(query = ""): Promise<UniversityOptio
   }
 
   const sql = getSql();
-  const [universityRows, aliasRows] = await Promise.all([
-    sql`
-      select *
-      from universities
-      order by name
-    `,
-    sql`
-      select *
-      from university_aliases
-      order by alias
-    `,
-  ]);
-  return searchUniversityOptions({
-    universities: universityRows.map(mapUniversity),
-    aliases: aliasRows.map(mapUniversityAlias),
-    query,
+  const normalizedQuery = query.trim();
+  const pattern = normalizedQuery ? `%${normalizedQuery}%` : "%";
+  const rows = await sql`
+    select distinct on (universities.id)
+      universities.*,
+      case when lower(university_aliases.alias) like lower(${pattern})
+        then university_aliases.alias
+        else null
+      end as matched_alias
+    from universities
+    left join university_aliases on university_aliases.university_id = universities.id
+    where lower(universities.name) like lower(${pattern})
+      or lower(universities.city) like lower(${pattern})
+      or lower(universities.state_province) like lower(${pattern})
+      or lower(universities.country) like lower(${pattern})
+      or lower(university_aliases.alias) like lower(${pattern})
+    order by universities.id, universities.name
+    limit 20
+  `;
+  return rows.map((row) => {
+    const university = mapUniversity(row);
+    return {
+      id: university.id,
+      name: university.name,
+      city: university.city,
+      stateProvince: university.stateProvince,
+      country: university.country,
+      region: university.region,
+      ...(row.matched_alias ? { matchedAlias: String(row.matched_alias) } : {}),
+    };
   });
 }
 
@@ -145,7 +186,7 @@ export async function getUniversityById(universityId: string): Promise<Universit
   if (!universityId.trim()) {
     return undefined;
   }
-  if (!hasDatabaseUrl()) {
+  if (shouldUseSampleData()) {
     return sampleUniversities.find((university) => university.id === universityId);
   }
 
@@ -164,21 +205,38 @@ export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<
   if (!query) {
     return undefined;
   }
-  const [universities, aliases] = hasDatabaseUrl()
-    ? await listUniversitiesAndAliasesFromDb()
-    : [sampleUniversities, sampleUniversityAliases] as const;
+  if (!hasDatabaseUrl()) {
+    if (!shouldUseSampleData()) {
+      return undefined;
+    }
+    const universities = sampleUniversities;
+    const aliases = sampleUniversityAliases;
 
-  const canonical = universities.find((university) => sameUniversityText(university.name, query));
-  if (canonical) {
-    return canonical;
+    const canonical = universities.find((university) => sameUniversityText(university.name, query));
+    if (canonical) {
+      return canonical;
+    }
+
+    const alias = aliases.find((candidate) => sameUniversityText(candidate.alias, query));
+    return alias ? universities.find((university) => university.id === alias.universityId) : undefined;
   }
 
-  const alias = aliases.find((candidate) => sameUniversityText(candidate.alias, query));
-  return alias ? universities.find((university) => university.id === alias.universityId) : undefined;
+  const sql = getSql();
+  const rows = await sql`
+    select universities.*
+    from universities
+    left join university_aliases on university_aliases.university_id = universities.id
+    where lower(universities.name) = lower(${query})
+      or lower(university_aliases.alias) = lower(${query})
+    order by case when lower(universities.name) = lower(${query}) then 0 else 1 end
+    limit 1
+  `;
+  return rows[0] ? mapUniversity(rows[0]) : undefined;
 }
 
-export async function listModerationJobs(): Promise<JobRecord[]> {
+export async function listModerationJobs(user: PublicUser): Promise<JobRecord[]> {
   const sql = getSql();
+  const globallyAuthorized = canModerateJobs(user.role);
   const rows = await sql`
     select
       jobs.*,
@@ -189,7 +247,16 @@ export async function listModerationJobs(): Promise<JobRecord[]> {
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
-    where status in ('pending', 'published')
+    where jobs.status in ('pending', 'published')
+      and (
+        ${globallyAuthorized}
+        or exists (
+          select 1
+          from season_moderators
+          where season_moderators.user_id = ${user.id}
+            and season_moderators.season_id = jobs.season_id
+        )
+      )
     order by created_at desc
   `;
   return rows.map(mapJob);
@@ -197,6 +264,7 @@ export async function listModerationJobs(): Promise<JobRecord[]> {
 
 export async function listSubmittedJobsForUser(userId: string): Promise<JobRecord[]> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return [];
   }
 
@@ -217,9 +285,10 @@ export async function listSubmittedJobsForUser(userId: string): Promise<JobRecor
   return rows.map(mapJob);
 }
 
-export async function getJobBySlug(slug: string): Promise<JobRecord | undefined> {
-  if (!hasDatabaseUrl()) {
-    return sampleJobs.find((job) => job.slug === slug);
+export async function getPublishedJobBySlug(slug: string): Promise<PublicJobRecord | undefined> {
+  if (shouldUseSampleData()) {
+    const job = sampleJobs.find((candidate) => candidate.slug === slug && candidate.status === "published");
+    return job ? toPublicJobRecord(job) : undefined;
   }
 
   const sql = getSql();
@@ -234,13 +303,18 @@ export async function getJobBySlug(slug: string): Promise<JobRecord | undefined>
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
     where jobs.slug = ${slug}
+      and jobs.status = 'published'
     limit 1
   `;
-  return rows[0] ? mapJob(rows[0]) : undefined;
+  return rows[0] ? toPublicJobRecord(mapJob(rows[0])) : undefined;
 }
 
 export async function getExistingJobIdentities(): Promise<JobIdentity[]> {
-  const jobs = hasDatabaseUrl() ? await listAllJobIdentitiesFromDb() : sampleJobs;
+  const jobs = hasDatabaseUrl()
+    ? await listAllJobIdentitiesFromDb()
+    : shouldUseSampleData()
+      ? sampleJobs
+      : [];
   return jobs.map((job) => ({
     id: job.id,
     positionName: job.positionName,
@@ -252,84 +326,102 @@ export async function getExistingJobIdentities(): Promise<JobIdentity[]> {
 
 export async function insertJobSubmission(job: JobSubmissionResult): Promise<JobRecord> {
   const sql = getSql();
-  const rows = await sql`
-    insert into jobs (
-      slug,
-      position_name,
-      season_id,
-      university_id,
-      university,
-      school_department,
-      url,
-      canonical_url,
-      job_types,
-      tenure_track,
-      deadline,
-      region,
-      status,
-      source,
-      submitted_by,
-      submitter_anonymous,
-      approved_by,
-      approved_at
-    )
-    values (
-      ${job.slug},
-      ${job.positionName},
-      ${job.seasonId || null},
-      ${job.universityId || null},
-      ${job.university},
-      ${job.schoolDepartment},
-      ${job.url},
-      ${canonicalizeUrl(job.url)},
-      ${job.type},
-      ${job.tenureTrack},
-      ${job.deadline || null},
-      ${job.region},
-      ${job.status},
-      'user_submission',
-      ${job.submittedBy},
-      ${job.submitterAnonymous},
-      ${job.status === "published" ? job.submittedBy : null},
-      ${job.status === "published" ? new Date() : null}
-    )
-    returning *
-  `;
-  await addAuditLog(job.submittedBy, job.auditAction, "job", rows[0].id, {
-    status: job.status,
-    anonymous: job.submitterAnonymous,
+  return sql.begin(async (transaction) => {
+    const rows = await transaction`
+      insert into jobs (
+        slug,
+        position_name,
+        season_id,
+        university_id,
+        university,
+        school_department,
+        url,
+        canonical_url,
+        job_types,
+        tenure_track,
+        deadline,
+        region,
+        status,
+        source,
+        submitted_by,
+        submitter_anonymous,
+        approved_by,
+        approved_at
+      )
+      values (
+        ${job.slug},
+        ${job.positionName},
+        ${job.seasonId || null},
+        ${job.universityId || null},
+        ${job.university},
+        ${job.schoolDepartment},
+        ${job.url},
+        ${canonicalizeUrl(job.url)},
+        ${job.type},
+        ${job.tenureTrack},
+        ${job.deadline || null},
+        ${job.region},
+        ${job.status},
+        'user_submission',
+        ${job.submittedBy},
+        ${job.submitterAnonymous},
+        ${job.status === "published" ? job.submittedBy : null},
+        ${job.status === "published" ? new Date() : null}
+      )
+      returning *
+    `;
+    await addAuditLogWith(transaction, job.submittedBy, job.auditAction, "job", rows[0].id, {
+      status: job.status,
+      anonymous: job.submitterAnonymous,
+    });
+    return mapJob(rows[0]);
   });
-  return mapJob(rows[0]);
 }
 
-export async function approveJob(jobId: string, actorId: string): Promise<void> {
+export async function moderateJob({
+  action,
+  actor,
+  jobId,
+}: {
+  action: ModerationAction;
+  actor: PublicUser;
+  jobId: string;
+}): Promise<void> {
   const sql = getSql();
-  await sql`
-    update jobs
-    set status = 'published', approved_by = ${actorId}, approved_at = now(), updated_at = now()
-    where id = ${jobId}
-  `;
-  await addAuditLog(actorId, "job.approved", "job", jobId, {});
-}
+  const expectedStatus = action === "archive" ? "published" : "pending";
+  const nextStatus = action === "approve" ? "published" : action === "reject" ? "rejected" : "archived";
+  const globallyAuthorized = canModerateJobs(actor.role);
 
-export async function rejectJob(jobId: string, actorId: string): Promise<void> {
-  const sql = getSql();
-  await sql`
-    update jobs
-    set status = 'rejected', updated_at = now()
-    where id = ${jobId}
-  `;
-  await addAuditLog(actorId, "job.rejected", "job", jobId, {});
-}
-
-export async function archiveJob(jobId: string, actorId: string): Promise<void> {
-  const sql = getSql();
-  await sql`
-    update jobs
-    set status = 'archived', updated_at = now()
-    where id = ${jobId}
-  `;
-  await addAuditLog(actorId, "job.archived", "job", jobId, {});
+  await sql.begin(async (transaction) => {
+    const rows = await transaction`
+      update jobs
+      set
+        status = ${nextStatus},
+        approved_by = case when ${action === "approve"} then ${actor.id}::uuid else approved_by end,
+        approved_at = case when ${action === "approve"} then now() else approved_at end,
+        updated_at = now()
+      where jobs.id = ${jobId}
+        and jobs.status = ${expectedStatus}
+        and (
+          ${globallyAuthorized}
+          or exists (
+            select 1
+            from season_moderators
+            where season_moderators.user_id = ${actor.id}
+              and season_moderators.season_id = jobs.season_id
+          )
+        )
+      returning jobs.id, jobs.season_id, jobs.status
+    `;
+    if (!rows[0]) {
+      throw new Error("Unable to moderate this job");
+    }
+    const auditAction = action === "approve" ? "job.approved" : action === "reject" ? "job.rejected" : "job.archived";
+    await addAuditLogWith(transaction, actor.id, auditAction, "job", jobId, {
+      from: expectedStatus,
+      to: nextStatus,
+    });
+  });
 }
 
 export async function findUserByEmail(email: string): Promise<UserRecord | undefined> {
@@ -345,6 +437,7 @@ export async function findUserByEmail(email: string): Promise<UserRecord | undef
 
 export async function findUserBySessionTokenHash(tokenHash: string): Promise<PublicUser | undefined> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return undefined;
   }
 
@@ -362,6 +455,7 @@ export async function findUserBySessionTokenHash(tokenHash: string): Promise<Pub
 
 export async function userHasSeasonModeratorGrant(userId: string): Promise<boolean> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return false;
   }
 
@@ -411,6 +505,7 @@ export async function createSession({
 
 export async function deleteSession(tokenHash: string): Promise<void> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return;
   }
 
@@ -423,6 +518,7 @@ export async function deleteSession(tokenHash: string): Promise<void> {
 
 export async function listSavedJobFiltersForUser(userId: string): Promise<SavedJobFilterRecord[]> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return [];
   }
 
@@ -460,6 +556,7 @@ export async function insertSavedJobFilter({
 
 export async function deleteSavedJobFilter(filterId: string, userId: string): Promise<void> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return;
   }
 
@@ -473,98 +570,116 @@ export async function deleteSavedJobFilter(filterId: string, userId: string): Pr
 
 export async function insertApplication(application: ApplicationDraft): Promise<ApplicationRecord> {
   const sql = getSql();
-  const rows = await sql`
-    insert into applications (
-      user_id,
-      job_id,
-      external_title,
-      external_organization,
-      external_url,
-      status,
-      priority,
-      deadline,
-      notes
-    )
-    values (
-      ${application.userId},
-      ${application.jobId || null},
-      ${application.externalTitle || ""},
-      ${application.externalOrganization || ""},
-      ${application.externalUrl || ""},
-      ${application.status},
-      ${application.priority},
-      ${application.deadline || null},
-      ${application.notes}
-    )
-    returning *
-  `;
-  await addApplicationEvent(rows[0].id, application.userId, "created", application.notes);
-  await addAuditLog(application.userId, application.auditAction, "application", rows[0].id, {});
-  return mapApplication(rows[0]);
+  return sql.begin(async (transaction) => {
+    const rows = await transaction`
+      insert into applications (
+        user_id,
+        job_id,
+        external_title,
+        external_organization,
+        external_url,
+        status,
+        priority,
+        deadline,
+        notes
+      )
+      values (
+        ${application.userId},
+        ${application.jobId || null},
+        ${application.externalTitle || ""},
+        ${application.externalOrganization || ""},
+        ${application.externalUrl || ""},
+        ${application.status},
+        ${application.priority},
+        ${application.deadline || null},
+        ${application.notes}
+      )
+      returning *
+    `;
+    await addApplicationEventWith(transaction, rows[0].id, application.userId, "created", application.notes);
+    await addAuditLogWith(
+      transaction,
+      application.userId,
+      application.auditAction,
+      "application",
+      rows[0].id,
+      {},
+    );
+    return mapApplication(rows[0]);
+  });
 }
 
 export async function ensureApplicationForPublicJob(application: ApplicationDraft): Promise<ApplicationRecord> {
-  if (!application.jobId) {
+  const jobId = application.jobId;
+  if (!jobId) {
     throw new Error("Public job is required");
   }
 
-  const existing = await getApplicationForPublicJob(application.userId, application.jobId);
-  if (existing) {
-    return existing;
-  }
-
   const sql = getSql();
-  const jobRows = await sql`
-    select id, deadline
-    from jobs
-    where id = ${application.jobId}
-      and status = 'published'
-    limit 1
-  `;
-  if (!jobRows[0]) {
-    throw new Error("Public job not found");
-  }
-
-  const rows = await sql`
-    insert into applications (
-      user_id,
-      job_id,
-      external_title,
-      external_organization,
-      external_url,
-      status,
-      priority,
-      deadline,
-      notes
-    )
-    values (
-      ${application.userId},
-      ${application.jobId},
-      '',
-      '',
-      '',
-      ${application.status},
-      ${application.priority},
-      ${application.deadline || jobRows[0].deadline || null},
-      ${application.notes}
-    )
-    on conflict (user_id, job_id) where job_id is not null do nothing
-    returning *
-  `;
-
-  if (!rows[0]) {
-    const raced = await getApplicationForPublicJob(application.userId, application.jobId);
-    if (raced) {
-      return raced;
+  return sql.begin(async (transaction) => {
+    const existing = await getApplicationForPublicJobWith(transaction, application.userId, jobId);
+    if (existing) {
+      return existing;
     }
-    throw new Error("Unable to track public job");
-  }
 
-  await addApplicationEvent(rows[0].id, application.userId, "created", "Created from public job database.");
-  await addAuditLog(application.userId, application.auditAction, "application", rows[0].id, {
-    jobId: application.jobId,
+    const jobRows = await transaction`
+      select id, deadline
+      from jobs
+      where id = ${jobId}
+        and status = 'published'
+      limit 1
+    `;
+    if (!jobRows[0]) {
+      throw new Error("Public job not found");
+    }
+
+    const rows = await transaction`
+      insert into applications (
+        user_id,
+        job_id,
+        external_title,
+        external_organization,
+        external_url,
+        status,
+        priority,
+        deadline,
+        notes
+      )
+      values (
+        ${application.userId},
+        ${jobId},
+        '',
+        '',
+        '',
+        ${application.status},
+        ${application.priority},
+        ${application.deadline || jobRows[0].deadline || null},
+        ${application.notes}
+      )
+      on conflict (user_id, job_id) where job_id is not null do nothing
+      returning *
+    `;
+
+    if (!rows[0]) {
+      const raced = await getApplicationForPublicJobWith(transaction, application.userId, jobId);
+      if (raced) {
+        return raced;
+      }
+      throw new Error("Unable to track public job");
+    }
+
+    await addApplicationEventWith(
+      transaction,
+      rows[0].id,
+      application.userId,
+      "created",
+      "Created from public job database.",
+    );
+    await addAuditLogWith(transaction, application.userId, application.auditAction, "application", rows[0].id, {
+      jobId,
+    });
+    return mapApplication(rows[0]);
   });
-  return mapApplication(rows[0]);
 }
 
 export async function getApplicationForPublicJob(
@@ -572,10 +687,18 @@ export async function getApplicationForPublicJob(
   jobId: string,
 ): Promise<ApplicationRecord | undefined> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return undefined;
   }
 
-  const sql = getSql();
+  return getApplicationForPublicJobWith(getSql(), userId, jobId);
+}
+
+async function getApplicationForPublicJobWith(
+  sql: SqlExecutor,
+  userId: string,
+  jobId: string,
+): Promise<ApplicationRecord | undefined> {
   const rows = await sql`
     select
       applications.*,
@@ -597,6 +720,7 @@ export async function listTrackedPublicApplicationsForUser(
   userId: string,
 ): Promise<Array<{ jobId: string; applicationId: string }>> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return [];
   }
 
@@ -615,6 +739,7 @@ export async function listTrackedPublicApplicationsForUser(
 
 export async function listApplicationsForUser(userId: string): Promise<ApplicationRecord[]> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return [];
   }
 
@@ -640,6 +765,7 @@ export async function getApplicationForUser(
   userId: string,
 ): Promise<ApplicationRecord | undefined> {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return undefined;
   }
 
@@ -663,6 +789,7 @@ export async function getApplicationForUser(
 
 export async function listApplicationEvents(applicationId: string, userId: string) {
   if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
     return [];
   }
 
@@ -695,27 +822,12 @@ export async function updateApplicationStatus({
   requestedStatus: ApplicationStatus;
   note: string;
 }): Promise<void> {
-  const application = await getApplicationForUser(applicationId, userId);
-  if (!application) {
-    throw new Error("Application not found");
-  }
-  const status = nextApplicationStatus(application.status, requestedStatus);
-  const sql = getSql();
-  await sql`
-    update applications
-    set status = ${status}, notes = coalesce(nullif(${note}, ''), notes), updated_at = now()
-    where id = ${applicationId}
-      and user_id = ${userId}
-  `;
-  await addApplicationEvent(
+  await changeApplicationStatus({
     applicationId,
     userId,
-    "status_changed",
-    buildStatusChangeBody(application.status, status, note),
-  );
-  await addAuditLog(userId, "application.status_changed", "application", applicationId, {
-    from: application.status,
-    to: status,
+    requestedStatus,
+    note,
+    auditAction: "application.status_changed",
   });
 }
 
@@ -730,33 +842,70 @@ export async function moveApplicationStatus({
   requestedStatus: ApplicationStatus;
   note?: string;
 }): Promise<void> {
-  const application = await getApplicationForUser(applicationId, userId);
-  if (!application) {
-    throw new Error("Application not found");
-  }
-
-  const status = correctApplicationStatus(application.status, requestedStatus);
-  if (status === application.status && !note.trim()) {
-    return;
-  }
-
-  const sql = getSql();
-  await sql`
-    update applications
-    set status = ${status}, notes = coalesce(nullif(${note}, ''), notes), updated_at = now()
-    where id = ${applicationId}
-      and user_id = ${userId}
-  `;
-  await addApplicationEvent(
+  await changeApplicationStatus({
     applicationId,
     userId,
-    "status_changed",
-    buildStatusChangeBody(application.status, status, note),
-  );
-  await addAuditLog(userId, "application.status_moved", "application", applicationId, {
-    from: application.status,
-    to: status,
-    correctionAllowed: true,
+    requestedStatus,
+    note,
+    auditAction: "application.status_moved",
+  });
+}
+
+async function changeApplicationStatus({
+  applicationId,
+  userId,
+  requestedStatus,
+  note,
+  auditAction,
+}: {
+  applicationId: string;
+  userId: string;
+  requestedStatus: ApplicationStatus;
+  note: string;
+  auditAction: string;
+}): Promise<void> {
+  const sql = getSql();
+  await sql.begin(async (transaction) => {
+    const applicationRows = await transaction`
+      select *
+      from applications
+      where id = ${applicationId}
+        and user_id = ${userId}
+      for update
+    `;
+    if (!applicationRows[0]) {
+      throw new Error("Application not found");
+    }
+
+    const application = mapApplication(applicationRows[0]);
+    const status = nextApplicationStatus(application.status, requestedStatus);
+    if (status === application.status && !note.trim()) {
+      return;
+    }
+
+    const updatedRows = await transaction`
+      update applications
+      set status = ${status}, notes = coalesce(nullif(${note}, ''), notes), updated_at = now()
+      where id = ${applicationId}
+        and user_id = ${userId}
+        and status = ${application.status}
+      returning *
+    `;
+    if (!updatedRows[0]) {
+      throw new Error("Application changed before this update completed");
+    }
+
+    await addApplicationEventWith(
+      transaction,
+      applicationId,
+      userId,
+      "status_changed",
+      buildStatusChangeBody(application.status, status, note),
+    );
+    await addAuditLogWith(transaction, userId, auditAction, "application", applicationId, {
+      from: application.status,
+      to: status,
+    });
   });
 }
 
@@ -766,7 +915,16 @@ export async function addApplicationEvent(
   eventType: string,
   body: string,
 ): Promise<void> {
-  const sql = getSql();
+  await addApplicationEventWith(getSql(), applicationId, userId, eventType, body);
+}
+
+async function addApplicationEventWith(
+  sql: SqlExecutor,
+  applicationId: string,
+  userId: string,
+  eventType: string,
+  body: string,
+): Promise<void> {
   await sql`
     insert into application_events (application_id, user_id, event_type, body)
     values (${applicationId}, ${userId}, ${eventType}, ${body})
@@ -780,7 +938,17 @@ export async function addAuditLog(
   entityId: string | null,
   metadata: Record<string, unknown>,
 ): Promise<void> {
-  const sql = getSql();
+  await addAuditLogWith(getSql(), actorId, action, entityType, entityId, metadata);
+}
+
+async function addAuditLogWith(
+  sql: SqlExecutor,
+  actorId: string | null,
+  action: string,
+  entityType: string,
+  entityId: string | null,
+  metadata: Record<string, unknown>,
+): Promise<void> {
   await sql`
     insert into audit_log (actor_id, action, entity_type, entity_id, metadata)
     values (${actorId}, ${action}, ${entityType}, ${entityId}, ${JSON.stringify(metadata)})
@@ -800,27 +968,9 @@ async function listAllJobIdentitiesFromDb(): Promise<JobRecord[]> {
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
     where status in ('pending', 'published')
+    limit 5000
   `;
   return rows.map(mapJob);
-}
-
-async function listUniversitiesAndAliasesFromDb(): Promise<
-  readonly [UniversityRecord[], UniversityAliasRecord[]]
-> {
-  const sql = getSql();
-  const [universityRows, aliasRows] = await Promise.all([
-    sql`
-      select *
-      from universities
-      order by name
-    `,
-    sql`
-      select *
-      from university_aliases
-      order by alias
-    `,
-  ]);
-  return [universityRows.map(mapUniversity), aliasRows.map(mapUniversityAlias)];
 }
 
 function mapUser(row: Record<string, unknown>): UserRecord {
@@ -885,14 +1035,6 @@ function mapUniversity(row: Record<string, unknown>): UniversityRecord {
     region: row.region as Region,
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
-  };
-}
-
-function mapUniversityAlias(row: Record<string, unknown>): UniversityAliasRecord {
-  return {
-    id: String(row.id),
-    universityId: String(row.university_id),
-    alias: String(row.alias),
   };
 }
 
@@ -982,4 +1124,11 @@ function asDate(value: unknown): string {
     return value.toISOString().slice(0, 10);
   }
   return String(value).slice(0, 10);
+}
+
+function clampPublicJobLimit(value: number | undefined): number {
+  if (!Number.isFinite(value)) {
+    return defaultPublicJobLimit;
+  }
+  return Math.min(maximumPublicJobLimit, Math.max(1, Math.trunc(value ?? defaultPublicJobLimit)));
 }
