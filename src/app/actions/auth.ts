@@ -35,8 +35,11 @@ export async function signUpAction(
     return authValidationErrorState(parsed.error, values);
   }
 
-  const limited = await isAuthRateLimited(parsed.data.email);
-  if (limited) {
+  const rateLimit = await checkAuthRateLimit(parsed.data.email);
+  if (rateLimit.outcome === "unavailable") {
+    return unavailableRateLimitState(values, rateLimit.reference);
+  }
+  if (rateLimit.outcome === "limited") {
     return rateLimitedState(values);
   }
 
@@ -78,8 +81,11 @@ export async function signInAction(
     return authValidationErrorState(parsed.error, values);
   }
 
-  const limited = await isAuthRateLimited(parsed.data.email);
-  if (limited) {
+  const rateLimit = await checkAuthRateLimit(parsed.data.email);
+  if (rateLimit.outcome === "unavailable") {
+    return unavailableRateLimitState(values, rateLimit.reference);
+  }
+  if (rateLimit.outcome === "limited") {
     return rateLimitedState(values);
   }
 
@@ -119,7 +125,11 @@ export async function signOutAction(): Promise<void> {
   redirect("/");
 }
 
-async function isAuthRateLimited(email: string): Promise<boolean> {
+type AuthRateLimitCheck =
+  | { outcome: "allowed" | "limited" }
+  | { outcome: "unavailable"; reference: string };
+
+async function checkAuthRateLimit(email: string): Promise<AuthRateLimitCheck> {
   try {
     const requestHeaders = await headers();
     const forwardedAddress = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim();
@@ -133,11 +143,24 @@ async function isAuthRateLimited(email: string): Promise<boolean> {
         }),
       ),
     );
-    return results.some((allowed) => !allowed);
+    return { outcome: results.some((allowed) => !allowed) ? "limited" : "allowed" };
   } catch (error) {
-    console.error("Authentication rate limit check failed", { error });
-    return true;
+    const reference = randomUUID();
+    console.error("Authentication rate limit check failed", { reference, error });
+    return { outcome: "unavailable", reference };
   }
+}
+
+function unavailableRateLimitState(
+  values: AuthActionState["values"],
+  reference: string,
+): AuthActionState {
+  return {
+    status: "error",
+    message: `Unable to verify this request. Reference: ${reference}`,
+    fieldErrors: {},
+    values,
+  };
 }
 
 function rateLimitedState(values: AuthActionState["values"]): AuthActionState {

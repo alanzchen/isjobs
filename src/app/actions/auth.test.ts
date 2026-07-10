@@ -65,6 +65,22 @@ describe("auth actions", () => {
     expect(signInWithPassword).not.toHaveBeenCalled();
   });
 
+  it("fails closed with an operator reference when rate-limit storage is unavailable", async () => {
+    vi.mocked(consumeAuthRateLimit).mockRejectedValue(new Error("database host detail"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const state = await signInAction(
+      initialAuthActionState,
+      makeFormData({ email: "maya@example.com", password: "correct-password" }),
+    );
+
+    expect(state.message).toMatch(/^Unable to verify this request\. Reference: [0-9a-f-]+$/);
+    expect(state.message).not.toContain("database");
+    expect(signInWithPassword).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
+  });
+
   it("uses a generic response for expected invalid credentials", async () => {
     vi.mocked(signInWithPassword).mockRejectedValue(new Error("Invalid email or password"));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
