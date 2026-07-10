@@ -11,6 +11,8 @@ Next.js + Postgres replacement for the IS Jobs public database and private job-m
 
 ## Setup
 
+Node.js 22 or newer and npm 10 are required.
+
 ```bash
 npm install
 cp .env.example .env.local
@@ -18,7 +20,17 @@ npm run db:migrate
 npm run dev
 ```
 
-Without `DATABASE_URL`, public pages render sample jobs so the redesign can be previewed. Auth, submissions, moderation, and application tracking require Postgres.
+During development and tests, public pages can render sample jobs when `DATABASE_URL` is absent. Production requires a reachable Postgres database and fails closed when `DATABASE_URL` is missing. Auth, submissions, moderation, and application tracking always require Postgres.
+
+## Verification
+
+```bash
+npm run check
+```
+
+The release gate runs ESLint, TypeScript, Vitest, a production build, and a production dependency audit. The same gate runs in GitHub Actions.
+
+Local logs, screenshots, browser traces, environment files, and database files are intentionally excluded from Git.
 
 ## Core Routes
 
