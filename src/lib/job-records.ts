@@ -72,6 +72,6 @@ export function buildJobsCsv(jobs: PublicJobRecord[]): string {
 }
 
 function csvCell(value: string): string {
-  const neutralized = /^[\t\r\n ]*[=+\-@]/.test(value) ? `'${value}` : value;
+  const neutralized = /^(?:[\t\r\n]|[\t\r\n ]*[=+\-@])/.test(value) ? `'${value}` : value;
   return `"${neutralized.replaceAll('"', '""')}"`;
 }

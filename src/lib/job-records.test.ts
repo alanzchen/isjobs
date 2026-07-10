@@ -66,11 +66,14 @@ describe("public job records", () => {
     "+SUM(1,2)",
     "-10+20",
     "@SUM(1,2)",
+    "\tTAB-prefixed cell",
+    "\rCR-prefixed cell",
+    "\nLF-prefixed cell",
     " \t=WEBSERVICE(\"https://evil.example\")",
   ])("neutralizes spreadsheet formula payload %s", (positionName) => {
     const csv = buildJobsCsv([makeJob({ positionName })]);
 
-    expect(csv.split("\n")[1]).toContain(`"'${positionName.replaceAll('"', '""')}"`);
+    expect(csv).toContain(`"'${positionName.replaceAll('"', '""')}"`);
   });
 });
 
