@@ -1,0 +1,985 @@
+import {
+  canonicalizeUrl,
+  correctApplicationStatus,
+  nextApplicationStatus,
+  type ApplicationStatus,
+  type JobIdentity,
+  type JobType,
+  type Region,
+} from "@/lib/domain";
+import { getSql, hasDatabaseUrl } from "@/lib/db/client";
+import {
+  sampleJobs,
+  sampleSeasons,
+  sampleUniversities,
+  sampleUniversityAliases,
+} from "@/lib/db/sample-data";
+import type {
+  ApplicationRecord,
+  JobRecord,
+  PublicUser,
+  SavedJobFilterRecord,
+  SeasonMaintainerRecord,
+  SeasonRecord,
+  UserRecord,
+  UniversityAliasRecord,
+  UniversityRecord,
+} from "@/lib/db/types";
+import { filterPublishedJobs, type PublicJobFilters } from "@/lib/job-records";
+import { compareSeasonsDescending, resolveCurrentSeason } from "@/lib/seasons";
+import { buildStatusChangeBody } from "@/lib/timeline";
+import {
+  sameUniversityText,
+  searchUniversityOptions,
+  type UniversityOption,
+} from "@/lib/universities";
+import type { ApplicationDraft, JobSubmissionResult } from "@/lib/workflows";
+
+export type JobFilters = PublicJobFilters;
+
+export async function listSeasons(): Promise<SeasonRecord[]> {
+  if (!hasDatabaseUrl()) {
+    return [...sampleSeasons].sort(compareSeasonsDescending);
+  }
+
+  const sql = getSql();
+  const [seasonRows, maintainerRows] = await Promise.all([
+    sql`
+      select *
+      from seasons
+      order by starts_on desc, slug desc
+    `,
+    sql`
+      select *
+      from season_maintainers
+      order by season_id, display_order, name
+    `,
+  ]);
+  const maintainersBySeasonId = new Map<string, SeasonMaintainerRecord[]>();
+  for (const row of maintainerRows) {
+    const maintainer = mapSeasonMaintainer(row);
+    maintainersBySeasonId.set(maintainer.seasonId, [
+      ...(maintainersBySeasonId.get(maintainer.seasonId) ?? []),
+      maintainer,
+    ]);
+  }
+  return seasonRows.map((row) => mapSeason(row, maintainersBySeasonId.get(String(row.id)) ?? []));
+}
+
+export async function getSeasonBySlug(slug: string): Promise<SeasonRecord | undefined> {
+  const seasons = await listSeasons();
+  return seasons.find((season) => season.slug === slug);
+}
+
+export async function getCurrentSeason(date = new Date()): Promise<SeasonRecord | undefined> {
+  return resolveCurrentSeason(await listSeasons(), date);
+}
+
+export async function listPublishedJobs(filters: JobFilters = {}): Promise<JobRecord[]> {
+  if (!hasDatabaseUrl()) {
+    return filterPublishedJobs(sampleJobs, filters);
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where status = 'published'
+    order by deadline nulls last, created_at desc
+  `;
+  return filterPublishedJobs(rows.map(mapJob), filters);
+}
+
+export async function listCurrentSeasonPublishedJobs(filters: JobFilters = {}): Promise<JobRecord[]> {
+  const season = await getCurrentSeason();
+  return listPublishedJobs({
+    ...filters,
+    seasonSlug: season?.slug,
+  });
+}
+
+export async function listPublishedJobsForSeason(
+  seasonSlug: string,
+  filters: Omit<JobFilters, "seasonSlug"> = {},
+): Promise<JobRecord[]> {
+  return listPublishedJobs({ ...filters, seasonSlug });
+}
+
+export async function listUniversityOptions(query = ""): Promise<UniversityOption[]> {
+  if (!hasDatabaseUrl()) {
+    return searchUniversityOptions({
+      universities: sampleUniversities,
+      aliases: sampleUniversityAliases,
+      query,
+    });
+  }
+
+  const sql = getSql();
+  const [universityRows, aliasRows] = await Promise.all([
+    sql`
+      select *
+      from universities
+      order by name
+    `,
+    sql`
+      select *
+      from university_aliases
+      order by alias
+    `,
+  ]);
+  return searchUniversityOptions({
+    universities: universityRows.map(mapUniversity),
+    aliases: aliasRows.map(mapUniversityAlias),
+    query,
+  });
+}
+
+export async function getUniversityById(universityId: string): Promise<UniversityRecord | undefined> {
+  if (!universityId.trim()) {
+    return undefined;
+  }
+  if (!hasDatabaseUrl()) {
+    return sampleUniversities.find((university) => university.id === universityId);
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select *
+    from universities
+    where id = ${universityId}
+    limit 1
+  `;
+  return rows[0] ? mapUniversity(rows[0]) : undefined;
+}
+
+export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<UniversityRecord | undefined> {
+  const query = nameOrAlias.trim();
+  if (!query) {
+    return undefined;
+  }
+  const [universities, aliases] = hasDatabaseUrl()
+    ? await listUniversitiesAndAliasesFromDb()
+    : [sampleUniversities, sampleUniversityAliases] as const;
+
+  const canonical = universities.find((university) => sameUniversityText(university.name, query));
+  if (canonical) {
+    return canonical;
+  }
+
+  const alias = aliases.find((candidate) => sameUniversityText(candidate.alias, query));
+  return alias ? universities.find((university) => university.id === alias.universityId) : undefined;
+}
+
+export async function listModerationJobs(): Promise<JobRecord[]> {
+  const sql = getSql();
+  const rows = await sql`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where status in ('pending', 'published')
+    order by created_at desc
+  `;
+  return rows.map(mapJob);
+}
+
+export async function listSubmittedJobsForUser(userId: string): Promise<JobRecord[]> {
+  if (!hasDatabaseUrl()) {
+    return [];
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where submitted_by = ${userId}
+    order by created_at desc
+  `;
+  return rows.map(mapJob);
+}
+
+export async function getJobBySlug(slug: string): Promise<JobRecord | undefined> {
+  if (!hasDatabaseUrl()) {
+    return sampleJobs.find((job) => job.slug === slug);
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where jobs.slug = ${slug}
+    limit 1
+  `;
+  return rows[0] ? mapJob(rows[0]) : undefined;
+}
+
+export async function getExistingJobIdentities(): Promise<JobIdentity[]> {
+  const jobs = hasDatabaseUrl() ? await listAllJobIdentitiesFromDb() : sampleJobs;
+  return jobs.map((job) => ({
+    id: job.id,
+    positionName: job.positionName,
+    university: job.university,
+    schoolDepartment: job.schoolDepartment,
+    url: job.url,
+  }));
+}
+
+export async function insertJobSubmission(job: JobSubmissionResult): Promise<JobRecord> {
+  const sql = getSql();
+  const rows = await sql`
+    insert into jobs (
+      slug,
+      position_name,
+      season_id,
+      university_id,
+      university,
+      school_department,
+      url,
+      canonical_url,
+      job_types,
+      tenure_track,
+      deadline,
+      region,
+      status,
+      source,
+      submitted_by,
+      submitter_anonymous,
+      approved_by,
+      approved_at
+    )
+    values (
+      ${job.slug},
+      ${job.positionName},
+      ${job.seasonId || null},
+      ${job.universityId || null},
+      ${job.university},
+      ${job.schoolDepartment},
+      ${job.url},
+      ${canonicalizeUrl(job.url)},
+      ${job.type},
+      ${job.tenureTrack},
+      ${job.deadline || null},
+      ${job.region},
+      ${job.status},
+      'user_submission',
+      ${job.submittedBy},
+      ${job.submitterAnonymous},
+      ${job.status === "published" ? job.submittedBy : null},
+      ${job.status === "published" ? new Date() : null}
+    )
+    returning *
+  `;
+  await addAuditLog(job.submittedBy, job.auditAction, "job", rows[0].id, {
+    status: job.status,
+    anonymous: job.submitterAnonymous,
+  });
+  return mapJob(rows[0]);
+}
+
+export async function approveJob(jobId: string, actorId: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    update jobs
+    set status = 'published', approved_by = ${actorId}, approved_at = now(), updated_at = now()
+    where id = ${jobId}
+  `;
+  await addAuditLog(actorId, "job.approved", "job", jobId, {});
+}
+
+export async function rejectJob(jobId: string, actorId: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    update jobs
+    set status = 'rejected', updated_at = now()
+    where id = ${jobId}
+  `;
+  await addAuditLog(actorId, "job.rejected", "job", jobId, {});
+}
+
+export async function archiveJob(jobId: string, actorId: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    update jobs
+    set status = 'archived', updated_at = now()
+    where id = ${jobId}
+  `;
+  await addAuditLog(actorId, "job.archived", "job", jobId, {});
+}
+
+export async function findUserByEmail(email: string): Promise<UserRecord | undefined> {
+  const sql = getSql();
+  const rows = await sql`
+    select *
+    from users
+    where lower(email) = lower(${email})
+    limit 1
+  `;
+  return rows[0] ? mapUser(rows[0]) : undefined;
+}
+
+export async function findUserBySessionTokenHash(tokenHash: string): Promise<PublicUser | undefined> {
+  if (!hasDatabaseUrl()) {
+    return undefined;
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select users.*
+    from sessions
+    join users on users.id = sessions.user_id
+    where sessions.token_hash = ${tokenHash}
+      and sessions.expires_at > now()
+    limit 1
+  `;
+  return rows[0] ? stripPassword(mapUser(rows[0])) : undefined;
+}
+
+export async function userHasSeasonModeratorGrant(userId: string): Promise<boolean> {
+  if (!hasDatabaseUrl()) {
+    return false;
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select 1
+    from season_moderators
+    where user_id = ${userId}
+    limit 1
+  `;
+  return Boolean(rows[0]);
+}
+
+export async function createUser({
+  name,
+  email,
+  passwordHash,
+}: {
+  name: string;
+  email: string;
+  passwordHash: string;
+}): Promise<PublicUser> {
+  const sql = getSql();
+  const rows = await sql`
+    insert into users (name, email, password_hash)
+    values (${name}, ${email}, ${passwordHash})
+    returning *
+  `;
+  return stripPassword(mapUser(rows[0]));
+}
+
+export async function createSession({
+  userId,
+  tokenHash,
+  expiresAt,
+}: {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+}): Promise<void> {
+  const sql = getSql();
+  await sql`
+    insert into sessions (user_id, token_hash, expires_at)
+    values (${userId}, ${tokenHash}, ${expiresAt})
+  `;
+}
+
+export async function deleteSession(tokenHash: string): Promise<void> {
+  if (!hasDatabaseUrl()) {
+    return;
+  }
+
+  const sql = getSql();
+  await sql`
+    delete from sessions
+    where token_hash = ${tokenHash}
+  `;
+}
+
+export async function listSavedJobFiltersForUser(userId: string): Promise<SavedJobFilterRecord[]> {
+  if (!hasDatabaseUrl()) {
+    return [];
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select *
+    from saved_job_filters
+    where user_id = ${userId}
+    order by updated_at desc
+  `;
+  return rows.map(mapSavedJobFilter);
+}
+
+export async function insertSavedJobFilter({
+  userId,
+  name,
+  q,
+  types,
+  regions,
+}: {
+  userId: string;
+  name: string;
+  q: string;
+  types: JobType[];
+  regions: Region[];
+}): Promise<SavedJobFilterRecord> {
+  const sql = getSql();
+  const rows = await sql`
+    insert into saved_job_filters (user_id, name, query, job_types, regions)
+    values (${userId}, ${name}, ${q}, ${types}, ${regions})
+    returning *
+  `;
+  return mapSavedJobFilter(rows[0]);
+}
+
+export async function deleteSavedJobFilter(filterId: string, userId: string): Promise<void> {
+  if (!hasDatabaseUrl()) {
+    return;
+  }
+
+  const sql = getSql();
+  await sql`
+    delete from saved_job_filters
+    where id = ${filterId}
+      and user_id = ${userId}
+  `;
+}
+
+export async function insertApplication(application: ApplicationDraft): Promise<ApplicationRecord> {
+  const sql = getSql();
+  const rows = await sql`
+    insert into applications (
+      user_id,
+      job_id,
+      external_title,
+      external_organization,
+      external_url,
+      status,
+      priority,
+      deadline,
+      notes
+    )
+    values (
+      ${application.userId},
+      ${application.jobId || null},
+      ${application.externalTitle || ""},
+      ${application.externalOrganization || ""},
+      ${application.externalUrl || ""},
+      ${application.status},
+      ${application.priority},
+      ${application.deadline || null},
+      ${application.notes}
+    )
+    returning *
+  `;
+  await addApplicationEvent(rows[0].id, application.userId, "created", application.notes);
+  await addAuditLog(application.userId, application.auditAction, "application", rows[0].id, {});
+  return mapApplication(rows[0]);
+}
+
+export async function ensureApplicationForPublicJob(application: ApplicationDraft): Promise<ApplicationRecord> {
+  if (!application.jobId) {
+    throw new Error("Public job is required");
+  }
+
+  const existing = await getApplicationForPublicJob(application.userId, application.jobId);
+  if (existing) {
+    return existing;
+  }
+
+  const sql = getSql();
+  const jobRows = await sql`
+    select id, deadline
+    from jobs
+    where id = ${application.jobId}
+      and status = 'published'
+    limit 1
+  `;
+  if (!jobRows[0]) {
+    throw new Error("Public job not found");
+  }
+
+  const rows = await sql`
+    insert into applications (
+      user_id,
+      job_id,
+      external_title,
+      external_organization,
+      external_url,
+      status,
+      priority,
+      deadline,
+      notes
+    )
+    values (
+      ${application.userId},
+      ${application.jobId},
+      '',
+      '',
+      '',
+      ${application.status},
+      ${application.priority},
+      ${application.deadline || jobRows[0].deadline || null},
+      ${application.notes}
+    )
+    on conflict (user_id, job_id) where job_id is not null do nothing
+    returning *
+  `;
+
+  if (!rows[0]) {
+    const raced = await getApplicationForPublicJob(application.userId, application.jobId);
+    if (raced) {
+      return raced;
+    }
+    throw new Error("Unable to track public job");
+  }
+
+  await addApplicationEvent(rows[0].id, application.userId, "created", "Created from public job database.");
+  await addAuditLog(application.userId, application.auditAction, "application", rows[0].id, {
+    jobId: application.jobId,
+  });
+  return mapApplication(rows[0]);
+}
+
+export async function getApplicationForPublicJob(
+  userId: string,
+  jobId: string,
+): Promise<ApplicationRecord | undefined> {
+  if (!hasDatabaseUrl()) {
+    return undefined;
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select
+      applications.*,
+      jobs.slug as job_slug,
+      jobs.position_name as job_position_name,
+      coalesce(universities.name, jobs.university) as job_university,
+      coalesce(universities.region, jobs.region) as job_region
+    from applications
+    join jobs on jobs.id = applications.job_id
+    left join universities on universities.id = jobs.university_id
+    where applications.user_id = ${userId}
+      and applications.job_id = ${jobId}
+    limit 1
+  `;
+  return rows[0] ? mapApplicationWithJob(rows[0]) : undefined;
+}
+
+export async function listTrackedPublicApplicationsForUser(
+  userId: string,
+): Promise<Array<{ jobId: string; applicationId: string }>> {
+  if (!hasDatabaseUrl()) {
+    return [];
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select job_id, id
+    from applications
+    where user_id = ${userId}
+      and job_id is not null
+  `;
+  return rows.map((row) => ({
+    jobId: String(row.job_id),
+    applicationId: String(row.id),
+  }));
+}
+
+export async function listApplicationsForUser(userId: string): Promise<ApplicationRecord[]> {
+  if (!hasDatabaseUrl()) {
+    return [];
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select
+      applications.*,
+      jobs.slug as job_slug,
+      jobs.position_name as job_position_name,
+      coalesce(universities.name, jobs.university) as job_university,
+      coalesce(universities.region, jobs.region) as job_region
+    from applications
+    left join jobs on jobs.id = applications.job_id
+    left join universities on universities.id = jobs.university_id
+    where applications.user_id = ${userId}
+    order by applications.updated_at desc
+  `;
+  return rows.map(mapApplicationWithJob);
+}
+
+export async function getApplicationForUser(
+  applicationId: string,
+  userId: string,
+): Promise<ApplicationRecord | undefined> {
+  if (!hasDatabaseUrl()) {
+    return undefined;
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select
+      applications.*,
+      jobs.slug as job_slug,
+      jobs.position_name as job_position_name,
+      coalesce(universities.name, jobs.university) as job_university,
+      coalesce(universities.region, jobs.region) as job_region
+    from applications
+    left join jobs on jobs.id = applications.job_id
+    left join universities on universities.id = jobs.university_id
+    where applications.id = ${applicationId}
+      and applications.user_id = ${userId}
+    limit 1
+  `;
+  return rows[0] ? mapApplicationWithJob(rows[0]) : undefined;
+}
+
+export async function listApplicationEvents(applicationId: string, userId: string) {
+  if (!hasDatabaseUrl()) {
+    return [];
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select *
+    from application_events
+    where application_id = ${applicationId}
+      and user_id = ${userId}
+    order by occurred_at desc
+  `;
+  return rows.map((row) => ({
+    id: String(row.id),
+    applicationId: String(row.application_id),
+    userId: String(row.user_id),
+    eventType: String(row.event_type),
+    body: String(row.body ?? ""),
+    occurredAt: asIso(row.occurred_at),
+  }));
+}
+
+export async function updateApplicationStatus({
+  applicationId,
+  userId,
+  requestedStatus,
+  note,
+}: {
+  applicationId: string;
+  userId: string;
+  requestedStatus: ApplicationStatus;
+  note: string;
+}): Promise<void> {
+  const application = await getApplicationForUser(applicationId, userId);
+  if (!application) {
+    throw new Error("Application not found");
+  }
+  const status = nextApplicationStatus(application.status, requestedStatus);
+  const sql = getSql();
+  await sql`
+    update applications
+    set status = ${status}, notes = coalesce(nullif(${note}, ''), notes), updated_at = now()
+    where id = ${applicationId}
+      and user_id = ${userId}
+  `;
+  await addApplicationEvent(
+    applicationId,
+    userId,
+    "status_changed",
+    buildStatusChangeBody(application.status, status, note),
+  );
+  await addAuditLog(userId, "application.status_changed", "application", applicationId, {
+    from: application.status,
+    to: status,
+  });
+}
+
+export async function moveApplicationStatus({
+  applicationId,
+  userId,
+  requestedStatus,
+  note = "",
+}: {
+  applicationId: string;
+  userId: string;
+  requestedStatus: ApplicationStatus;
+  note?: string;
+}): Promise<void> {
+  const application = await getApplicationForUser(applicationId, userId);
+  if (!application) {
+    throw new Error("Application not found");
+  }
+
+  const status = correctApplicationStatus(application.status, requestedStatus);
+  if (status === application.status && !note.trim()) {
+    return;
+  }
+
+  const sql = getSql();
+  await sql`
+    update applications
+    set status = ${status}, notes = coalesce(nullif(${note}, ''), notes), updated_at = now()
+    where id = ${applicationId}
+      and user_id = ${userId}
+  `;
+  await addApplicationEvent(
+    applicationId,
+    userId,
+    "status_changed",
+    buildStatusChangeBody(application.status, status, note),
+  );
+  await addAuditLog(userId, "application.status_moved", "application", applicationId, {
+    from: application.status,
+    to: status,
+    correctionAllowed: true,
+  });
+}
+
+export async function addApplicationEvent(
+  applicationId: string,
+  userId: string,
+  eventType: string,
+  body: string,
+): Promise<void> {
+  const sql = getSql();
+  await sql`
+    insert into application_events (application_id, user_id, event_type, body)
+    values (${applicationId}, ${userId}, ${eventType}, ${body})
+  `;
+}
+
+export async function addAuditLog(
+  actorId: string | null,
+  action: string,
+  entityType: string,
+  entityId: string | null,
+  metadata: Record<string, unknown>,
+): Promise<void> {
+  const sql = getSql();
+  await sql`
+    insert into audit_log (actor_id, action, entity_type, entity_id, metadata)
+    values (${actorId}, ${action}, ${entityType}, ${entityId}, ${JSON.stringify(metadata)})
+  `;
+}
+
+async function listAllJobIdentitiesFromDb(): Promise<JobRecord[]> {
+  const sql = getSql();
+  const rows = await sql`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where status in ('pending', 'published')
+  `;
+  return rows.map(mapJob);
+}
+
+async function listUniversitiesAndAliasesFromDb(): Promise<
+  readonly [UniversityRecord[], UniversityAliasRecord[]]
+> {
+  const sql = getSql();
+  const [universityRows, aliasRows] = await Promise.all([
+    sql`
+      select *
+      from universities
+      order by name
+    `,
+    sql`
+      select *
+      from university_aliases
+      order by alias
+    `,
+  ]);
+  return [universityRows.map(mapUniversity), aliasRows.map(mapUniversityAlias)];
+}
+
+function mapUser(row: Record<string, unknown>): UserRecord {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    email: String(row.email),
+    passwordHash: String(row.password_hash),
+    role: row.role as UserRecord["role"],
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
+function stripPassword(user: UserRecord): PublicUser {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}
+
+function mapSeason(row: Record<string, unknown>, maintainers: SeasonMaintainerRecord[]): SeasonRecord {
+  return {
+    id: String(row.id),
+    slug: String(row.slug),
+    name: String(row.name),
+    startsOn: asDate(row.starts_on),
+    endsOn: asDate(row.ends_on),
+    description: String(row.description ?? ""),
+    archiveNote: String(row.archive_note ?? ""),
+    maintainers,
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapSeasonMaintainer(row: Record<string, unknown>): SeasonMaintainerRecord {
+  return {
+    id: String(row.id),
+    seasonId: String(row.season_id),
+    name: String(row.name),
+    affiliation: String(row.affiliation ?? ""),
+    url: String(row.url ?? ""),
+    displayOrder: Number(row.display_order ?? 100),
+    userId: row.user_id ? String(row.user_id) : null,
+  };
+}
+
+function mapUniversity(row: Record<string, unknown>): UniversityRecord {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    slug: String(row.slug),
+    website: String(row.website ?? ""),
+    city: String(row.city),
+    stateProvince: String(row.state_province ?? ""),
+    country: String(row.country),
+    region: row.region as Region,
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapUniversityAlias(row: Record<string, unknown>): UniversityAliasRecord {
+  return {
+    id: String(row.id),
+    universityId: String(row.university_id),
+    alias: String(row.alias),
+  };
+}
+
+function mapJob(row: Record<string, unknown>): JobRecord {
+  return {
+    id: String(row.id),
+    slug: String(row.slug),
+    positionName: String(row.position_name),
+    university: String(row.university_name ?? row.university),
+    universityId: row.university_id ? String(row.university_id) : null,
+    schoolDepartment: String(row.school_department ?? ""),
+    url: String(row.url),
+    canonicalUrl: String(row.canonical_url),
+    type: (row.job_types ?? []) as JobRecord["type"],
+    tenureTrack: row.tenure_track as JobRecord["tenureTrack"],
+    deadline: asDate(row.deadline),
+    region: (row.university_region ?? row.region) as JobRecord["region"],
+    status: row.status as JobRecord["status"],
+    source: String(row.source ?? "user_submission"),
+    seasonId: row.season_id ? String(row.season_id) : null,
+    seasonSlug: String(row.season_slug ?? ""),
+    seasonName: String(row.season_name ?? "Unassigned season"),
+    submittedBy: row.submitted_by ? String(row.submitted_by) : null,
+    submitterAnonymous: Boolean(row.submitter_anonymous ?? false),
+    approvedBy: row.approved_by ? String(row.approved_by) : null,
+    approvedAt: row.approved_at ? asIso(row.approved_at) : null,
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapApplication(row: Record<string, unknown>): ApplicationRecord {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    jobId: row.job_id ? String(row.job_id) : null,
+    externalTitle: String(row.external_title ?? ""),
+    externalOrganization: String(row.external_organization ?? ""),
+    externalUrl: String(row.external_url ?? ""),
+    status: row.status as ApplicationRecord["status"],
+    priority: row.priority as ApplicationRecord["priority"],
+    deadline: asDate(row.deadline),
+    notes: String(row.notes ?? ""),
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapApplicationWithJob(row: Record<string, unknown>): ApplicationRecord {
+  const application = mapApplication(row);
+  application.job = row.job_slug
+    ? {
+        slug: String(row.job_slug),
+        positionName: String(row.job_position_name),
+        university: String(row.job_university),
+        region: row.job_region as JobRecord["region"],
+      }
+    : null;
+  return application;
+}
+
+function mapSavedJobFilter(row: Record<string, unknown>): SavedJobFilterRecord {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    name: String(row.name),
+    q: String(row.query ?? ""),
+    types: (row.job_types ?? []) as JobType[],
+    regions: (row.regions ?? []) as Region[],
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
+function asIso(value: unknown): string {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  return String(value);
+}
+
+function asDate(value: unknown): string {
+  if (!value) {
+    return "";
+  }
+  if (value instanceof Date) {
+    return value.toISOString().slice(0, 10);
+  }
+  return String(value).slice(0, 10);
+}

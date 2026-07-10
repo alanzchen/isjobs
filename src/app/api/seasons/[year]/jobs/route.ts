@@ -1,0 +1,16 @@
+import { NextResponse } from "next/server";
+
+import { getSeasonBySlug, listPublishedJobsForSeason } from "@/lib/db/queries";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(_request: Request, { params }: { params: Promise<{ year: string }> }) {
+  const { year } = await params;
+  const season = await getSeasonBySlug(year);
+  if (!season) {
+    return NextResponse.json({ error: "Season not found" }, { status: 404 });
+  }
+
+  const jobs = await listPublishedJobsForSeason(season.slug);
+  return NextResponse.json({ season, jobs, count: jobs.length });
+}

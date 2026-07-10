@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+
+import { buildJobFilterHref, generateJobFilterName, normalizeJobFilters } from "@/lib/job-filter-utils";
+
+describe("job filter URL utilities", () => {
+  it("normalizes repeated type and region params into multi-select filters", () => {
+    expect(
+      normalizeJobFilters({
+        q: "assis",
+        type: ["Assistant Professor", "Associate Professor"],
+        region: ["North America", "Europe"],
+      }),
+    ).toEqual({
+      q: "assis",
+      types: ["Assistant Professor", "Associate Professor"],
+      regions: ["North America", "Europe"],
+    });
+  });
+
+  it("ignores all and invalid multi-select values", () => {
+    expect(
+      normalizeJobFilters({
+        q: "",
+        type: ["all", "Open Rank", "Bad Type", "Professor"],
+        region: ["all", "Atlantis", "Asia"],
+      }),
+    ).toEqual({
+      q: "",
+      types: ["Professor"],
+      regions: ["Asia"],
+    });
+  });
+
+  it("builds stable job links with repeated query params", () => {
+    expect(
+      buildJobFilterHref({
+        q: "ai",
+        types: ["Assistant Professor", "Teaching Faculty"],
+        regions: ["North America", "Asia"],
+      }),
+    ).toBe("/jobs?q=ai&type=Assistant+Professor&type=Teaching+Faculty&region=North+America&region=Asia");
+  });
+
+  it("generates readable default names from the active filter", () => {
+    expect(
+      generateJobFilterName({
+        q: "ai",
+        types: ["Assistant Professor", "Teaching Faculty"],
+        regions: ["North America", "Asia"],
+      }),
+    ).toBe("ai - Assistant Professor, Teaching Faculty - North America, Asia");
+  });
+
+  it("uses a neutral name when there is no active filter", () => {
+    expect(generateJobFilterName({ q: "", types: [], regions: [] })).toBe("All jobs");
+  });
+});

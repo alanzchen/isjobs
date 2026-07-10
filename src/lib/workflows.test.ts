@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  createApplicationDraft,
+  createJobSubmission,
+  createPrivateJobApplicationDraft,
+  createPublicJobApplicationDraft,
+} from "@/lib/workflows";
+
+describe("job submission workflow", () => {
+  it("keeps regular member submissions pending", async () => {
+    const result = await createJobSubmission({
+      actor: { id: "user_1", role: "member" },
+      input: {
+        positionName: "Assistant Professor in Information Systems",
+        university: "Example University",
+        schoolDepartment: "School of Business",
+        url: "https://example.edu/jobs/42",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-10-01",
+        region: "North America",
+      },
+      existingJobs: [],
+    });
+
+    expect(result.status).toBe("pending");
+    expect(result.auditAction).toBe("job.submitted");
+  });
+
+  it("publishes trusted submitter jobs immediately", async () => {
+    const result = await createJobSubmission({
+      actor: { id: "user_1", role: "trusted_submitter" },
+      input: {
+        positionName: "Assistant Professor in Information Systems",
+        university: "Example University",
+        schoolDepartment: "School of Business",
+        url: "https://example.edu/jobs/42",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-10-01",
+        region: "North America",
+      },
+      existingJobs: [],
+    });
+
+    expect(result.status).toBe("published");
+    expect(result.auditAction).toBe("job.published.direct");
+  });
+
+  it("keeps ownership while marking anonymous submissions", async () => {
+    const result = await createJobSubmission({
+      actor: { id: "user_1", role: "member" },
+      input: {
+        positionName: "Assistant Professor in Information Systems",
+        university: "Example University",
+        schoolDepartment: "School of Business",
+        url: "https://example.edu/jobs/anonymous",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-10-01",
+        region: "North America",
+        submitterAnonymous: true,
+      },
+      existingJobs: [],
+    });
+
+    expect(result.submittedBy).toBe("user_1");
+    expect(result.submitterAnonymous).toBe(true);
+  });
+
+  it("rejects duplicate job submissions before moderation", async () => {
+    await expect(
+      createJobSubmission({
+        actor: { id: "user_1", role: "member" },
+        input: {
+          positionName: "Different name",
+          university: "Different University",
+          schoolDepartment: "",
+          url: "https://example.edu/jobs/42?utm_source=form",
+          type: ["Assistant Professor"],
+          tenureTrack: "tenure_track",
+          deadline: "2026-10-01",
+          region: "North America",
+        },
+        existingJobs: [
+          {
+            id: "job_existing",
+            positionName: "Assistant Professor",
+            university: "Example University",
+            schoolDepartment: "School of Business",
+            url: "https://example.edu/jobs/42",
+          },
+        ],
+      }),
+    ).rejects.toThrow("This job appears to already exist");
+  });
+});
+
+describe("application tracker workflow", () => {
+  it("creates a default private tracker record from a public job", () => {
+    const result = createPublicJobApplicationDraft({
+      actor: { id: "user_1", role: "member" },
+      jobId: "job_1",
+    });
+
+    expect(result.userId).toBe("user_1");
+    expect(result.jobId).toBe("job_1");
+    expect(result.status).toBe("saved");
+    expect(result.priority).toBe("medium");
+    expect(result.externalTitle).toBe("");
+    expect(result.auditAction).toBe("application.created");
+  });
+
+  it("creates private applications scoped to the current user", () => {
+    const result = createApplicationDraft({
+      actor: { id: "user_1", role: "member" },
+      input: {
+        jobId: "job_1",
+        status: "saved",
+        priority: "medium",
+        deadline: "2026-10-01",
+        notes: "Ask advisor about fit.",
+      },
+    });
+
+    expect(result.userId).toBe("user_1");
+    expect(result.status).toBe("saved");
+    expect(result.auditAction).toBe("application.created");
+  });
+
+  it("creates a private tracker record from the submit job form fields", () => {
+    const result = createPrivateJobApplicationDraft({
+      actor: { id: "user_1", role: "member" },
+      input: {
+        positionName: "Assistant Professor in Responsible AI",
+        university: "Private Tech Institute",
+        schoolDepartment: "Information Systems",
+        url: "https://example.edu/jobs/private",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-12-15",
+        region: "North America",
+      },
+    });
+
+    expect(result.userId).toBe("user_1");
+    expect(result.externalTitle).toBe("Assistant Professor in Responsible AI");
+    expect(result.externalOrganization).toBe("Private Tech Institute");
+    expect(result.externalUrl).toBe("https://example.edu/jobs/private");
+    expect(result.deadline).toBe("2026-12-15");
+    expect(result.status).toBe("saved");
+    expect(result.notes).toContain("Department: Information Systems");
+    expect(result.notes).toContain("Region: North America");
+  });
+
+  it("requires either a public job or an external opportunity title", () => {
+    expect(() =>
+      createApplicationDraft({
+        actor: { id: "user_1", role: "member" },
+        input: {
+          status: "saved",
+          priority: "medium",
+          deadline: "",
+          notes: "",
+        },
+      }),
+    ).toThrow("Track either a public job or an external opportunity title");
+  });
+});

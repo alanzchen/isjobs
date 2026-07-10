@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applicationSchema,
+  canModerateJobs,
+  canPublishJobDirectly,
+  canonicalizeUrl,
+  correctApplicationStatus,
+  detectDuplicateJob,
+  jobSubmissionSchema,
+  jobTypes,
+  nextApplicationStatus,
+  slugifyJob,
+} from "@/lib/domain";
+
+describe("job publication permissions", () => {
+  it("allows trusted submitters and moderators to publish jobs directly", () => {
+    expect(canPublishJobDirectly("member")).toBe(false);
+    expect(canPublishJobDirectly("trusted_submitter")).toBe(true);
+    expect(canPublishJobDirectly("moderator")).toBe(true);
+    expect(canPublishJobDirectly("admin")).toBe(true);
+  });
+
+  it("limits moderation to moderator and admin roles", () => {
+    expect(canModerateJobs("member")).toBe(false);
+    expect(canModerateJobs("trusted_submitter")).toBe(false);
+    expect(canModerateJobs("moderator")).toBe(true);
+    expect(canModerateJobs("admin")).toBe(true);
+  });
+});
+
+describe("job identity", () => {
+  it("canonicalizes URLs for duplicate checks", () => {
+    expect(canonicalizeUrl(" HTTPS://Example.edu/jobs/42/?utm_source=list#apply ")).toBe(
+      "https://example.edu/jobs/42",
+    );
+  });
+
+  it("detects duplicate jobs by canonical URL first", () => {
+    const existing = [
+      {
+        id: "job_1",
+        positionName: "Assistant Professor in IS",
+        university: "Example University",
+        schoolDepartment: "Information Systems",
+        url: "https://example.edu/jobs/42",
+      },
+    ];
+
+    expect(
+      detectDuplicateJob(existing, {
+        positionName: "Different title",
+        university: "Other University",
+        schoolDepartment: "Other Department",
+        url: "https://example.edu/jobs/42?utm_campaign=airtable",
+      }),
+    ).toEqual(existing[0]);
+  });
+
+  it("falls back to normalized title, university, and department when URL differs", () => {
+    const existing = [
+      {
+        id: "job_1",
+        positionName: "Assistant Professor - Information Systems",
+        university: "Example University",
+        schoolDepartment: "School of Business",
+        url: "https://example.edu/jobs/old",
+      },
+    ];
+
+    expect(
+      detectDuplicateJob(existing, {
+        positionName: " assistant professor information systems ",
+        university: "EXAMPLE UNIVERSITY",
+        schoolDepartment: "School   of   Business",
+        url: "https://example.edu/jobs/new",
+      }),
+    ).toEqual(existing[0]);
+  });
+
+  it("creates readable stable job slugs", () => {
+    expect(
+      slugifyJob({
+        positionName: "Assistant Professor in Information Systems",
+        university: "University of Minnesota",
+        id: "abc123",
+      }),
+    ).toBe("assistant-professor-in-information-systems-university-of-minnesota-abc123");
+  });
+});
+
+describe("application lifecycle", () => {
+  it("allows forward lifecycle moves and explicit withdrawal", () => {
+    expect(nextApplicationStatus("saved", "applied")).toBe("applied");
+    expect(nextApplicationStatus("interview", "offer")).toBe("offer");
+    expect(nextApplicationStatus("interview", "withdrawn")).toBe("withdrawn");
+  });
+
+  it("rejects moving backwards after an application advances", () => {
+    expect(() => nextApplicationStatus("interview", "applied")).toThrow(
+      "Cannot move an application from interview back to applied",
+    );
+  });
+
+  it("allows tracker correction moves without changing the strict lifecycle rule", () => {
+    expect(correctApplicationStatus("interview", "applied")).toBe("applied");
+    expect(correctApplicationStatus("accepted", "saved")).toBe("saved");
+    expect(() => nextApplicationStatus("interview", "applied")).toThrow(
+      "Cannot move an application from interview back to applied",
+    );
+  });
+});
+
+describe("form validation", () => {
+  it("models open-rank roles as Assistant and Associate multi-selects", () => {
+    expect(jobTypes).not.toContain("Open Rank");
+
+    expect(
+      jobSubmissionSchema.safeParse({
+        positionName: "Open Rank Faculty Position in Cybersecurity",
+        university: "Example University",
+        url: "https://example.edu/job",
+        type: ["Assistant Professor", "Associate Professor"],
+        tenureTrack: "tenure_track",
+        region: "North America",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      jobSubmissionSchema.safeParse({
+        positionName: "Open Rank Faculty Position in Cybersecurity",
+        university: "Example University",
+        url: "https://example.edu/job",
+        type: ["Open Rank"],
+        tenureTrack: "tenure_track",
+        region: "North America",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts the fields from the current public Airtable submission form", () => {
+    const result = jobSubmissionSchema.safeParse({
+      positionName: "Assistant Professor in Information Systems",
+      university: "University of Minnesota",
+      schoolDepartment: "Carlson School of Management, Information & Decision Sciences",
+      url: "https://example.edu/job",
+      type: ["Assistant Professor"],
+      tenureTrack: "tenure_track",
+      deadline: "2026-10-01",
+      region: "North America",
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("requires enough application tracker detail to be useful", () => {
+    const result = applicationSchema.safeParse({
+      jobId: "job_1",
+      status: "applied",
+      priority: "high",
+      deadline: "2026-10-01",
+      notes: "Need recommendation letters ready.",
+    });
+
+    expect(result.success).toBe(true);
+  });
+});

@@ -1,0 +1,112 @@
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { JobTable } from "@/components/job-table";
+import type { JobRecord, PublicUser } from "@/lib/db/types";
+
+vi.mock("@/app/actions/applications", () => ({
+  trackPublicJobAction: vi.fn(),
+}));
+
+const user: PublicUser = {
+  id: "user_1",
+  name: "Maya Rao",
+  email: "maya@example.com",
+  role: "member",
+  createdAt: "2026-05-01T00:00:00.000Z",
+  updatedAt: "2026-05-01T00:00:00.000Z",
+};
+
+const jobs: JobRecord[] = [
+  {
+    id: "job_1",
+    slug: "assistant-professor-information-systems",
+    positionName: "Assistant Professor in Information Systems",
+    university: "University of Minnesota",
+    universityId: "university_1",
+    schoolDepartment: "Carlson School of Management",
+    url: "https://example.edu/jobs/1",
+    canonicalUrl: "https://example.edu/jobs/1",
+    type: ["Assistant Professor"],
+    tenureTrack: "tenure_track",
+    deadline: "2026-10-01",
+    region: "North America",
+    status: "published",
+    source: "seed",
+    seasonId: "season_2026",
+    seasonSlug: "2026",
+    seasonName: "2026 Job Market",
+    submittedBy: null,
+    submitterAnonymous: false,
+    approvedBy: null,
+    approvedAt: null,
+    createdAt: "2026-05-01T00:00:00.000Z",
+    updatedAt: "2026-05-01T00:00:00.000Z",
+  },
+  {
+    id: "job_2",
+    slug: "open-rank-cybersecurity",
+    positionName: "Open Rank Faculty Position in Cybersecurity",
+    university: "Example University",
+    universityId: null,
+    schoolDepartment: "",
+    url: "https://example.edu/jobs/2",
+    canonicalUrl: "https://example.edu/jobs/2",
+    type: ["Associate Professor", "Professor"],
+    tenureTrack: "non_tenure_track",
+    deadline: "",
+    region: "Europe",
+    status: "published",
+    source: "seed",
+    seasonId: "season_2026",
+    seasonSlug: "2026",
+    seasonName: "2026 Job Market",
+    submittedBy: null,
+    submitterAnonymous: false,
+    approvedBy: null,
+    approvedAt: null,
+    createdAt: "2026-05-02T00:00:00.000Z",
+    updatedAt: "2026-05-02T00:00:00.000Z",
+  },
+];
+
+describe("JobTable", () => {
+  it("renders a mobile job list alongside the desktop table", () => {
+    render(
+      <JobTable
+        jobs={jobs}
+        currentUser={user}
+        trackedApplications={[{ jobId: "job_1", applicationId: "application_1" }]}
+      />,
+    );
+
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByTestId("mobile-job-list")).toHaveClass("sm:hidden");
+
+    const firstCard = screen.getByTestId("mobile-job-card-job_1");
+    expect(within(firstCard).getByRole("link", { name: "Assistant Professor in Information Systems" })).toHaveAttribute(
+      "href",
+      "/jobs/assistant-professor-information-systems",
+    );
+    expect(within(firstCard).getByText("University of Minnesota")).toBeInTheDocument();
+    expect(within(firstCard).getByText("Carlson School of Management")).toBeInTheDocument();
+    expect(within(firstCard).getByText("North America")).toBeInTheDocument();
+    expect(within(firstCard).getByText("Tenure Track")).toBeInTheDocument();
+    expect(within(firstCard).getByText("Oct 1, 2026")).toBeInTheDocument();
+    expect(within(firstCard).getByRole("link", { name: "Added" })).toHaveAttribute(
+      "href",
+      "/dashboard/tracker/application_1",
+    );
+
+    const secondCard = screen.getByTestId("mobile-job-card-job_2");
+    expect(within(secondCard).getByText("Department not specified")).toBeInTheDocument();
+    expect(within(secondCard).getByText("Rolling")).toBeInTheDocument();
+    expect(within(secondCard).getByRole("button", { name: "Track" })).toBeInTheDocument();
+  });
+
+  it("shows a mobile empty state when no jobs match", () => {
+    render(<JobTable jobs={[]} currentUser={user} />);
+
+    expect(screen.getByTestId("mobile-job-list")).toHaveTextContent("No jobs match the current filters.");
+  });
+});

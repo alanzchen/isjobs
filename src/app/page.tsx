@@ -1,0 +1,102 @@
+import Link from "next/link";
+import { Archive, ArrowRight } from "lucide-react";
+
+import { JobTable } from "@/components/job-table";
+import { Button } from "@/components/ui/button";
+import { getCurrentUser } from "@/lib/auth";
+import {
+  getCurrentSeason,
+  listCurrentSeasonPublishedJobs,
+  listSeasons,
+  listTrackedPublicApplicationsForUser,
+} from "@/lib/db/queries";
+
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const [jobs, currentUser, seasons, currentSeason] = await Promise.all([
+    listCurrentSeasonPublishedJobs(),
+    getCurrentUser(),
+    listSeasons(),
+    getCurrentSeason(),
+  ]);
+  const trackedApplications = currentUser
+    ? await listTrackedPublicApplicationsForUser(currentUser.id)
+    : [];
+  const latestJobs = jobs.slice(0, 8);
+  const currentSeasonPath = currentSeason ? `/seasons/${currentSeason.slug}` : "/seasons";
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <section className="border-b pb-6 sm:pb-7">
+        <div className="max-w-4xl">
+          <p className="text-sm font-medium text-primary">Information Systems job market</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-normal text-foreground sm:text-5xl">
+            IS Jobs
+          </h1>
+          <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">
+            Search the community-maintained season database, submit new openings, and manage your own
+            job-market process without cloning a spreadsheet.
+          </p>
+          {currentSeason?.maintainers.length ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Maintained by {currentSeason.maintainers.map((maintainer) => maintainer.name).join(", ")}.
+            </p>
+          ) : null}
+          <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
+            <Button asChild className="w-full sm:w-auto">
+              <Link href={currentSeasonPath}>
+                Browse current season <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="w-full sm:w-auto">
+              <Link href="/dashboard/jobs/new">Submit a job</Link>
+            </Button>
+            <Button asChild variant="ghost" className="w-full sm:w-auto">
+              <Link href="/seasons">
+                <Archive className="h-4 w-4" />
+                Season archive
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 sm:mt-7 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+        <div className="min-w-0">
+          <div className="mb-3 flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold">Recent openings</h2>
+              <p className="text-sm text-muted-foreground">Current-season listings for scanning and comparison.</p>
+            </div>
+            <Button asChild variant="ghost" size="sm">
+              <Link href={currentSeasonPath}>View all</Link>
+            </Button>
+          </div>
+          <JobTable
+            jobs={latestJobs}
+            currentUser={currentUser}
+            trackedApplications={trackedApplications}
+          />
+        </div>
+        <aside className="border-t pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+          <h2 className="text-sm font-semibold uppercase text-muted-foreground">Seasons</h2>
+          <div className="mt-3 grid gap-2">
+            {seasons.slice(0, 5).map((season) => (
+              <Link
+                key={season.id}
+                href={`/seasons/${season.slug}`}
+                className="flex items-center justify-between rounded-md border px-3 py-2 text-sm hover:bg-accent"
+              >
+                <span>{season.name}</span>
+                {currentSeason?.id === season.id ? (
+                  <span className="text-xs font-medium text-primary">Current</span>
+                ) : null}
+              </Link>
+            ))}
+          </div>
+        </aside>
+      </section>
+    </main>
+  );
+}

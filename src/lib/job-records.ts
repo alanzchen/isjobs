@@ -1,0 +1,75 @@
+import type { JobRecord } from "@/lib/db/types";
+import type { JobType, Region } from "@/lib/domain";
+
+export type PublicJobFilters = {
+  q?: string;
+  types?: JobType[];
+  regions?: Region[];
+  seasonSlug?: string;
+};
+
+const jobsCsvHeaders = [
+  "Position",
+  "University",
+  "School/Department",
+  "URL",
+  "Type",
+  "Tenure Track",
+  "Deadline",
+  "Region",
+  "Season",
+];
+
+export function filterPublishedJobs(
+  jobs: JobRecord[],
+  filters: PublicJobFilters = {},
+): JobRecord[] {
+  const query = filters.q?.trim().toLowerCase();
+  const selectedTypes = filters.types ?? [];
+  const selectedRegions = filters.regions ?? [];
+
+  return jobs.filter((job) => {
+    if (job.status !== "published") {
+      return false;
+    }
+    if (filters.seasonSlug && job.seasonSlug !== filters.seasonSlug) {
+      return false;
+    }
+    if (selectedTypes.length > 0 && !job.type.some((type) => selectedTypes.includes(type))) {
+      return false;
+    }
+    if (selectedRegions.length > 0 && !selectedRegions.includes(job.region)) {
+      return false;
+    }
+    if (!query) {
+      return true;
+    }
+    return [job.positionName, job.university, job.schoolDepartment, job.region, job.type.join(" "), job.seasonName]
+      .join(" ")
+      .toLowerCase()
+      .includes(query);
+  });
+}
+
+export function buildJobsCsv(jobs: JobRecord[]): string {
+  const rows = [
+    jobsCsvHeaders,
+    ...jobs.map((job) => [
+      job.positionName,
+      job.university,
+      job.schoolDepartment,
+      job.url,
+      job.type.join("; "),
+      job.tenureTrack,
+      job.deadline,
+      job.region,
+      job.seasonSlug,
+    ]),
+  ];
+
+  return rows.map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
+function csvCell(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}

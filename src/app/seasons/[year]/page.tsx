@@ -1,0 +1,127 @@
+import { Download, FileJson } from "lucide-react";
+import { notFound } from "next/navigation";
+import Link from "next/link";
+
+import { JobFilters } from "@/components/job-filters";
+import { JobTable } from "@/components/job-table";
+import { Button } from "@/components/ui/button";
+import { getCurrentUser } from "@/lib/auth";
+import {
+  getSeasonBySlug,
+  listPublishedJobsForSeason,
+  listSavedJobFiltersForUser,
+  listTrackedPublicApplicationsForUser,
+} from "@/lib/db/queries";
+import { normalizeJobFilters, type SearchParamValue } from "@/lib/job-filter-utils";
+import { getPublicSeasonArchiveNote } from "@/lib/seasons";
+
+export const dynamic = "force-dynamic";
+
+export default async function SeasonPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ year: string }>;
+  searchParams: Promise<Record<string, SearchParamValue>>;
+}) {
+  const [{ year }, rawSearchParams] = await Promise.all([params, searchParams]);
+  const season = await getSeasonBySlug(year);
+  if (!season) {
+    notFound();
+  }
+
+  const filters = normalizeJobFilters(rawSearchParams);
+  const archiveNote = getPublicSeasonArchiveNote(season);
+  const [jobs, currentUser] = await Promise.all([
+    listPublishedJobsForSeason(season.slug, filters),
+    getCurrentUser(),
+  ]);
+  const [trackedApplications, savedFilters] = currentUser
+    ? await Promise.all([
+        listTrackedPublicApplicationsForUser(currentUser.id),
+        listSavedJobFiltersForUser(currentUser.id),
+      ])
+    : [[], []];
+  const basePath = `/seasons/${season.slug}`;
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
+      <div className="mb-4 flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold sm:text-3xl">{season.name}</h1>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {jobs.length} public openings for this season. Filter by field, institution, type, and region.
+          </p>
+          <MaintainerLine seasonName={season.name} maintainers={season.maintainers} />
+          {season.description ? (
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{season.description}</p>
+          ) : null}
+          {archiveNote ? (
+            <p className="mt-2 max-w-3xl text-xs leading-5 text-muted-foreground">{archiveNote}</p>
+          ) : null}
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
+            <a href={`/api/seasons/${season.slug}/jobs.csv`}>
+              <Download className="h-4 w-4" />
+              CSV
+            </a>
+          </Button>
+          <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
+            <a href={`/api/seasons/${season.slug}/jobs`}>
+              <FileJson className="h-4 w-4" />
+              JSON
+            </a>
+          </Button>
+          <Button asChild size="sm" className="col-span-2 w-full sm:col-auto sm:w-auto">
+            <Link href="/dashboard/jobs/new">Submit a job</Link>
+          </Button>
+        </div>
+      </div>
+      <JobFilters
+        q={filters.q}
+        types={filters.types}
+        regions={filters.regions}
+        savedFilters={savedFilters}
+        canSave={Boolean(currentUser)}
+        basePath={basePath}
+      />
+      <div className="mt-4">
+        <JobTable jobs={jobs} currentUser={currentUser} trackedApplications={trackedApplications} />
+      </div>
+    </main>
+  );
+}
+
+function MaintainerLine({
+  seasonName,
+  maintainers,
+}: {
+  seasonName: string;
+  maintainers: Array<{ name: string; affiliation: string; url: string }>;
+}) {
+  if (maintainers.length === 0) {
+    return null;
+  }
+
+  return (
+    <p className="mt-2 text-xs text-muted-foreground">
+      {seasonName} maintained by{" "}
+      {maintainers.map((maintainer, index) => (
+        <span key={maintainer.name}>
+          {index > 0 ? ", " : null}
+          {maintainer.url ? (
+            <a href={maintainer.url} className="text-primary hover:underline">
+              {maintainer.name}
+            </a>
+          ) : (
+            maintainer.name
+          )}
+          {maintainer.affiliation ? ` (${maintainer.affiliation})` : ""}
+        </span>
+      ))}
+    </p>
+  );
+}

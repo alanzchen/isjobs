@@ -1,0 +1,116 @@
+import Link from "next/link";
+import { CheckCircle2, ExternalLink, ListPlus, LogIn } from "lucide-react";
+import { notFound } from "next/navigation";
+
+import { trackPublicJobAction } from "@/app/actions/applications";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { getCurrentUser } from "@/lib/auth";
+import { getApplicationForPublicJob, getJobBySlug } from "@/lib/db/queries";
+import { formatDate, titleize } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+export default async function JobDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const [job, currentUser] = await Promise.all([getJobBySlug(slug), getCurrentUser()]);
+  if (!job) {
+    notFound();
+  }
+  const trackedApplication = currentUser
+    ? await getApplicationForPublicJob(currentUser.id, job.id)
+    : undefined;
+
+  return (
+    <main className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-6">
+      <Button asChild variant="ghost" size="sm" className="-ml-2">
+        <Link href={job.seasonSlug ? `/seasons/${job.seasonSlug}` : "/jobs"}>Back to jobs</Link>
+      </Button>
+      <div className="mt-4 rounded-md border bg-card p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold sm:text-3xl">{job.positionName}</h1>
+            <p className="mt-2 text-lg text-muted-foreground">{job.university}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{job.schoolDepartment}</p>
+          </div>
+          <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
+            <JobTrackerButton
+              jobId={job.id}
+              trackedApplicationId={trackedApplication?.id}
+              signedIn={Boolean(currentUser)}
+            />
+            <Button asChild variant="outline" className="w-full sm:w-auto">
+              <a href={job.url} target="_blank" rel="noreferrer">
+                Open posting <ExternalLink className="h-4 w-4" />
+              </a>
+            </Button>
+          </div>
+        </div>
+        <dl className="mt-6 grid gap-3 sm:grid-cols-2">
+          <Detail label="Region" value={job.region} />
+          <Detail label="Season" value={job.seasonName} />
+          <Detail label="Deadline" value={formatDate(job.deadline)} />
+          <Detail label="Track" value={titleize(job.tenureTrack)} />
+          <div>
+            <dt className="text-xs font-semibold uppercase text-muted-foreground">Type</dt>
+            <dd className="mt-1 flex flex-wrap gap-1">
+              {job.type.map((type) => (
+                <Badge key={type} variant="blue">
+                  {type}
+                </Badge>
+              ))}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </main>
+  );
+}
+
+function JobTrackerButton({
+  jobId,
+  trackedApplicationId,
+  signedIn,
+}: {
+  jobId: string;
+  trackedApplicationId?: string;
+  signedIn: boolean;
+}) {
+  if (trackedApplicationId) {
+    return (
+      <Button asChild className="w-full sm:w-auto">
+        <Link href={`/dashboard/tracker/${trackedApplicationId}`}>
+          Open tracker <CheckCircle2 className="h-4 w-4" />
+        </Link>
+      </Button>
+    );
+  }
+
+  if (!signedIn) {
+    return (
+      <Button asChild className="w-full sm:w-auto">
+        <Link href="/sign-in">
+          Sign in to track <LogIn className="h-4 w-4" />
+        </Link>
+      </Button>
+    );
+  }
+
+  return (
+    <form action={trackPublicJobAction}>
+      <input type="hidden" name="jobId" value={jobId} />
+      <Button type="submit" className="w-full sm:w-auto">
+        Add to tracker <ListPlus className="h-4 w-4" />
+      </Button>
+    </form>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs font-semibold uppercase text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-sm">{value}</dd>
+    </div>
+  );
+}

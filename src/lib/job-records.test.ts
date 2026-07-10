@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+
+import { buildJobsCsv, filterPublishedJobs } from "@/lib/job-records";
+import type { JobRecord } from "@/lib/db/types";
+
+const jobs: JobRecord[] = [
+  makeJob({
+    id: "job_2026_na",
+    positionName: "Assistant Professor in Information Systems",
+    seasonSlug: "2026",
+    university: "University of Minnesota",
+    region: "North America",
+    type: ["Assistant Professor"],
+  }),
+  makeJob({
+    id: "job_2026_eu",
+    positionName: "Lecturer in AI",
+    seasonSlug: "2026",
+    university: "European Business School",
+    region: "Europe",
+    type: ["Teaching Faculty"],
+  }),
+  makeJob({
+    id: "job_2025",
+    positionName: "Open Rank Professor",
+    seasonSlug: "2025",
+    university: "Example University",
+    region: "North America",
+    type: ["Assistant Professor", "Associate Professor"],
+  }),
+  makeJob({
+    id: "job_pending",
+    positionName: "Pending Professor",
+    seasonSlug: "2026",
+    status: "pending",
+  }),
+];
+
+describe("public job records", () => {
+  it("filters published jobs to one season before applying search filters", () => {
+    expect(filterPublishedJobs(jobs, { seasonSlug: "2026", q: "professor" }).map((job) => job.id)).toEqual([
+      "job_2026_na",
+    ]);
+  });
+
+  it("filters season-scoped jobs by derived region and job type", () => {
+    expect(
+      filterPublishedJobs(jobs, {
+        seasonSlug: "2026",
+        regions: ["Europe"],
+        types: ["Teaching Faculty"],
+      }).map((job) => job.id),
+    ).toEqual(["job_2026_eu"]);
+  });
+
+  it("exports empty valid seasons as a CSV with headers", () => {
+    expect(buildJobsCsv([])).toBe(
+      [
+        '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season"',
+      ].join("\n"),
+    );
+  });
+});
+
+function makeJob(overrides: Partial<JobRecord>): JobRecord {
+  return {
+    id: "job",
+    slug: "job-slug",
+    positionName: "Assistant Professor",
+    university: "Example University",
+    schoolDepartment: "Information Systems",
+    url: "https://example.edu/jobs",
+    canonicalUrl: "https://example.edu/jobs",
+    type: ["Assistant Professor"],
+    tenureTrack: "tenure_track",
+    deadline: "",
+    region: "North America",
+    status: "published",
+    source: "test",
+    seasonId: "season_2026",
+    seasonSlug: "2026",
+    seasonName: "2026 Job Market",
+    universityId: "university_1",
+    submittedBy: null,
+    submitterAnonymous: false,
+    approvedBy: null,
+    approvedAt: null,
+    createdAt: "2026-05-01T00:00:00.000Z",
+    updatedAt: "2026-05-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
