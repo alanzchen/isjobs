@@ -14,7 +14,7 @@ import {
   insertJobSubmission,
   moderateJob,
 } from "@/lib/db/queries";
-import { jobSubmissionSchema } from "@/lib/domain";
+import { jobSubmissionSchema, uuidSchema } from "@/lib/domain";
 import type {
   JobSubmissionActionState,
   JobSubmissionFieldErrors,
@@ -97,26 +97,77 @@ export async function submitJobAction(
   redirect(destination);
 }
 
-export async function approveJobAction(formData: FormData): Promise<void> {
-  const user = await requireModerator();
-  await moderateJob({ action: "approve", actor: user, jobId: String(formData.get("jobId") ?? "") });
-  revalidatePath("/");
-  revalidatePath("/jobs");
-  revalidatePath("/moderation/jobs");
+export type ModerationActionState = {
+  status: "idle" | "error" | "success";
+  message: string;
+};
+
+export const initialModerationActionState: ModerationActionState = {
+  status: "idle",
+  message: "",
+};
+
+export async function approveJobAction(
+  _previousState: ModerationActionState,
+  formData: FormData,
+): Promise<ModerationActionState> {
+  return runModerationAction("approve", formData);
 }
 
-export async function rejectJobAction(formData: FormData): Promise<void> {
-  const user = await requireModerator();
-  await moderateJob({ action: "reject", actor: user, jobId: String(formData.get("jobId") ?? "") });
-  revalidatePath("/moderation/jobs");
+export async function rejectJobAction(
+  _previousState: ModerationActionState,
+  formData: FormData,
+): Promise<ModerationActionState> {
+  return runModerationAction("reject", formData);
 }
 
-export async function archiveJobAction(formData: FormData): Promise<void> {
-  const user = await requireModerator();
-  await moderateJob({ action: "archive", actor: user, jobId: String(formData.get("jobId") ?? "") });
-  revalidatePath("/");
-  revalidatePath("/jobs");
+export async function archiveJobAction(
+  _previousState: ModerationActionState,
+  formData: FormData,
+): Promise<ModerationActionState> {
+  return runModerationAction("archive", formData);
+}
+
+async function runModerationAction(
+  action: "approve" | "archive" | "reject",
+  formData: FormData,
+): Promise<ModerationActionState> {
+  const parsedJobId = uuidSchema.safeParse(String(formData.get("jobId") ?? ""));
+  if (!parsedJobId.success) {
+    return { status: "error", message: "This moderation request is invalid. Refresh and try again." };
+  }
+
+  try {
+    const user = await requireModerator();
+    await moderateJob({ action, actor: user, jobId: parsedJobId.data });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (
+      message === "Unable to moderate this job" ||
+      message === "You do not have permission to moderate jobs"
+    ) {
+      return {
+        status: "error",
+        message: "This job changed or you no longer have permission. Refresh and try again.",
+      };
+    }
+    const reference = randomUUID();
+    console.error("Unexpected moderation failure", { reference, action, error });
+    return {
+      status: "error",
+      message: `Unable to moderate job. Reference: ${reference}`,
+    };
+  }
+
+  if (action !== "reject") {
+    revalidatePath("/");
+    revalidatePath("/jobs");
+  }
   revalidatePath("/moderation/jobs");
+  return {
+    status: "success",
+    message: `Job ${action === "approve" ? "approved" : action === "reject" ? "rejected" : "archived"}.`,
+  };
 }
 
 function readJobSubmissionValues(formData: FormData): JobSubmissionValues {

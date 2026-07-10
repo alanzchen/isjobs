@@ -1,5 +1,7 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -41,10 +43,19 @@ export async function signUpAction(
   try {
     await registerWithPassword(parsed.data);
   } catch (error) {
-    console.error("Account registration failed", { error });
+    if (isExpectedAccountConflict(error)) {
+      return {
+        status: "error",
+        message: "Unable to create an account with those details",
+        fieldErrors: {},
+        values: { name: parsed.data.name, email: parsed.data.email },
+      };
+    }
+    const reference = randomUUID();
+    console.error("Account registration failed", { reference, error });
     return {
       status: "error",
-      message: "Unable to create an account with those details",
+      message: `Unable to create an account. Reference: ${reference}`,
       fieldErrors: {},
       values: { name: parsed.data.name, email: parsed.data.email },
     };
@@ -75,16 +86,32 @@ export async function signInAction(
   try {
     await signInWithPassword(parsed.data.email, parsed.data.password);
   } catch (error) {
-    console.error("Account sign-in failed", { error });
+    if (error instanceof Error && error.message === "Invalid email or password") {
+      return {
+        status: "error",
+        message: "Invalid email or password",
+        fieldErrors: {},
+        values: { email: parsed.data.email },
+      };
+    }
+    const reference = randomUUID();
+    console.error("Account sign-in failed", { reference, error });
     return {
       status: "error",
-      message: "Invalid email or password",
+      message: `Unable to sign in. Reference: ${reference}`,
       fieldErrors: {},
       values: { email: parsed.data.email },
     };
   }
 
   redirect(parsed.data.returnTo);
+}
+
+function isExpectedAccountConflict(error: unknown): boolean {
+  return (
+    (error instanceof Error && error.message === "An account with that email already exists") ||
+    (typeof error === "object" && error !== null && "code" in error && error.code === "23505")
+  );
 }
 
 export async function signOutAction(): Promise<void> {

@@ -1,9 +1,12 @@
 import { revalidatePath } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { moveApplicationStatusAction } from "@/app/actions/applications";
+import {
+  moveApplicationStatusAction,
+  updateApplicationStatusAction,
+} from "@/app/actions/applications";
 import { requireUser } from "@/lib/auth";
-import { moveApplicationStatus } from "@/lib/db/queries";
+import { moveApplicationStatus, updateApplicationStatus } from "@/lib/db/queries";
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
@@ -87,3 +90,95 @@ describe("moveApplicationStatusAction", () => {
     consoleError.mockRestore();
   });
 });
+
+describe("updateApplicationStatusAction", () => {
+  const initialState = { status: "idle" as const, message: "" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requireUser).mockResolvedValue({
+      id: "user_1",
+      name: "Test User",
+      email: "test@example.edu",
+      role: "member",
+      createdAt: "2026-05-07T00:00:00.000Z",
+      updatedAt: "2026-05-07T00:00:00.000Z",
+    });
+  });
+
+  it("returns recoverable validation feedback", async () => {
+    const result = await updateApplicationStatusAction(
+      initialState,
+      makeStatusFormData({ applicationId: "not-a-uuid", status: "invalid", note: "" }),
+    );
+
+    expect(result).toEqual({
+      status: "error",
+      message: "Check the application status and note, then try again.",
+    });
+  });
+
+  it("returns a stable conflict message", async () => {
+    vi.mocked(updateApplicationStatus).mockRejectedValue(
+      new Error("Application changed before this update completed"),
+    );
+
+    const result = await updateApplicationStatusAction(
+      initialState,
+      makeStatusFormData({
+        applicationId: "550e8400-e29b-41d4-a716-446655440000",
+        status: "interview",
+        note: "",
+      }),
+    );
+
+    expect(result).toEqual({
+      status: "error",
+      message: "Application changed before this update completed",
+    });
+  });
+
+  it("hides unexpected update details behind a correlation reference", async () => {
+    vi.mocked(updateApplicationStatus).mockRejectedValue(new Error("database host detail"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const result = await updateApplicationStatusAction(
+      initialState,
+      makeStatusFormData({
+        applicationId: "550e8400-e29b-41d4-a716-446655440000",
+        status: "interview",
+        note: "",
+      }),
+    );
+
+    expect(result.message).toMatch(/^Unable to update application\. Reference: [0-9a-f-]+$/);
+    expect(result.message).not.toContain("database");
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
+  });
+
+  it("returns success and revalidates the application", async () => {
+    vi.mocked(updateApplicationStatus).mockResolvedValue();
+    const applicationId = "550e8400-e29b-41d4-a716-446655440000";
+
+    const result = await updateApplicationStatusAction(
+      initialState,
+      makeStatusFormData({ applicationId, status: "interview", note: "Prepared notes" }),
+    );
+
+    expect(result).toEqual({ status: "success", message: "Application updated." });
+    expect(revalidatePath).toHaveBeenCalledWith(`/dashboard/tracker/${applicationId}`);
+  });
+});
+
+function makeStatusFormData(values: {
+  applicationId: string;
+  status: string;
+  note: string;
+}) {
+  const formData = new FormData();
+  formData.set("applicationId", values.applicationId);
+  formData.set("status", values.status);
+  formData.set("note", values.note);
+  return formData;
+}

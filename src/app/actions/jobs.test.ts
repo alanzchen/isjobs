@@ -1,14 +1,19 @@
 import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { submitJobAction } from "@/app/actions/jobs";
-import { requireUser } from "@/lib/auth";
+import {
+  approveJobAction,
+  initialModerationActionState,
+  submitJobAction,
+} from "@/app/actions/jobs";
+import { requireModerator, requireUser } from "@/lib/auth";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
   getExistingJobIdentities,
   insertApplication,
   insertJobSubmission,
+  moderateJob,
 } from "@/lib/db/queries";
 import { initialJobSubmissionActionState } from "@/lib/job-submission-state";
 
@@ -131,6 +136,60 @@ describe("submitJobAction", () => {
   });
 });
 
+describe("moderation actions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requireModerator).mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440010",
+      name: "Moderator",
+      email: "moderator@example.edu",
+      role: "moderator",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+  });
+
+  it("returns recoverable feedback for stale moderation requests", async () => {
+    vi.mocked(moderateJob).mockRejectedValue(new Error("Unable to moderate this job"));
+
+    const result = await approveJobAction(
+      initialModerationActionState,
+      moderationFormData("550e8400-e29b-41d4-a716-446655440000"),
+    );
+
+    expect(result).toEqual({
+      status: "error",
+      message: "This job changed or you no longer have permission. Refresh and try again.",
+    });
+  });
+
+  it("hides unexpected moderation details behind a correlation reference", async () => {
+    vi.mocked(moderateJob).mockRejectedValue(new Error("database host detail"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const result = await approveJobAction(
+      initialModerationActionState,
+      moderationFormData("550e8400-e29b-41d4-a716-446655440000"),
+    );
+
+    expect(result.message).toMatch(/^Unable to moderate job\. Reference: [0-9a-f-]+$/);
+    expect(result.message).not.toContain("database");
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
+  });
+
+  it("returns success after moderation", async () => {
+    vi.mocked(moderateJob).mockResolvedValue();
+
+    const result = await approveJobAction(
+      initialModerationActionState,
+      moderationFormData("550e8400-e29b-41d4-a716-446655440000"),
+    );
+
+    expect(result).toEqual({ status: "success", message: "Job approved." });
+  });
+});
+
 function validJobFormData(): FormData {
   return makeFormData({
     positionName: "Assistant Professor",
@@ -151,5 +210,11 @@ function makeFormData(values: Record<string, string | string[]>): FormData {
       formData.append(key, item);
     }
   }
+  return formData;
+}
+
+function moderationFormData(jobId: string): FormData {
+  const formData = new FormData();
+  formData.set("jobId", jobId);
   return formData;
 }

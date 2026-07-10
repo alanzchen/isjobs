@@ -65,8 +65,8 @@ describe("auth actions", () => {
     expect(signInWithPassword).not.toHaveBeenCalled();
   });
 
-  it("uses a generic invalid-credential response", async () => {
-    vi.mocked(signInWithPassword).mockRejectedValue(new Error("database host detail"));
+  it("uses a generic response for expected invalid credentials", async () => {
+    vi.mocked(signInWithPassword).mockRejectedValue(new Error("Invalid email or password"));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const state = await signInAction(
@@ -75,6 +75,20 @@ describe("auth actions", () => {
     );
 
     expect(state.message).toBe("Invalid email or password");
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("adds an operator reference for unexpected sign-in failures", async () => {
+    vi.mocked(signInWithPassword).mockRejectedValue(new Error("database host detail"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const state = await signInAction(
+      initialAuthActionState,
+      makeFormData({ email: "maya@example.com", password: "correct-password" }),
+    );
+
+    expect(state.message).toMatch(/^Unable to sign in\. Reference: [0-9a-f-]+$/);
     expect(state.message).not.toContain("database");
     expect(consoleError).toHaveBeenCalledOnce();
     consoleError.mockRestore();
@@ -94,7 +108,9 @@ describe("auth actions", () => {
   });
 
   it("uses a generic unavailable-account response during sign-up", async () => {
-    vi.mocked(registerWithPassword).mockRejectedValue(new Error("duplicate key users_email_key"));
+    vi.mocked(registerWithPassword).mockRejectedValue(
+      new Error("An account with that email already exists"),
+    );
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const state = await signUpAction(
@@ -108,6 +124,25 @@ describe("auth actions", () => {
 
     expect(state.message).toBe("Unable to create an account with those details");
     expect(state.values).toEqual({ name: "Maya Chen", email: "maya@example.com" });
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("adds an operator reference for unexpected sign-up failures", async () => {
+    vi.mocked(registerWithPassword).mockRejectedValue(new Error("database host detail"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const state = await signUpAction(
+      initialAuthActionState,
+      makeFormData({
+        name: "Maya Chen",
+        email: "maya@example.com",
+        password: "correct-password",
+      }),
+    );
+
+    expect(state.message).toMatch(/^Unable to create an account\. Reference: [0-9a-f-]+$/);
+    expect(state.message).not.toContain("database");
     expect(consoleError).toHaveBeenCalledOnce();
     consoleError.mockRestore();
   });

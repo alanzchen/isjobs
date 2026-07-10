@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 
-import { archiveJobAction, approveJobAction, rejectJobAction } from "@/app/actions/jobs";
+import { ModerationActionForm } from "@/components/moderation-action-form";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -129,31 +128,17 @@ function ModerationActions({
   status: string;
   mobile?: boolean;
 }) {
-  const buttonClassName = mobile ? "w-full" : "";
   return (
     <div className={mobile ? "grid grid-cols-2 gap-2" : "flex justify-end gap-2"}>
       {status === "pending" ? (
         <>
-          <form action={approveJobAction}>
-            <input type="hidden" name="jobId" value={jobId} />
-            <Button type="submit" size="sm" className={buttonClassName}>
-              Approve
-            </Button>
-          </form>
-          <form action={rejectJobAction}>
-            <input type="hidden" name="jobId" value={jobId} />
-            <Button type="submit" size="sm" variant="outline" className={buttonClassName}>
-              Reject
-            </Button>
-          </form>
+          <ModerationActionForm action="approve" jobId={jobId} mobile={mobile} />
+          <ModerationActionForm action="reject" jobId={jobId} mobile={mobile} />
         </>
       ) : null}
-      <form action={archiveJobAction} className={mobile ? "col-span-2" : undefined}>
-        <input type="hidden" name="jobId" value={jobId} />
-        <Button type="submit" size="sm" variant={mobile ? "outline" : "ghost"} className={buttonClassName}>
-          Archive
-        </Button>
-      </form>
+      {status === "published" ? (
+        <ModerationActionForm action="archive" jobId={jobId} mobile={mobile} />
+      ) : null}
     </div>
   );
 }

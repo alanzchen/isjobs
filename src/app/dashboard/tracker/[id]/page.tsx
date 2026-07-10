@@ -1,17 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check, Database } from "lucide-react";
+import { Database } from "lucide-react";
 import { notFound } from "next/navigation";
 
-import { updateApplicationStatusAction } from "@/app/actions/applications";
+import { ApplicationStatusForm } from "@/components/application-status-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { requirePageUser } from "@/lib/auth";
 import { getApplicationForUser, listApplicationEvents } from "@/lib/db/queries";
-import { applicationStatuses } from "@/lib/domain";
 import { coalesceTimelineEvents, splitStatusChangeBody } from "@/lib/timeline";
 import { formatDate, titleize } from "@/lib/utils";
 
@@ -67,41 +63,7 @@ export default async function TrackerDetailPage({
         </dl>
       </section>
 
-      <form action={updateApplicationStatusAction} className="rounded-md border bg-muted/15">
-        <input type="hidden" name="applicationId" value={application.id} />
-        <div className="grid gap-3 p-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-          <div className="grid gap-1.5">
-            <Label htmlFor="status" className="text-xs font-semibold uppercase text-muted-foreground">
-              Status
-            </Label>
-            <Select id="status" name="status" defaultValue={application.status} className="h-10 bg-background">
-              {applicationStatuses.map((status) => (
-                <option key={status} value={status}>
-                  {titleize(status)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="note" className="text-xs font-semibold uppercase text-muted-foreground">
-              Note
-            </Label>
-            <Textarea
-              id="note"
-              name="note"
-              rows={2}
-              className="min-h-16 resize-y bg-background"
-              placeholder="Add context, follow-up, or decision notes..."
-            />
-          </div>
-        </div>
-        <div className="flex justify-end border-t px-4 py-3">
-          <Button type="submit" className="h-10 w-full px-4 sm:w-auto">
-            <Check className="h-4 w-4" />
-            Update
-          </Button>
-        </div>
-      </form>
+      <ApplicationStatusForm applicationId={application.id} initialStatus={application.status} />
 
       <section className="rounded-md border bg-card p-4 sm:p-5">
         <h2 className="font-semibold">Timeline</h2>
