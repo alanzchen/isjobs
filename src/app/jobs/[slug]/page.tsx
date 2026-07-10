@@ -36,6 +36,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
           <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
             <JobTrackerButton
               jobId={job.id}
+              jobSlug={job.slug}
               trackedApplicationId={trackedApplication?.id}
               signedIn={Boolean(currentUser)}
             />
@@ -69,10 +70,12 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
 
 function JobTrackerButton({
   jobId,
+  jobSlug,
   trackedApplicationId,
   signedIn,
 }: {
   jobId: string;
+  jobSlug: string;
   trackedApplicationId?: string;
   signedIn: boolean;
 }) {
@@ -89,7 +92,7 @@ function JobTrackerButton({
   if (!signedIn) {
     return (
       <Button asChild className="w-full sm:w-auto">
-        <Link href="/sign-in">
+        <Link href={`/sign-in?returnTo=${encodeURIComponent(`/jobs/${jobSlug}`)}`}>
           Sign in to track <LogIn className="h-4 w-4" />
         </Link>
       </Button>

@@ -1,32 +1,75 @@
+"use client";
+
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
+
 import { submitJobAction } from "@/app/actions/jobs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import type { UniversityOption } from "@/lib/universities";
 import { jobTypes, regions, tenureTracks } from "@/lib/domain";
+import {
+  initialJobSubmissionActionState,
+  type JobSubmissionActionState,
+} from "@/lib/job-submission-state";
+import type { UniversityOption } from "@/lib/universities";
 import { titleize } from "@/lib/utils";
 
 export function JobSubmissionForm({
   defaultPrivate = false,
   universities = [],
+  initialState,
 }: {
   defaultPrivate?: boolean;
   universities?: UniversityOption[];
+  initialState?: JobSubmissionActionState;
 }) {
+  const startingState = initialState ?? {
+    ...initialJobSubmissionActionState,
+    values: {
+      ...initialJobSubmissionActionState.values,
+      keepPrivate: defaultPrivate,
+    },
+  };
+  const [state, formAction] = useActionState(submitJobAction, startingState);
+  const { values, fieldErrors } = state;
+
   return (
-    <form action={submitJobAction} className="grid gap-5 rounded-md border bg-card p-4 sm:p-5">
-      <Field label="Position name" htmlFor="positionName" required>
-        <Input id="positionName" name="positionName" placeholder="Assistant Professor in Information Systems" required />
+    <form action={formAction} className="grid gap-5 rounded-md border bg-card p-4 sm:p-5">
+      {state.message ? (
+        <div role="alert" aria-live="polite" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          {state.message}
+        </div>
+      ) : null}
+
+      <Field label="Position name" htmlFor="positionName" required error={fieldErrors.positionName}>
+        <Input
+          id="positionName"
+          name="positionName"
+          placeholder="Assistant Professor in Information Systems"
+          defaultValue={values.positionName}
+          minLength={3}
+          maxLength={200}
+          required
+          aria-invalid={Boolean(fieldErrors.positionName)}
+          aria-describedby={fieldErrors.positionName ? "positionName-error" : undefined}
+        />
       </Field>
+
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="University" htmlFor="university" required>
+        <Field label="University" htmlFor="university" required error={fieldErrors.university}>
           <Input
             id="university"
             name="university"
             list="university-options"
             placeholder="University of Minnesota"
+            defaultValue={values.university}
+            minLength={2}
+            maxLength={200}
             required
+            aria-invalid={Boolean(fieldErrors.university)}
+            aria-describedby={`university-guidance${fieldErrors.university ? " university-error" : ""}`}
           />
           <datalist id="university-options">
             {universities.map((university) => (
@@ -37,36 +80,75 @@ export function JobSubmissionForm({
               />
             ))}
           </datalist>
-          <p className="text-xs leading-5 text-muted-foreground">
+          <p id="university-guidance" className="text-xs leading-5 text-muted-foreground">
             Existing universities infer location and region automatically. New institutions can be submitted
             with a region for moderation.
           </p>
         </Field>
-        <Field label="School & department" htmlFor="schoolDepartment">
+
+        <Field label="School & department" htmlFor="schoolDepartment" error={fieldErrors.schoolDepartment}>
           <Input
             id="schoolDepartment"
             name="schoolDepartment"
             placeholder="School of Business, Information Systems"
+            defaultValue={values.schoolDepartment}
+            maxLength={300}
+            aria-invalid={Boolean(fieldErrors.schoolDepartment)}
+            aria-describedby={fieldErrors.schoolDepartment ? "schoolDepartment-error" : undefined}
           />
         </Field>
       </div>
-      <Field label="Posting URL" htmlFor="url" required>
-        <Input id="url" name="url" type="url" placeholder="https://..." required />
+
+      <Field label="Posting URL" htmlFor="url" required error={fieldErrors.url}>
+        <Input
+          id="url"
+          name="url"
+          type="url"
+          inputMode="url"
+          placeholder="https://..."
+          defaultValue={values.url}
+          pattern="https?://.*"
+          title="Enter an HTTP or HTTPS URL"
+          maxLength={2048}
+          required
+          aria-invalid={Boolean(fieldErrors.url)}
+          aria-describedby={fieldErrors.url ? "url-error" : undefined}
+        />
       </Field>
-      <fieldset className="grid gap-2">
+
+      <fieldset
+        className="grid gap-2"
+        aria-invalid={Boolean(fieldErrors.type)}
+        aria-describedby={fieldErrors.type ? "type-error" : undefined}
+      >
         <legend className="text-sm font-medium">Type</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {jobTypes.map((type) => (
             <label key={type} className="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
-              <input type="checkbox" name="type" value={type} className="h-4 w-4" />
+              <input
+                type="checkbox"
+                name="type"
+                value={type}
+                defaultChecked={values.type.includes(type)}
+                className="h-4 w-4"
+              />
               {type}
             </label>
           ))}
         </div>
+        <FieldError id="type-error" message={fieldErrors.type} />
       </fieldset>
+
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Tenure track" htmlFor="tenureTrack" required>
-          <Select id="tenureTrack" name="tenureTrack" required defaultValue="tenure_track">
+        <Field label="Tenure track" htmlFor="tenureTrack" required error={fieldErrors.tenureTrack}>
+          <Select
+            id="tenureTrack"
+            name="tenureTrack"
+            required
+            defaultValue={values.tenureTrack}
+            aria-invalid={Boolean(fieldErrors.tenureTrack)}
+            aria-describedby={fieldErrors.tenureTrack ? "tenureTrack-error" : undefined}
+          >
             {tenureTracks.map((track) => (
               <option key={track} value={track}>
                 {titleize(track)}
@@ -74,11 +156,27 @@ export function JobSubmissionForm({
             ))}
           </Select>
         </Field>
-        <Field label="Deadline" htmlFor="deadline">
-          <Input id="deadline" name="deadline" type="date" />
+
+        <Field label="Deadline" htmlFor="deadline" error={fieldErrors.deadline}>
+          <Input
+            id="deadline"
+            name="deadline"
+            type="date"
+            defaultValue={values.deadline}
+            aria-invalid={Boolean(fieldErrors.deadline)}
+            aria-describedby={fieldErrors.deadline ? "deadline-error" : undefined}
+          />
         </Field>
-        <Field label="Region" htmlFor="region" required>
-          <Select id="region" name="region" required defaultValue="North America">
+
+        <Field label="Region" htmlFor="region" required error={fieldErrors.region}>
+          <Select
+            id="region"
+            name="region"
+            required
+            defaultValue={values.region}
+            aria-invalid={Boolean(fieldErrors.region)}
+            aria-describedby={fieldErrors.region ? "region-error" : undefined}
+          >
             {regions.map((region) => (
               <option key={region} value={region}>
                 {region}
@@ -87,6 +185,7 @@ export function JobSubmissionForm({
           </Select>
         </Field>
       </div>
+
       <div className="rounded-md border bg-muted/15">
         <fieldset className="grid gap-3 p-3 sm:p-4">
           <legend className="sr-only">Submission options</legend>
@@ -101,14 +200,15 @@ export function JobSubmissionForm({
               id="submitterAnonymous"
               name="submitterAnonymous"
               title="Submit anonymously"
-              description="Public pages hide your name; moderators can still review it."
+              description="Public records omit your account identifiers; moderators can still review attribution."
+              defaultChecked={values.submitterAnonymous}
             />
             <OptionCheckbox
               id="keepPrivate"
               name="keepPrivate"
               title="Keep private"
               description="Save only to your tracker; skip public listing and moderation."
-              defaultChecked={defaultPrivate}
+              defaultChecked={values.keepPrivate}
             />
           </div>
         </fieldset>
@@ -116,12 +216,19 @@ export function JobSubmissionForm({
           <p className="text-xs leading-5 text-muted-foreground">
             Regular accounts submit to review; trusted submitters publish immediately.
           </p>
-          <Button type="submit" className="w-full sm:w-auto">
-            Submit job
-          </Button>
+          <SubmissionButton />
         </div>
       </div>
     </form>
+  );
+}
+
+function SubmissionButton() {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" className="w-full sm:w-auto" disabled={pending} aria-disabled={pending}>
+      {pending ? "Submitting…" : "Submit job"}
+    </Button>
   );
 }
 
@@ -160,11 +267,13 @@ function Field({
   label,
   htmlFor,
   required,
+  error,
   children,
 }: {
   label: string;
   htmlFor: string;
   required?: boolean;
+  error?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -173,6 +282,15 @@ function Field({
         {label} {required ? <span className="text-destructive">*</span> : null}
       </Label>
       {children}
+      <FieldError id={`${htmlFor}-error`} message={error} />
     </div>
   );
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  return message ? (
+    <p id={id} className="text-xs text-destructive">
+      {message}
+    </p>
+  ) : null;
 }

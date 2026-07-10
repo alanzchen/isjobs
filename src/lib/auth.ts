@@ -15,6 +15,7 @@ import { canModerateJobs } from "@/lib/domain";
 
 const sessionCookieName = "isjobs_session";
 const sessionMaxAgeSeconds = 60 * 60 * 24 * 30;
+const dummyPasswordHash = "$2b$12$9VT8yylb5.FM9UoV4gunaeHwFXMnKcNd/ib8EFmiobmxDtBPwvtwO";
 
 export async function getCurrentUser(): Promise<PublicUser | undefined> {
   const cookieStore = await cookies();
@@ -65,7 +66,8 @@ export async function registerWithPassword({
 
 export async function signInWithPassword(email: string, password: string): Promise<PublicUser> {
   const user = await findUserByEmail(email.trim().toLowerCase());
-  if (!user || !(await compare(password, user.passwordHash))) {
+  const passwordMatches = await compare(password, user?.passwordHash ?? dummyPasswordHash);
+  if (!user || !passwordMatches) {
     throw new Error("Invalid email or password");
   }
   await issueSession(user.id);

@@ -98,7 +98,7 @@ export function JobFilters({
           </form>
         ) : (
           <Button asChild variant="outline" className="w-full justify-self-start sm:w-auto lg:justify-self-end">
-            <Link href="/sign-in">Sign in to save filters</Link>
+            <Link href={`/sign-in?returnTo=${encodeURIComponent(basePath)}`}>Sign in to save filters</Link>
           </Button>
         )}
       </div>

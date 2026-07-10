@@ -503,6 +503,37 @@ export async function createSession({
   `;
 }
 
+export async function consumeAuthRateLimit({
+  key,
+  limit,
+  windowSeconds,
+}: {
+  key: string;
+  limit: number;
+  windowSeconds: number;
+}): Promise<boolean> {
+  const sql = getSql();
+  const rows = await sql`
+    insert into auth_rate_limits (rate_key, window_started_at, attempt_count, updated_at)
+    values (${key}, now(), 1, now())
+    on conflict (rate_key) do update
+    set
+      window_started_at = case
+        when auth_rate_limits.window_started_at <= now() - (${windowSeconds} * interval '1 second')
+          then now()
+        else auth_rate_limits.window_started_at
+      end,
+      attempt_count = case
+        when auth_rate_limits.window_started_at <= now() - (${windowSeconds} * interval '1 second')
+          then 1
+        else auth_rate_limits.attempt_count + 1
+      end,
+      updated_at = now()
+    returning attempt_count <= ${limit} as allowed
+  `;
+  return Boolean(rows[0]?.allowed);
+}
+
 export async function deleteSession(tokenHash: string): Promise<void> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();

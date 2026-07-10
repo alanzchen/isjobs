@@ -137,6 +137,19 @@ describe("db queries", () => {
 
     expect(db.calls).toHaveLength(2);
   });
+
+  it("atomically consumes a fixed-window authentication rate limit", async () => {
+    db.rowQueue = [[{ allowed: false }]];
+    const { consumeAuthRateLimit } = await import("@/lib/db/queries");
+
+    await expect(
+      consumeAuthRateLimit({ key: "auth:account:digest", limit: 5, windowSeconds: 900 }),
+    ).resolves.toBe(false);
+
+    expect(db.calls[0].query).toContain("insert into auth_rate_limits");
+    expect(db.calls[0].query).toContain("on conflict (rate_key) do update");
+    expect(db.calls[0].query).toContain("returning attempt_count <=");
+  });
 });
 
 function makeUser(overrides: Record<string, unknown> = {}) {

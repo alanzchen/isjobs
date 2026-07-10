@@ -79,6 +79,7 @@ export function JobTable({
                 <TrackerAction
                   currentUser={currentUser}
                   jobId={job.id}
+                  returnTo={`/jobs/${job.slug}`}
                   trackedApplicationId={trackedApplicationId}
                   className="w-full"
                   buttonClassName="w-full"
@@ -154,6 +155,7 @@ export function JobTable({
                       <TrackerAction
                         currentUser={currentUser}
                         jobId={job.id}
+                        returnTo={`/jobs/${job.slug}`}
                         trackedApplicationId={trackedApplicationId}
                       />
                     </TableCell>
@@ -181,12 +183,14 @@ export function JobTable({
 function TrackerAction({
   currentUser,
   jobId,
+  returnTo,
   trackedApplicationId,
   className,
   buttonClassName,
 }: {
   currentUser?: PublicUser;
   jobId: string;
+  returnTo: string;
   trackedApplicationId?: string;
   className?: string;
   buttonClassName?: string;
@@ -205,7 +209,7 @@ function TrackerAction({
   if (!currentUser) {
     return (
       <Button asChild variant="outline" size="sm" className={buttonClassName}>
-        <Link href="/sign-in">
+        <Link href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}>
           <LogIn className="h-4 w-4" />
           Sign in
         </Link>
