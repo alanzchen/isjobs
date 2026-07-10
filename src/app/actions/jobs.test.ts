@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   approveJobAction,
-  initialModerationActionState,
   submitJobAction,
 } from "@/app/actions/jobs";
+import { initialModerationActionState } from "@/lib/action-states";
 import { requireModerator, requireUser } from "@/lib/auth";
 import {
   findUniversityByNameOrAlias,

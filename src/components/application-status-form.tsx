@@ -5,14 +5,16 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
 import {
-  initialApplicationStatusActionState,
   updateApplicationStatusAction,
-  type ApplicationStatusActionState,
 } from "@/app/actions/applications";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  initialApplicationStatusActionState,
+  type ApplicationStatusActionState,
+} from "@/lib/action-states";
 import { applicationStatuses, type ApplicationStatus } from "@/lib/domain";
 import { titleize } from "@/lib/utils";
 

@@ -7,7 +7,6 @@ vi.mock("@/app/actions/jobs", () => ({
   approveJobAction: vi.fn(),
   archiveJobAction: vi.fn(),
   rejectJobAction: vi.fn(),
-  initialModerationActionState: { status: "idle", message: "" },
 }));
 
 describe("ModerationActionForm", () => {

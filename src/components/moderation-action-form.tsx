@@ -6,11 +6,13 @@ import { useFormStatus } from "react-dom";
 import {
   approveJobAction,
   archiveJobAction,
-  initialModerationActionState,
   rejectJobAction,
-  type ModerationActionState,
 } from "@/app/actions/jobs";
 import { Button } from "@/components/ui/button";
+import {
+  initialModerationActionState,
+  type ModerationActionState,
+} from "@/lib/action-states";
 import { cn } from "@/lib/utils";
 
 type ModerationAction = "approve" | "archive" | "reject";

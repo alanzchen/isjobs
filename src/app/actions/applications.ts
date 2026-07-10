@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import type { ApplicationStatusActionState } from "@/lib/action-states";
 import { requireUser } from "@/lib/auth";
 import {
   ensureApplicationForPublicJob,
@@ -18,16 +19,6 @@ import { createPublicJobApplicationDraft } from "@/lib/workflows";
 export type MoveApplicationStatusResult =
   | { ok: true }
   | { ok: false; message: string };
-
-export type ApplicationStatusActionState = {
-  status: "idle" | "error" | "success";
-  message: string;
-};
-
-export const initialApplicationStatusActionState: ApplicationStatusActionState = {
-  status: "idle",
-  message: "",
-};
 
 const applicationStatusUpdateSchema = z.object({
   applicationId: uuidSchema,

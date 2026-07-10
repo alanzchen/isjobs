@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { ApplicationStatusForm } from "@/components/application-status-form";
 
 vi.mock("@/app/actions/applications", () => ({
-  initialApplicationStatusActionState: { status: "idle", message: "" },
   updateApplicationStatusAction: vi.fn(),
 }));
 
