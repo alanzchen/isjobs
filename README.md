@@ -32,6 +32,26 @@ The release gate runs ESLint, TypeScript, Vitest, a production build, and a prod
 
 Local logs, screenshots, browser traces, environment files, and database files are intentionally excluded from Git.
 
+## Database migrations
+
+`src/lib/db/schema.sql` is the immutable `0001` baseline. Later migrations live under `src/lib/db/migrations/` with filenames such as `0002_production_hardening.sql`. The migration runner records SHA-256 checksums, takes an advisory lock, and refuses changed or missing applied migrations.
+
+Inspect the migration manifest without connecting to Postgres:
+
+```bash
+npm run db:migrations:check
+```
+
+## Local fixture data
+
+Seeding is deliberately destructive and is restricted to a loopback Postgres host and a database whose name ends in `_dev` or `_test`. Set a local-only password without committing it, then run:
+
+```bash
+ALLOW_DESTRUCTIVE_SEED=ISJOBS_LOCAL_ONLY SEED_PASSWORD='choose-a-local-password' npm run db:seed
+```
+
+The seed command never prints the password. Screenshot capture is also restricted to a loopback application URL and requires `BROWSER_EXECUTABLE_PATH`, `SCREENSHOT_MEMBER_EMAIL`, `SCREENSHOT_MODERATOR_EMAIL`, and `SCREENSHOT_PASSWORD` in the environment. Captures are written under ignored `tmp/screenshots` by default.
+
 ## Core Routes
 
 - `/jobs` public searchable database

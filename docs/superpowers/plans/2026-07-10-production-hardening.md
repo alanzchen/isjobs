@@ -193,10 +193,10 @@ Run `npm test -- src/lib/db/queries.test.ts src/app/actions/applications.test.ts
 **Files:**
 - Modify: `scripts/migrate.mjs`
 - Create: `scripts/lib/migrations.mjs`
-- Create: `scripts/lib/migrations.test.ts`
+- Create: `scripts/lib/migrations.test.mjs`
 - Create: `src/lib/db/migrations/0002-production-hardening.sql`
 - Create: `scripts/lib/database-safety.mjs`
-- Create: `scripts/lib/database-safety.test.ts`
+- Create: `scripts/lib/database-safety.test.mjs`
 - Create: `scripts/seed.mjs`
 - Create: `scripts/capture-screenshots.mjs`
 - Modify: `package.json`
@@ -226,7 +226,7 @@ Create tables/indexes for auth rate limits and audit/event access paths. Include
 
 - [ ] **Step 6: Verify and commit**
 
-Add `db:migrations:check` as `node scripts/migrate.mjs --check`, then run `npm test -- scripts/lib/migrations.test.ts scripts/lib/database-safety.test.ts`, `npm run db:migrations:check`, and typecheck. The check command must discover and checksum migrations without opening a database connection. Commit as `feat: add safe versioned database tooling`.
+Add `db:migrations:check` as `node scripts/migrate.mjs --check`, then run `npm test -- scripts/lib/migrations.test.mjs scripts/lib/database-safety.test.mjs`, `npm run db:migrations:check`, and typecheck. The check command must discover and checksum migrations without opening a database connection. Commit as `feat: add safe versioned database tooling`.
 
 ---
 

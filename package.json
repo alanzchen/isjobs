@@ -12,6 +12,7 @@
     "start": "next start",
     "lint": "eslint .",
     "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
+    "db:migrations:check": "node scripts/migrate.mjs --check",
     "db:seed": "node --env-file=.env.local scripts/seed.mjs",
     "screenshots": "node --env-file=.env.local scripts/capture-screenshots.mjs",
     "test": "vitest run",

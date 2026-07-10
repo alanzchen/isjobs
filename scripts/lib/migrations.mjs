@@ -1,0 +1,48 @@
+import { createHash } from "node:crypto";
+
+const migrationFilenamePattern = /^(\d{4})_([a-z0-9][a-z0-9_-]*)\.sql$/;
+
+export function migrationChecksum(sql) {
+  return createHash("sha256").update(sql).digest("hex");
+}
+
+export function createMigrationManifest(sources) {
+  const versions = new Set();
+  const manifest = sources.map(({ filename, sql }) => {
+    const match = migrationFilenamePattern.exec(filename);
+    if (!match) {
+      throw new Error(`Invalid migration filename ${filename}`);
+    }
+    const [, version, name] = match;
+    if (versions.has(version)) {
+      throw new Error(`Duplicate migration version ${version}`);
+    }
+    versions.add(version);
+    return {
+      version,
+      name,
+      filename,
+      checksum: migrationChecksum(sql),
+      sql,
+    };
+  });
+  return manifest.sort((left, right) => left.version.localeCompare(right.version));
+}
+
+export function verifyAppliedMigrations(manifest, appliedMigrations) {
+  const manifestByVersion = new Map(manifest.map((migration) => [migration.version, migration]));
+  const appliedVersions = new Set();
+
+  for (const applied of appliedMigrations) {
+    const migration = manifestByVersion.get(applied.version);
+    if (!migration) {
+      throw new Error(`Applied migration ${applied.version} is not present on disk`);
+    }
+    if (migration.checksum !== applied.checksum) {
+      throw new Error(`Checksum mismatch for migration ${applied.version}`);
+    }
+    appliedVersions.add(applied.version);
+  }
+
+  return manifest.filter((migration) => !appliedVersions.has(migration.version));
+}
