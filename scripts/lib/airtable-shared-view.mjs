@@ -1,0 +1,110 @@
+import { expectedHistoryCounts } from "./airtable-history.mjs";
+
+const approvedColumns = Object.freeze({
+  Position: "position",
+  University: "university",
+  School: "school",
+  "School & Department": "schoolDepartment",
+  Type: "type",
+  "Tenure Track": "tenureTrack",
+  Region: "region",
+  Deadline: "deadline",
+  "Start date": "startDate",
+  URL: "url",
+});
+
+const excludedColumns = new Set(["Created By", "Created"]);
+const outputFields = Object.freeze(["position", "university", "school", "schoolDepartment", "type", "tenureTrack", "region", "deadline", "startDate", "url"]);
+
+const responseJson = async (response, context) => {
+  if (!response.ok) throw new Error(`${context}: received HTTP ${response.status}`);
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(`${context}: response was not JSON`);
+  }
+};
+
+const parseBootstrap = (html) => {
+  const urlMatch = html.match(/urlWithParams\s*=\s*("(?:[^"\\]|\\.)*")/u);
+  const headersMatch = html.match(/var\s+headers\s*=\s*(\{.*?\})\s*;/su);
+  if (!urlMatch || !headersMatch) throw new Error("Shared-view bootstrap metadata is missing");
+  let url;
+  let headers;
+  try {
+    url = JSON.parse(urlMatch[1]);
+    headers = JSON.parse(headersMatch[1]);
+  } catch {
+    throw new Error("Shared-view bootstrap metadata is invalid");
+  }
+  if (typeof url !== "string" || !url || !headers || Array.isArray(headers) || typeof headers !== "object") {
+    throw new Error("Shared-view bootstrap metadata is invalid");
+  }
+  return { url, headers };
+};
+
+const choiceNames = (column) => {
+  const choices = column.typeOptions?.choices;
+  if (!choices) return null;
+  const entries = Array.isArray(choices) ? choices.map((choice) => [choice.id, choice]) : Object.entries(choices);
+  return new Map(entries.map(([id, choice]) => [id, choice?.name]));
+};
+
+const cellValue = (column, value) => {
+  const choices = choiceNames(column);
+  if (!choices) return value ?? "";
+  const ids = Array.isArray(value) ? value : value == null ? [] : [value];
+  return ids.map((id) => {
+    const name = choices.get(id);
+    if (typeof name !== "string") throw new Error(`${column.name}: unknown choice ${String(id)}`);
+    return name;
+  });
+};
+
+const sourceIdFor = (source) => {
+  const pathParts = new URL(source.sharedViewUrl).pathname.split("/").filter(Boolean);
+  const sourceId = [...pathParts].reverse().find((part) => part.startsWith("shr"));
+  if (!sourceId) throw new Error(`${source.slug}: shared-view source ID is missing`);
+  return sourceId;
+};
+
+export const readPublicSharedView = async (source, { fetchImpl }) => {
+  if (!source || typeof source.slug !== "string" || typeof source.sharedViewUrl !== "string") throw new Error("A valid history source is required");
+  if (typeof fetchImpl !== "function") throw new Error("fetchImpl is required");
+
+  const embedResponse = await fetchImpl(source.sharedViewUrl);
+  if (!embedResponse.ok) throw new Error(`${source.slug}: shared-view embed received HTTP ${embedResponse.status}`);
+  const { url, headers } = parseBootstrap(await embedResponse.text());
+  const requestHeaders = { ...headers, "x-time-zone": "America/Chicago" };
+  delete requestHeaders["x-airtable-accept-msgpack"];
+  const dataResponse = await fetchImpl(url, { headers: requestHeaders });
+  const payload = await responseJson(dataResponse, `${source.slug}: shared-view data`);
+  if (payload?.error || payload?.errors) throw new Error(`${source.slug}: Airtable returned an error envelope`);
+  const table = payload?.data?.table;
+  if (!table || !Array.isArray(table.columns) || !Array.isArray(table.rows)) throw new Error(`${source.slug}: shared-view data is missing a table`);
+
+  const columns = new Map();
+  for (const column of table.columns) {
+    if (!column?.id || typeof column.name !== "string") throw new Error(`${source.slug}: table column metadata is invalid`);
+    if (!Object.hasOwn(approvedColumns, column.name) && !excludedColumns.has(column.name)) throw new Error(`${source.slug}: unsupported public column ${column.name}`);
+    columns.set(column.id, column);
+  }
+  const rows = table.rows.map((row) => {
+    if (!row?.id || typeof row.createdTime !== "string" || !row.cellValuesByColumnId || typeof row.cellValuesByColumnId !== "object") {
+      throw new Error(`${source.slug}: table row is invalid`);
+    }
+    const snapshotRow = { recordId: row.id, createdTime: row.createdTime };
+    for (const field of outputFields) snapshotRow[field] = field === "type" ? [] : "";
+    for (const [columnId, value] of Object.entries(row.cellValuesByColumnId)) {
+      const column = columns.get(columnId);
+      if (!column) throw new Error(`${source.slug}: row contains an unknown column ${columnId}`);
+      const field = approvedColumns[column.name];
+      if (field) snapshotRow[field] = cellValue(column, value);
+    }
+    return snapshotRow;
+  });
+  const expectedCount = expectedHistoryCounts[source.slug];
+  if (expectedCount === undefined) throw new Error(`Unsupported history source: ${source.slug}`);
+  if (rows.length !== expectedCount) throw new Error(`${source.slug}: expected ${expectedCount} records, received ${rows.length}`);
+  return { slug: source.slug, label: source.label, sourceId: sourceIdFor(source), rows };
+};

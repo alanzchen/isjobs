@@ -74,3 +74,11 @@ The seed command never prints the password. Screenshot capture is also restricte
 ## Current Migration Notes
 
 The old site exposed Airtable configuration on the public page. Rotate any Airtable token used by the previous setup before launch. The intended migration path is a one-time CSV import from Airtable into Postgres, then Postgres becomes canonical.
+
+## Historical Airtable snapshot
+
+Acquire the public historical Airtable views into a private local archive before importing them:
+
+```bash
+npm run history:snapshot -- --output /home/ubuntu/sys_admin/archive/isjobs-airtable-import/2026-07-10
+```
