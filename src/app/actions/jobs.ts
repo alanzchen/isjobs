@@ -50,6 +50,7 @@ export async function submitJobAction(
     };
   }
 
+  let destination: string;
   try {
     if (values.keepPrivate) {
       const application = createPrivateJobApplicationDraft({
@@ -58,21 +59,21 @@ export async function submitJobAction(
       });
       const savedApplication = await insertApplication(application);
       revalidatePath("/dashboard/tracker");
-      redirect(`/dashboard/tracker/${savedApplication.id}`);
+      destination = `/dashboard/tracker/${savedApplication.id}`;
+    } else {
+      const result = await createJobSubmission({
+        actor: { id: user.id, role: user.role },
+        existingJobs: await getExistingJobIdentities(),
+        input: parsed.data,
+      });
+      await insertJobSubmission(result);
+      revalidatePath("/");
+      revalidatePath("/jobs");
+      if (currentSeason) {
+        revalidatePath(`/seasons/${currentSeason.slug}`);
+      }
+      destination = result.status === "published" ? `/jobs/${result.slug}` : "/dashboard/submissions";
     }
-
-    const result = await createJobSubmission({
-      actor: { id: user.id, role: user.role },
-      existingJobs: await getExistingJobIdentities(),
-      input: parsed.data,
-    });
-    await insertJobSubmission(result);
-    revalidatePath("/");
-    revalidatePath("/jobs");
-    if (currentSeason) {
-      revalidatePath(`/seasons/${currentSeason.slug}`);
-    }
-    redirect(result.status === "published" ? `/jobs/${result.slug}` : "/dashboard/submissions");
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("This job appears to already exist")) {
       return {
@@ -92,6 +93,8 @@ export async function submitJobAction(
       values,
     };
   }
+
+  redirect(destination);
 }
 
 export async function approveJobAction(formData: FormData): Promise<void> {

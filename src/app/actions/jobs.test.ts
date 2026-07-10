@@ -114,6 +114,21 @@ describe("submitJobAction", () => {
     expect(redirect).toHaveBeenCalledWith("/dashboard/submissions");
     expect(insertApplication).not.toHaveBeenCalled();
   });
+
+  it("does not convert Next's redirect signal into a persistence error", async () => {
+    vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
+    vi.mocked(redirect).mockImplementationOnce(() => {
+      throw new Error("NEXT_REDIRECT");
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(
+      submitJobAction(initialJobSubmissionActionState, validJobFormData()),
+    ).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
 });
 
 function validJobFormData(): FormData {
