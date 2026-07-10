@@ -65,6 +65,7 @@ The seed command never prints the password. Screenshot capture is also restricte
 - `/jobs` public searchable database
 - `/api/jobs` public JSON export
 - `/api/jobs.csv` public CSV export
+- `/api/health` database readiness check
 - `/dashboard` signed-in control panel
 - `/dashboard/jobs/new` job submission
 - `/dashboard/tracker` private tracker
