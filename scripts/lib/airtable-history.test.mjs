@@ -24,10 +24,21 @@ const sourceRow = (recordId, season, fields = {}) => ({
   ...fields,
 });
 
-const snapshots = (rows) => ["2022", "2023", "2024", "2025"].map((slug) => ({
-  slug,
-  rows: rows.filter((row) => row.season === slug),
-}));
+const snapshots = (rows) => Object.entries(expectedHistoryCounts).map(([slug, count]) => {
+  const sourceRows = rows.filter((row) => row.season === slug);
+  const fillerRows = Array.from({ length: count - sourceRows.length }, (_, index) => sourceRow(
+    `recFiller${slug}${index}`,
+    slug,
+    {
+      Position: `Filler position ${slug}-${index}`,
+      University: `Filler University ${slug}-${index}`,
+      ...(slug === "2022" ? { School: `Filler University ${slug}-${index}` } : {}),
+      Type: "Other",
+      URL: `https://jobs.example.edu/${slug}/${index}`,
+    },
+  ));
+  return { slug, rows: [...sourceRows, ...fillerRows] };
+});
 
 describe("Airtable history source configuration", () => {
   it("uses the exact public source seasons and expected row counts", () => {
@@ -53,9 +64,8 @@ describe("Airtable history normalization", () => {
       overrides: { records: {}, institutions: {} },
     });
 
-    expect(plan.universities).toHaveLength(1);
-    expect(plan.universities[0].name).toBe("Santa Clara University");
-    expect(plan.aliases.map((alias) => alias.name)).toEqual(["SANTA CLARA UNIVERSITY"]);
+    expect(plan.universities.find((university) => university.name === "Santa Clara University")).toBeDefined();
+    expect(plan.aliases.filter((alias) => alias.university === "Santa Clara University").map((alias) => alias.name)).toEqual(["SANTA CLARA UNIVERSITY"]);
   });
 
   it("maps position, tenure-track, and region enums including Open Rank", () => {
@@ -69,8 +79,9 @@ describe("Airtable history normalization", () => {
       overrides: { records: {}, institutions: {} },
     });
 
-    expect(plan.jobs.map((job) => job.type)).toEqual(["Assistant Professor", "Associate Professor", "Professor"]);
-    expect(plan.jobs.every((job) => job.tenureTrack === "non_tenure_track" && job.region === "Europe")).toBe(true);
+    const openRankJobs = plan.jobs.filter((job) => job.recordIds.includes("recOpen"));
+    expect(openRankJobs.map((job) => job.type)).toEqual(["Assistant Professor", "Associate Professor", "Professor"]);
+    expect(openRankJobs.every((job) => job.tenureTrack === "non_tenure_track" && job.region === "Europe")).toBe(true);
   });
 
   it("uses the 2022 School field as the institution and leaves department blank", () => {
@@ -86,8 +97,8 @@ describe("Airtable history normalization", () => {
       overrides: { records: {}, institutions: {} },
     });
 
-    expect(plan.universities[0].name).toBe("Example University");
-    expect(plan.jobs[0]).toMatchObject({ schoolDepartment: "", metadata: { startDate: "2022-08-15" } });
+    expect(plan.universities.find((university) => university.name === "Example University")).toBeDefined();
+    expect(plan.jobs.find((job) => job.recordIds.includes("rec2022"))).toMatchObject({ schoolDepartment: "", metadata: { startDate: "2022-08-15" } });
   });
 
   it("rejects creator metadata and required field omissions", () => {
@@ -110,9 +121,8 @@ describe("Airtable history normalization", () => {
     ];
     const plan = normalizeHistorySnapshots({ snapshots: snapshots(rows), overrides: { records: {}, institutions: {} } });
 
-    expect(plan.jobs).toHaveLength(3);
-    expect(plan.provenance).toHaveLength(rows.length);
-    expect(plan.provenance.map((row) => row.recordId).sort()).toEqual(rows.map((row) => row.recordId).sort());
+    expect(plan.provenance).toHaveLength(1858);
+    expect(plan.provenance.filter((row) => rows.some((sourceRow) => sourceRow.recordId === row.recordId)).map((row) => row.recordId).sort()).toEqual(rows.map((row) => row.recordId).sort());
     expect(plan.jobs.filter((job) => job.canonicalUrl === "https://jobs.example.edu/opening")).toHaveLength(3);
     expect(plan.report.coalesced).toEqual([{ recordIds: ["recDuplicateA", "recDuplicateB"], season: "2024" }]);
     expect(plan.report.unresolved).toEqual([]);
@@ -122,10 +132,36 @@ describe("Airtable history normalization", () => {
     const first = normalizeHistorySnapshots({
       snapshots: snapshots([sourceRow("recFingerprint", "2024", { URL: " HTTPS://JOBS.EXAMPLE.EDU/opening/ " })]),
       overrides: { records: {}, institutions: {} },
-    }).jobs[0];
+    }).jobs.find((job) => job.recordIds.includes("recFingerprint"));
     const second = { ...first, type: "Professor" };
 
     expect(first.canonicalUrl).toBe("https://jobs.example.edu/opening");
     expect(historicalJobFingerprint(first)).not.toBe(historicalJobFingerprint(second));
+  });
+
+  it("rejects a duplicate Airtable recordId globally across snapshots", () => {
+    expect(() => normalizeHistorySnapshots({
+      snapshots: snapshots([
+        sourceRow("recGlobalDuplicate", "2024"),
+        sourceRow("recGlobalDuplicate", "2025"),
+      ]),
+      overrides: { records: {}, institutions: {} },
+    })).toThrow("duplicate Airtable recordId recGlobalDuplicate");
+  });
+
+  it("rejects count drift for every source and a non-1858 total", () => {
+    for (const [slug, expectedCount] of Object.entries(expectedHistoryCounts)) {
+      const driftedSnapshots = snapshots([]);
+      driftedSnapshots.find((snapshot) => snapshot.slug === slug).rows.pop();
+
+      expect(() => normalizeHistorySnapshots({
+        snapshots: driftedSnapshots,
+        overrides: { records: {}, institutions: {} },
+      })).toThrow(`${slug}: expected ${expectedCount} records, received ${expectedCount - 1}`);
+      expect(() => normalizeHistorySnapshots({
+        snapshots: driftedSnapshots,
+        overrides: { records: {}, institutions: {} },
+      })).toThrow("expected 1858 records total, received 1857");
+    }
   });
 });

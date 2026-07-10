@@ -116,13 +116,35 @@ export const historicalJobFingerprint = (job) => JSON.stringify([
 
 const compareText = (left, right) => left.localeCompare(right, "en");
 
+const assertSnapshotCounts = (snapshots) => {
+  const snapshotsBySlug = new Map();
+  for (const snapshot of snapshots) {
+    if (!historySources.some((source) => source.slug === snapshot.slug)) throw new Error(`Unsupported history snapshot: ${snapshot.slug}`);
+    if (!Array.isArray(snapshot.rows)) throw new Error(`${snapshot.slug}: rows must be an array`);
+    if (snapshotsBySlug.has(snapshot.slug)) throw new Error(`Duplicate history snapshot: ${snapshot.slug}`);
+    snapshotsBySlug.set(snapshot.slug, snapshot);
+  }
+  const expectedTotal = Object.values(expectedHistoryCounts).reduce((total, count) => total + count, 0);
+  const actualTotal = [...snapshotsBySlug.values()].reduce((total, snapshot) => total + snapshot.rows.length, 0);
+  const errors = historySources.flatMap(({ slug }) => {
+    const actualCount = snapshotsBySlug.get(slug)?.rows.length ?? 0;
+    return actualCount === expectedHistoryCounts[slug]
+      ? []
+      : [`${slug}: expected ${expectedHistoryCounts[slug]} records, received ${actualCount}`];
+  });
+  if (actualTotal !== expectedTotal) errors.push(`expected ${expectedTotal} records total, received ${actualTotal}`);
+  if (errors.length) throw new Error(`Snapshot counts do not reconcile: ${errors.join("; ")}`);
+};
+
 export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}, institutions: {} } }) => {
+  assertSnapshotCounts(snapshots);
   const records = overrides.records ?? {};
   const institutions = overrides.institutions ?? {};
   const jobsByFingerprint = new Map();
   const universitiesByKey = new Map();
   const provenance = [];
   const unresolved = [];
+  const recordIds = new Set();
   const allRows = snapshots.flatMap((snapshot) => snapshot.rows.map((row) => ({ ...row, season: snapshot.slug })));
 
   for (const row of allRows) {
@@ -130,6 +152,8 @@ export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}
     if (Object.hasOwn(fields, "Created By")) throw new Error(`${recordId}: Created By is not permitted in history snapshots`);
     if (!historySources.some((source) => source.slug === season)) throw new Error(`${recordId}: unsupported season ${season}`);
     required(recordId, recordId || "(unknown record)", "recordId");
+    if (recordIds.has(recordId)) throw new Error(`duplicate Airtable recordId ${recordId}`);
+    recordIds.add(recordId);
     const recordOverride = records[recordId] ?? {};
     const fieldInstitution = season === "2022" ? fields.School : fields.University;
     const selectedInstitution = recordOverride.university ?? fieldInstitution;
