@@ -22,9 +22,14 @@ export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTable
   return <tr className={cn("border-b transition-colors hover:bg-muted/35", className)} {...props} />;
 }
 
-export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
+export function TableHead({
+  className,
+  scope = "col",
+  ...props
+}: React.ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
+      scope={scope}
       className={cn("h-9 px-3 text-left align-middle text-xs font-semibold text-muted-foreground", className)}
       {...props}
     />

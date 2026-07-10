@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, ExternalLink, ListPlus, LogIn } from "lucide-react";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { trackPublicJobAction } from "@/app/actions/applications";
 import { Badge } from "@/components/ui/badge";
@@ -10,10 +12,27 @@ import { getApplicationForPublicJob, getPublishedJobBySlug } from "@/lib/db/quer
 import { formatDate, titleize } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
+const getJob = cache(getPublishedJobBySlug);
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const job = await getJob(slug);
+  if (!job) {
+    return { title: "Job not found" };
+  }
+  return {
+    title: job.positionName,
+    description: `${job.positionName} at ${job.university} — ${job.seasonName}.`,
+  };
+}
 
 export default async function JobDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [job, currentUser] = await Promise.all([getPublishedJobBySlug(slug), getCurrentUser()]);
+  const [job, currentUser] = await Promise.all([getJob(slug), getCurrentUser()]);
   if (!job) {
     notFound();
   }
@@ -22,7 +41,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
     : undefined;
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-6">
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-6">
       <Button asChild variant="ghost" size="sm" className="-ml-2">
         <Link href={job.seasonSlug ? `/seasons/${job.seasonSlug}` : "/jobs"}>Back to jobs</Link>
       </Button>
@@ -63,9 +82,43 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
             </dd>
           </div>
         </dl>
+        <div className="mt-6 border-t pt-4 text-sm leading-6 text-muted-foreground">
+          <p>
+            Source:{" "}
+            <a
+              href={job.url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-primary hover:underline"
+            >
+              Original posting
+            </a>
+            . Updated{" "}
+            <time dateTime={job.updatedAt}>{formatTimestamp(job.updatedAt)}</time>.
+          </p>
+          <p className="mt-1">
+            Is this listing outdated or incorrect? Contact the{" "}
+            <Link
+              href={`/seasons/${job.seasonSlug}#maintainers`}
+              className="font-medium text-primary hover:underline"
+            >
+              season maintainers
+            </Link>
+            .
+          </p>
+        </div>
       </div>
     </main>
   );
+}
+
+function formatTimestamp(value: string): string {
+  return new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(value));
 }
 
 function JobTrackerButton({

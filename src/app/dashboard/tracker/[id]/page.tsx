@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, Database } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -15,6 +16,10 @@ import { coalesceTimelineEvents, splitStatusChangeBody } from "@/lib/timeline";
 import { formatDate, titleize } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Application details",
+  description: "Review status, notes, and history for a private tracked application.",
+};
 
 export default async function TrackerDetailPage({
   params,

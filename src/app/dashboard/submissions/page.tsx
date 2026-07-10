@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,10 @@ import { listSubmittedJobsForUser } from "@/lib/db/queries";
 import { formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Submissions",
+  description: "Review the moderation status of jobs you submitted.",
+};
 
 export default async function SubmissionsPage() {
   const user = await requireUser();

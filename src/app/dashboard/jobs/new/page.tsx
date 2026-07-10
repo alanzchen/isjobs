@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
+
 import { JobSubmissionForm } from "@/components/job-submission-form";
 import { listUniversityOptions } from "@/lib/db/queries";
+
+export const metadata: Metadata = {
+  title: "Submit a job",
+  description: "Submit an Information Systems opening for moderation or track it privately.",
+};
 
 export default async function NewJobPage({
   searchParams,

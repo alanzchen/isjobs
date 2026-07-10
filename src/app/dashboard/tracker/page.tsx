@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Database, Plus } from "lucide-react";
 
@@ -8,6 +9,10 @@ import { requireUser } from "@/lib/auth";
 import { listApplicationsForUser } from "@/lib/db/queries";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Tracker",
+  description: "Manage your private job-market application tracker.",
+};
 
 export default async function TrackerPage() {
   const user = await requireUser();

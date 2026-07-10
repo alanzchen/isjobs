@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import SeasonPage from "@/app/seasons/[year]/page";
+import SeasonPage, { generateMetadata } from "@/app/seasons/[year]/page";
 import type { SeasonRecord } from "@/lib/db/types";
 
 vi.mock("@/components/job-filters", () => ({
@@ -47,5 +47,14 @@ describe("SeasonPage", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "2026 Job Market" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Archive" })).not.toBeInTheDocument();
+  });
+
+  it("uses the season name in page metadata", async () => {
+    await expect(
+      generateMetadata({ params: Promise.resolve({ year: "2026" }) }),
+    ).resolves.toMatchObject({
+      title: "2026 Job Market",
+      description: expect.stringContaining("2026 Job Market"),
+    });
   });
 });

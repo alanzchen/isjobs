@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Archive, ArrowRight } from "lucide-react";
 
@@ -12,6 +13,10 @@ import {
 } from "@/lib/db/queries";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: { absolute: "IS Jobs" },
+  description: "Search community-maintained Information Systems jobs and track applications privately.",
+};
 
 export default async function HomePage() {
   const [jobs, currentUser, seasons, currentSeason] = await Promise.all([
@@ -27,7 +32,7 @@ export default async function HomePage() {
   const currentSeasonPath = currentSeason ? `/seasons/${currentSeason.slug}` : "/seasons";
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <section className="border-b pb-6 sm:pb-7">
         <div className="max-w-4xl">
           <p className="text-sm font-medium text-primary">Information Systems job market</p>

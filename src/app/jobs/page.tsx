@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { listSeasons } from "@/lib/db/queries";
@@ -5,6 +6,10 @@ import { buildJobsRedirectPath } from "@/lib/seasons";
 import type { SearchParamValue } from "@/lib/job-filter-utils";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Jobs",
+  description: "Browse current Information Systems job openings.",
+};
 
 export default async function JobsPage({
   searchParams,

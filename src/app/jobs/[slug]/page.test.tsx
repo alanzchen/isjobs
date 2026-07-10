@@ -1,0 +1,70 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import JobDetailPage, { generateMetadata } from "@/app/jobs/[slug]/page";
+import type { PublicJobRecord } from "@/lib/public-records";
+
+vi.mock("@/app/actions/applications", () => ({
+  trackPublicJobAction: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("not found");
+  }),
+}));
+
+vi.mock("@/lib/auth", () => ({
+  getCurrentUser: vi.fn(async () => undefined),
+}));
+
+const job: PublicJobRecord = {
+  id: "job_1",
+  slug: "assistant-professor-information-systems",
+  positionName: "Assistant Professor in Information Systems",
+  university: "University of Minnesota",
+  universityId: "university_1",
+  schoolDepartment: "Carlson School of Management",
+  url: "https://example.edu/jobs/1",
+  type: ["Assistant Professor"],
+  tenureTrack: "tenure_track",
+  deadline: "2026-10-01",
+  region: "North America",
+  seasonSlug: "2026",
+  seasonName: "2026 Job Market",
+  createdAt: "2026-07-01T12:00:00.000Z",
+  updatedAt: "2026-07-09T15:30:00.000Z",
+};
+
+vi.mock("@/lib/db/queries", () => ({
+  getApplicationForPublicJob: vi.fn(async () => undefined),
+  getPublishedJobBySlug: vi.fn(async () => job),
+}));
+
+describe("JobDetailPage", () => {
+  it("shows source, freshness, and the season maintainer path", async () => {
+    render(
+      await JobDetailPage({
+        params: Promise.resolve({ slug: job.slug }),
+      }),
+    );
+
+    const updatedAt = screen.getByText("Jul 9, 2026");
+    expect(updatedAt).toHaveAttribute("datetime", job.updatedAt);
+    expect(updatedAt.parentElement).toHaveTextContent("Updated Jul 9, 2026");
+    expect(screen.getByRole("link", { name: "Original posting" })).toHaveAttribute("href", job.url);
+    expect(screen.getByRole("link", { name: /season maintainers/i })).toHaveAttribute(
+      "href",
+      "/seasons/2026#maintainers",
+    );
+  });
+
+  it("provides listing-specific metadata", async () => {
+    await expect(
+      generateMetadata({ params: Promise.resolve({ slug: job.slug }) }),
+    ).resolves.toMatchObject({
+      title: "Assistant Professor in Information Systems",
+      description: expect.stringContaining("University of Minnesota"),
+    });
+  });
+});

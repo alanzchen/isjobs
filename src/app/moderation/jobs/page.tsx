@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { archiveJobAction, approveJobAction, rejectJobAction } from "@/app/actions/jobs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,13 +16,17 @@ import { listModerationJobs } from "@/lib/db/queries";
 import { formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Job moderation",
+  description: "Review and manage submitted Information Systems job listings.",
+};
 
 export default async function ModerationJobsPage() {
   const user = await requireModerator();
   const jobs = await listModerationJobs(user);
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
       <div className="mb-5 border-b pb-4">
         <h1 className="text-2xl font-semibold sm:text-3xl">Job moderation</h1>
         <p className="mt-1 text-sm text-muted-foreground">

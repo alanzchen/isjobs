@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import { Download, FileJson } from "lucide-react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { cache } from "react";
 
 import { JobFilters } from "@/components/job-filters";
 import { JobTable } from "@/components/job-table";
@@ -16,6 +18,23 @@ import { normalizeJobFilters, type SearchParamValue } from "@/lib/job-filter-uti
 import { getPublicSeasonArchiveNote } from "@/lib/seasons";
 
 export const dynamic = "force-dynamic";
+const getSeason = cache(getSeasonBySlug);
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ year: string }>;
+}): Promise<Metadata> {
+  const { year } = await params;
+  const season = await getSeason(year);
+  if (!season) {
+    return { title: "Season not found" };
+  }
+  return {
+    title: season.name,
+    description: `Browse community-maintained Information Systems openings for ${season.name}.`,
+  };
+}
 
 export default async function SeasonPage({
   params,
@@ -25,7 +44,7 @@ export default async function SeasonPage({
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
   const [{ year }, rawSearchParams] = await Promise.all([params, searchParams]);
-  const season = await getSeasonBySlug(year);
+  const season = await getSeason(year);
   if (!season) {
     notFound();
   }
@@ -45,7 +64,7 @@ export default async function SeasonPage({
   const basePath = `/seasons/${season.slug}`;
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
       <div className="mb-4 flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -102,26 +121,28 @@ function MaintainerLine({
   seasonName: string;
   maintainers: Array<{ name: string; affiliation: string; url: string }>;
 }) {
-  if (maintainers.length === 0) {
-    return null;
-  }
-
   return (
-    <p className="mt-2 text-xs text-muted-foreground">
-      {seasonName} maintained by{" "}
-      {maintainers.map((maintainer, index) => (
-        <span key={maintainer.name}>
-          {index > 0 ? ", " : null}
-          {maintainer.url ? (
-            <a href={maintainer.url} className="text-primary hover:underline">
-              {maintainer.name}
-            </a>
-          ) : (
-            maintainer.name
-          )}
-          {maintainer.affiliation ? ` (${maintainer.affiliation})` : ""}
-        </span>
-      ))}
+    <p id="maintainers" className="scroll-mt-20 mt-2 text-xs text-muted-foreground">
+      {maintainers.length === 0 ? (
+        <>Maintainer contact has not been listed for {seasonName}.</>
+      ) : (
+        <>
+          {seasonName} maintained by{" "}
+          {maintainers.map((maintainer, index) => (
+            <span key={maintainer.name}>
+              {index > 0 ? ", " : null}
+              {maintainer.url ? (
+                <a href={maintainer.url} className="text-primary hover:underline">
+                  {maintainer.name}
+                </a>
+              ) : (
+                maintainer.name
+              )}
+              {maintainer.affiliation ? ` (${maintainer.affiliation})` : ""}
+            </span>
+          ))}
+        </>
+      )}
     </p>
   );
 }

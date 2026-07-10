@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, FilePlus2, ListChecks, TableProperties } from "lucide-react";
 
@@ -5,6 +6,10 @@ import { listApplicationsForUser, listSubmittedJobsForUser } from "@/lib/db/quer
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Dashboard",
+  description: "Manage your private application tracker and public job submissions.",
+};
 
 export default async function DashboardPage() {
   const user = await requireUser();

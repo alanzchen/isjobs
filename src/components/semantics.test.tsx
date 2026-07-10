@@ -1,0 +1,49 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { DashboardShell } from "@/components/dashboard-shell";
+import { Table, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { PublicUser } from "@/lib/db/types";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/dashboard",
+}));
+
+const user: PublicUser = {
+  id: "user_1",
+  name: "Maya Rao",
+  email: "maya@example.com",
+  role: "member",
+  createdAt: "2026-05-01T00:00:00.000Z",
+  updatedAt: "2026-05-01T00:00:00.000Z",
+};
+
+describe("navigation and table semantics", () => {
+  it("labels dashboard navigation and exposes granted moderation", () => {
+    render(
+      <DashboardShell user={user} showModeration>
+        <p>Dashboard content</p>
+      </DashboardShell>,
+    );
+
+    expect(screen.getByRole("navigation", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Moderation" })).toHaveAttribute(
+      "href",
+      "/moderation/jobs",
+    );
+  });
+
+  it("marks table headers as column headers", () => {
+    render(
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Position</TableHead>
+          </TableRow>
+        </TableHeader>
+      </Table>,
+    );
+
+    expect(screen.getByRole("columnheader", { name: "Position" })).toHaveAttribute("scope", "col");
+  });
+});

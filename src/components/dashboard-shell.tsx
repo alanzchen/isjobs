@@ -13,9 +13,11 @@ const viewItems = [
 
 export function DashboardShell({
   user,
+  showModeration = false,
   children,
 }: {
   user: PublicUser;
+  showModeration?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -30,7 +32,7 @@ export function DashboardShell({
             {user.role.replaceAll("_", " ")}
           </Badge>
         </div>
-        <nav className="mt-3 grid gap-4">
+        <nav aria-label="Dashboard" className="mt-3 grid gap-4">
           <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
             {viewItems.map((item) => (
               <ActiveLink
@@ -44,7 +46,7 @@ export function DashboardShell({
                 {item.label}
               </ActiveLink>
             ))}
-            {canModerateJobs(user.role) ? (
+            {canModerateJobs(user.role) || showModeration ? (
               <ActiveLink
                 href="/moderation/jobs"
                 className="flex min-h-10 items-center gap-2 rounded-md px-2 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -67,7 +69,9 @@ export function DashboardShell({
           </div>
         </nav>
       </aside>
-      <main className="min-w-0">{children}</main>
+      <main id="main-content" className="min-w-0" tabIndex={-1}>
+        {children}
+      </main>
     </div>
   );
 }
