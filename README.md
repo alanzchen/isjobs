@@ -14,7 +14,7 @@ Next.js + Postgres replacement for the IS Jobs public database and private job-m
 Node.js 22 or newer and npm 10 are required.
 
 ```bash
-npm install
+npm ci
 cp .env.example .env.local
 npm run db:migrate
 npm run dev
@@ -29,6 +29,14 @@ npm run check
 ```
 
 The release gate runs ESLint, TypeScript, Vitest, a production build, and a production dependency audit. The same gate runs in GitHub Actions.
+
+When a disposable loopback Postgres database whose name ends in `_test` is available, run the real authorization and transaction suite with:
+
+```bash
+DATABASE_URL='postgres://user:password@127.0.0.1:5432/isjobs_test' npm run test:integration:db
+```
+
+The integration suite does not create or migrate the database; point it only at a disposable schema that has already run `npm run db:migrate`.
 
 Local logs, screenshots, browser traces, environment files, and database files are intentionally excluded from Git.
 
@@ -59,7 +67,7 @@ The seed command never prints the password. Screenshot capture is also restricte
 - `/api/jobs.csv` public CSV export
 - `/dashboard` signed-in control panel
 - `/dashboard/jobs/new` job submission
-- `/dashboard/applications` private tracker
+- `/dashboard/tracker` private tracker
 - `/moderation/jobs` moderator queue
 
 ## Current Migration Notes

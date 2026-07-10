@@ -16,9 +16,10 @@
     "db:seed": "node --env-file=.env.local scripts/seed.mjs",
     "screenshots": "node --env-file=.env.local scripts/capture-screenshots.mjs",
     "test": "vitest run",
+    "test:integration:db": "RUN_DB_INTEGRATION=1 vitest run src/lib/db/queries.integration.test.ts",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm audit --omit=dev --audit-level=high"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm audit --audit-level=high"
   },
   "dependencies": {
     "@dnd-kit/react": "^0.4.0",
