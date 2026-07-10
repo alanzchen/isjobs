@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 
 import { requireUser } from "@/lib/auth";
 import { deleteSavedJobFilter, insertSavedJobFilter } from "@/lib/db/queries";
-import { buildJobFilterHref, normalizeJobFilters } from "@/lib/job-filter-utils";
+import { buildJobFilterHref, normalizeJobFilters, safeJobBasePath } from "@/lib/job-filter-utils";
 
 export async function saveJobFilterAction(formData: FormData): Promise<void> {
   const user = await requireUser();
+  const basePath = safeJobBasePath(String(formData.get("basePath") ?? ""));
   const filters = normalizeJobFilters({
     q: String(formData.get("q") ?? ""),
     type: formData.getAll("type").map(String),
@@ -26,16 +27,17 @@ export async function saveJobFilterAction(formData: FormData): Promise<void> {
     types: filters.types,
     regions: filters.regions,
   });
-  revalidatePath("/jobs");
-  redirect(buildJobFilterHref(filters));
+  revalidatePath(basePath);
+  redirect(buildJobFilterHref(filters, basePath));
 }
 
 export async function deleteSavedJobFilterAction(formData: FormData): Promise<void> {
   const user = await requireUser();
+  const basePath = safeJobBasePath(String(formData.get("basePath") ?? ""));
   const filterId = String(formData.get("filterId") ?? "");
   if (filterId) {
     await deleteSavedJobFilter(filterId, user.id);
   }
-  revalidatePath("/jobs");
-  redirect("/jobs");
+  revalidatePath(basePath);
+  redirect(basePath);
 }

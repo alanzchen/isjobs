@@ -82,13 +82,16 @@ const applications: ApplicationRecord[] = [
   },
 ];
 
+const successfulMove = vi.fn(async () => ({ ok: true as const }));
+
 describe("TrackerView", () => {
   beforeEach(() => {
     dndKit.providerProps.length = 0;
+    successfulMove.mockClear();
   });
 
   it("renders the kanban board by default with grouped lanes and exact status badges", () => {
-    render(<TrackerView applications={applications} />);
+    render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
 
     expect(screen.getByTestId("dnd-kit-provider")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-pressed", "true");
@@ -106,17 +109,19 @@ describe("TrackerView", () => {
     expect(within(publicCard).getByText("Assistant Professor in Information Systems")).toBeInTheDocument();
     expect(within(publicCard).getByText("University of Minnesota")).toBeInTheDocument();
     expect(within(publicCard).getByText("Public database")).toBeInTheDocument();
-    expect(within(publicCard).getByText("Saved")).toBeInTheDocument();
+    expect(within(publicCard).getAllByText("Saved")[0]).toBeInTheDocument();
+    expect(within(publicCard).getByRole("button", { name: /Move Assistant Professor in Information Systems/i })).toBeInTheDocument();
+    expect(within(publicCard).getByRole("combobox", { name: /Change status for Assistant Professor in Information Systems/i })).toBeInTheDocument();
 
     const externalCard = screen.getByTestId("tracker-card-app_external");
     expect(within(externalCard).getByText("Open Rank Faculty in AI")).toBeInTheDocument();
     expect(within(externalCard).getByText("Private Tech Institute")).toBeInTheDocument();
     expect(within(externalCard).getByText("External")).toBeInTheDocument();
-    expect(within(externalCard).getByText("Campus Visit")).toBeInTheDocument();
+    expect(within(externalCard).getAllByText("Campus Visit")[0]).toBeInTheDocument();
   });
 
   it("switches to the fallback table view", () => {
-    render(<TrackerView applications={applications} />);
+    render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Table" }));
 
@@ -163,7 +168,7 @@ describe("TrackerView", () => {
   });
 
   it("shows a shadow drop preview while hovering a card over another lane", () => {
-    render(<TrackerView applications={applications} />);
+    render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
 
     act(() => {
       dndKit.providerProps[0]?.onDragStart?.(createDndKitEvent("app_public"));
@@ -179,6 +184,26 @@ describe("TrackerView", () => {
     expect(within(submittedLane).getByTestId("drop-preview-submitted")).toBeInTheDocument();
     expect(screen.getByText("Drop card here")).toBeInTheDocument();
     expect(within(submittedLane).queryByText("No cards")).not.toBeInTheDocument();
+  });
+
+  it("rolls back only the affected card and announces rejected requests", async () => {
+    const onMoveStatus = vi.fn().mockRejectedValue(new Error("network detail"));
+    render(<TrackerView applications={applications} onMoveStatus={onMoveStatus} />);
+
+    fireEvent.change(
+      screen.getByRole("combobox", { name: /Change status for Assistant Professor in Information Systems/i }),
+      { target: { value: "applied" } },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Unable to update application status");
+    });
+    expect(
+      screen.getByRole("combobox", { name: /Change status for Assistant Professor in Information Systems/i }),
+    ).toHaveValue("saved");
+    expect(
+      screen.getByRole("combobox", { name: /Change status for Open Rank Faculty in AI/i }),
+    ).toHaveValue("campus_visit");
   });
 });
 

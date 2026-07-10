@@ -35,6 +35,14 @@ export function buildJobFilterHref(filters: NormalizedJobFilters, basePath = "/j
   return query ? `${basePath}?${query}` : basePath;
 }
 
+export function safeJobBasePath(value: string | null | undefined): string {
+  const candidate = value?.trim() ?? "";
+  if (candidate === "/jobs" || /^\/seasons\/[a-zA-Z0-9-]+$/.test(candidate)) {
+    return candidate;
+  }
+  return "/jobs";
+}
+
 export function generateJobFilterName(filters: NormalizedJobFilters): string {
   const parts = [
     filters.q.trim(),

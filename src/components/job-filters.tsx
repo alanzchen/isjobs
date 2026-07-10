@@ -84,6 +84,7 @@ export function JobFilters({
 
         {canSave ? (
           <form action={saveJobFilterAction} className="flex flex-wrap gap-2 lg:justify-end">
+            <input type="hidden" name="basePath" value={basePath} />
             <input type="hidden" name="q" value={q ?? ""} />
             {types?.map((jobType) => (
               <input key={jobType} type="hidden" name="type" value={jobType} />
@@ -105,13 +106,15 @@ export function JobFilters({
 
       <SavedFilters filters={savedFilters} basePath={basePath} />
 
-      <details id="job-filter-panel" open={open} className="group border-t">
-        <summary className="sr-only">Filter panel</summary>
-        <div className="grid max-h-0 gap-3 overflow-hidden px-3 opacity-0 transition-all duration-300 ease-out group-open:max-h-[1200px] group-open:py-3 group-open:opacity-100">
+      <div id="job-filter-panel" hidden={!open} className="border-t">
+        <div className="grid gap-3 px-3 py-3">
           <form action={basePath} className="grid gap-2 lg:grid-cols-[1fr_auto] lg:items-start">
             <div className="relative">
+              <label htmlFor="job-search" className="sr-only">Search jobs</label>
               <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
+                id="job-search"
+                type="search"
                 name="q"
                 defaultValue={q}
                 placeholder="Search position, university, department..."
@@ -149,7 +152,7 @@ export function JobFilters({
             </FilterGroup>
           </div>
         </div>
-      </details>
+      </div>
     </section>
   );
 }
@@ -216,6 +219,7 @@ function SavedFilters({ filters, basePath }: { filters: SavedJobFilterRecord[]; 
           </Link>
           <form action={deleteSavedJobFilterAction} className="border-l">
             <input type="hidden" name="filterId" value={filter.id} />
+            <input type="hidden" name="basePath" value={basePath} />
             <Button
               type="submit"
               variant="ghost"

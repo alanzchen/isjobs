@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { SiteHeader } from "@/components/site-header";
@@ -16,7 +16,7 @@ vi.mock("@/components/theme-toggle", () => ({
 }));
 
 describe("SiteHeader", () => {
-  it("keeps desktop navigation hidden on mobile and opens a sidebar menu", () => {
+  it("keeps desktop navigation hidden on mobile and opens a focus-managed sidebar menu", async () => {
     navigationState.pathname = "/";
     render(<SiteHeader currentSeasonSlug="2025" />);
 
@@ -24,7 +24,8 @@ describe("SiteHeader", () => {
     expect(screen.getByRole("button", { name: "Open menu" })).toHaveClass("sm:hidden");
     expect(screen.queryByRole("dialog", { name: "Site menu" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const trigger = screen.getByRole("button", { name: "Open menu" });
+    fireEvent.click(trigger);
 
     const menu = screen.getByRole("dialog", { name: "Site menu" });
     expect(menu).toHaveClass("sm:hidden");
@@ -34,10 +35,15 @@ describe("SiteHeader", () => {
     );
     expect(within(menu).getByRole("link", { name: "Past Seasons" })).toHaveAttribute("href", "/seasons");
     expect(within(menu).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    await waitFor(() => {
+      expect(within(menu).getByRole("button", { name: "Close menu" })).toHaveFocus();
+    });
+    expect(screen.queryByRole("button", { name: "Close menu backdrop" })).not.toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole("button", { name: "Close menu" }));
 
     expect(screen.queryByRole("dialog", { name: "Site menu" })).not.toBeInTheDocument();
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("links to past years from the top navigation", () => {

@@ -35,7 +35,7 @@ export function JobTable({
 
   return (
     <div className="overflow-hidden rounded-md border bg-card">
-      <div data-testid="mobile-job-list" className="divide-y sm:hidden">
+      <div data-testid="mobile-job-list" className="divide-y xl:hidden">
         {jobs.map((job) => {
           const trackedApplicationId = trackedApplicationByJobId.get(job.id);
           return (
@@ -95,7 +95,7 @@ export function JobTable({
         ) : null}
       </div>
 
-      <div className="hidden sm:block">
+      <div data-testid="desktop-job-table" className="hidden overflow-x-auto xl:block">
         <Table className="min-w-[1120px] table-fixed">
           <colgroup>
             <col className={showTrackerAction ? "w-[29%]" : "w-[31%]"} />

@@ -1,21 +1,28 @@
 import Link from "next/link";
 import { forwardRef } from "react";
+import { GripVertical } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Select } from "@/components/ui/select";
 import type { ApplicationRecord } from "@/lib/db/types";
+import { applicationStatuses, type ApplicationStatus } from "@/lib/domain";
 import { getApplicationOrganization, getApplicationTitle } from "@/lib/tracker-board";
 import { cn, formatDate, titleize } from "@/lib/utils";
 
 export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function TrackerCard({
   application,
+  dragHandleRef,
   isDragging = false,
+  onStatusChange,
+  statusDisabled = false,
 }, ref) {
+  const title = getApplicationTitle(application);
   return (
     <div
       ref={ref}
       data-testid={`tracker-card-${application.id}`}
       className={cn(
-        "cursor-grab rounded-md border bg-background p-3 shadow-sm transition hover:border-primary/40 active:cursor-grabbing",
+        "rounded-md border bg-background p-3 shadow-sm transition hover:border-primary/40",
         isDragging && "opacity-50 ring-2 ring-ring",
       )}
     >
@@ -25,12 +32,22 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
             href={`/dashboard/tracker/${application.id}`}
             className="line-clamp-2 text-sm font-semibold leading-snug hover:underline"
           >
-            {getApplicationTitle(application)}
+            {title}
           </Link>
           <p className="mt-1 truncate text-xs text-muted-foreground">
             {getApplicationOrganization(application)}
           </p>
         </div>
+        {dragHandleRef ? (
+          <button
+            ref={(element) => dragHandleRef(element)}
+            type="button"
+            aria-label={`Move ${title}`}
+            className="inline-flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
+        ) : null}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -52,11 +69,35 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
       {application.notes ? (
         <p className="mt-3 line-clamp-2 text-xs text-muted-foreground">{application.notes}</p>
       ) : null}
+
+      {onStatusChange ? (
+        <div className="mt-3 border-t pt-3">
+          <label htmlFor={`tracker-status-${application.id}`} className="sr-only">
+            Change status for {title}
+          </label>
+          <Select
+            id={`tracker-status-${application.id}`}
+            value={application.status}
+            disabled={statusDisabled}
+            onChange={(event) => onStatusChange(event.currentTarget.value as ApplicationStatus)}
+            className="h-8 text-xs"
+          >
+            {applicationStatuses.map((status) => (
+              <option key={status} value={status}>
+                {titleize(status)}
+              </option>
+            ))}
+          </Select>
+        </div>
+      ) : null}
     </div>
   );
 });
 
 type TrackerCardProps = {
   application: ApplicationRecord;
+  dragHandleRef?: (element: Element | null) => void;
   isDragging?: boolean;
+  onStatusChange?: (status: ApplicationStatus) => void;
+  statusDisabled?: boolean;
 };

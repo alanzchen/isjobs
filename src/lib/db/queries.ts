@@ -3,7 +3,7 @@ import type postgres from "postgres";
 import {
   canonicalizeUrl,
   canModerateJobs,
-  nextApplicationStatus,
+  correctApplicationStatus,
   type ApplicationStatus,
   type JobIdentity,
   type JobType,
@@ -909,7 +909,7 @@ async function changeApplicationStatus({
     }
 
     const application = mapApplication(applicationRows[0]);
-    const status = nextApplicationStatus(application.status, requestedStatus);
+    const status = correctApplicationStatus(application.status, requestedStatus);
     if (status === application.status && !note.trim()) {
       return;
     }

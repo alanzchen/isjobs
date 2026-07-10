@@ -17,16 +17,12 @@ type MoveApplicationStatus = (
   requestedStatus: ApplicationStatus,
 ) => Promise<MoveApplicationStatusResult>;
 
-async function noopMoveStatus(): Promise<MoveApplicationStatusResult> {
-  return { ok: true };
-}
-
 export function TrackerView({
   applications,
-  onMoveStatus = noopMoveStatus,
+  onMoveStatus,
 }: {
   applications: ApplicationRecord[];
-  onMoveStatus?: MoveApplicationStatus;
+  onMoveStatus: MoveApplicationStatus;
 }) {
   const [mode, setMode] = useState<TrackerViewMode>("board");
   const boardStateKey = applications

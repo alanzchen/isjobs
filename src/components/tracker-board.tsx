@@ -1,5 +1,6 @@
 "use client";
 
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   DragDropProvider,
   DragOverlay,
@@ -51,6 +52,7 @@ export function TrackerBoard({
   const [hoverLaneId, setHoverLaneId] = useState<TrackerLaneId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingTerminalMove, setPendingTerminalMove] = useState<PendingTerminalMove | null>(null);
+  const [pendingApplicationIds, setPendingApplicationIds] = useState<Set<string>>(() => new Set());
   const [isPending, startTransition] = useTransition();
 
   const applicationsByLane = useMemo(() => {
@@ -127,28 +129,43 @@ export function TrackerBoard({
   }
 
   async function commitMove(applicationId: string, requestedStatus: ApplicationStatus) {
-    const previousApplications = applications;
-    const application = previousApplications.find((candidate) => candidate.id === applicationId);
-    if (!application || application.status === requestedStatus) {
+    const application = applications.find((candidate) => candidate.id === applicationId);
+    if (!application || application.status === requestedStatus || pendingApplicationIds.has(applicationId)) {
       return;
     }
+    const previousStatus = application.status;
 
     setError(null);
+    setPendingApplicationIds((current) => new Set(current).add(applicationId));
     setApplications((currentApplications) => {
-      const movingApplication = currentApplications.find((candidate) => candidate.id === applicationId);
-      if (!movingApplication) {
-        return currentApplications;
-      }
-      return [
-        { ...movingApplication, status: requestedStatus },
-        ...currentApplications.filter((candidate) => candidate.id !== applicationId),
-      ];
+      return currentApplications.map((candidate) =>
+        candidate.id === applicationId ? { ...candidate, status: requestedStatus } : candidate,
+      );
     });
 
-    const result = await onMoveStatus(applicationId, requestedStatus);
-    if (!result.ok) {
-      setApplications(previousApplications);
-      setError(result.message);
+    try {
+      const result = await onMoveStatus(applicationId, requestedStatus);
+      if (!result.ok) {
+        setApplications((currentApplications) =>
+          currentApplications.map((candidate) =>
+            candidate.id === applicationId ? { ...candidate, status: previousStatus } : candidate,
+          ),
+        );
+        setError(result.message);
+      }
+    } catch {
+      setApplications((currentApplications) =>
+        currentApplications.map((candidate) =>
+          candidate.id === applicationId ? { ...candidate, status: previousStatus } : candidate,
+        ),
+      );
+      setError("Unable to update application status. Try again.");
+    } finally {
+      setPendingApplicationIds((current) => {
+        const next = new Set(current);
+        next.delete(applicationId);
+        return next;
+      });
     }
   }
 
@@ -156,8 +173,8 @@ export function TrackerBoard({
     const move = pendingTerminalMove;
     setPendingTerminalMove(null);
     if (move) {
-      startTransition(() => {
-        void commitMove(move.application.id, requestedStatus);
+      startTransition(async () => {
+        await commitMove(move.application.id, requestedStatus);
       });
     }
   }
@@ -165,28 +182,31 @@ export function TrackerBoard({
   return (
     <div className="grid gap-3">
       {error ? (
-        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+        <div role="alert" aria-live="assertive" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>{error}</p>
         </div>
       ) : null}
 
-      {pendingTerminalMove ? (
-        <div
-          role="dialog"
-          aria-labelledby="closed-status-title"
-          className="rounded-md border bg-card p-3 shadow-sm"
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 id="closed-status-title" className="text-sm font-semibold">
-                Choose final status
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {getApplicationTitle(pendingTerminalMove.application)}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
+      <Dialog.Root
+        open={Boolean(pendingTerminalMove)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setPendingTerminalMove(null);
+          }
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/20" />
+          <Dialog.Content
+            aria-describedby="closed-status-description"
+            className="fixed left-1/2 top-1/2 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-card p-4 shadow-xl"
+          >
+            <Dialog.Title className="text-base font-semibold">Choose final status</Dialog.Title>
+            <Dialog.Description id="closed-status-description" className="mt-1 text-sm text-muted-foreground">
+              {pendingTerminalMove ? getApplicationTitle(pendingTerminalMove.application) : "Choose how this application closed."}
+            </Dialog.Description>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {terminalApplicationStatuses.map((status) => (
                 <Button
                   key={status}
@@ -199,19 +219,15 @@ export function TrackerBoard({
                   {titleize(status)}
                 </Button>
               ))}
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={isPending}
-                onClick={() => setPendingTerminalMove(null)}
-              >
-                Cancel
-              </Button>
+              <Dialog.Close asChild>
+                <Button type="button" size="sm" variant="ghost" disabled={isPending}>
+                  Cancel
+                </Button>
+              </Dialog.Close>
             </div>
-          </div>
-        </div>
-      ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       {applications.length === 0 ? (
         <div className="rounded-md border bg-card p-6 text-center text-sm text-muted-foreground">
@@ -233,6 +249,8 @@ export function TrackerBoard({
                 hoverLaneId={hoverLaneId}
                 lane={lane}
                 laneApplications={applicationsByLane[lane.id]}
+                onMoveStatus={(applicationId, status) => void commitMove(applicationId, status)}
+                pendingApplicationIds={pendingApplicationIds}
               />
             ))}
           </div>
@@ -252,12 +270,16 @@ function TrackerLaneColumn({
   hoverLaneId,
   lane,
   laneApplications,
+  onMoveStatus,
+  pendingApplicationIds,
 }: {
   activeApplication: ApplicationRecord | null;
   activeApplicationId: string | null;
   hoverLaneId: TrackerLaneId | null;
   lane: (typeof trackerLanes)[number];
   laneApplications: ApplicationRecord[];
+  onMoveStatus: (applicationId: string, status: ApplicationStatus) => void;
+  pendingApplicationIds: Set<string>;
 }) {
   const { isDropTarget, ref } = useDroppable({
     id: lane.id,
@@ -303,6 +325,8 @@ function TrackerLaneColumn({
             key={application.id}
             activeApplicationId={activeApplicationId}
             application={application}
+            onMoveStatus={onMoveStatus}
+            statusDisabled={pendingApplicationIds.has(application.id)}
           />
         ))}
         {laneApplications.length === 0 && !isDropPreviewVisible ? (
@@ -318,11 +342,15 @@ function TrackerLaneColumn({
 function DraggableTrackerCard({
   activeApplicationId,
   application,
+  onMoveStatus,
+  statusDisabled,
 }: {
   activeApplicationId: string | null;
   application: ApplicationRecord;
+  onMoveStatus: (applicationId: string, status: ApplicationStatus) => void;
+  statusDisabled: boolean;
 }) {
-  const { isDragSource, ref } = useDraggable({
+  const { handleRef, isDragSource, ref } = useDraggable({
     id: application.id,
     type: TRACKER_CARD_DND_TYPE,
   });
@@ -331,7 +359,10 @@ function DraggableTrackerCard({
     <TrackerCard
       ref={ref}
       application={application}
+      dragHandleRef={handleRef}
       isDragging={isDragSource || activeApplicationId === application.id}
+      onStatusChange={(status) => onMoveStatus(application.id, status)}
+      statusDisabled={statusDisabled}
     />
   );
 }

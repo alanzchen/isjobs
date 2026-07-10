@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { buildJobFilterHref, generateJobFilterName, normalizeJobFilters } from "@/lib/job-filter-utils";
+import {
+  buildJobFilterHref,
+  generateJobFilterName,
+  normalizeJobFilters,
+  safeJobBasePath,
+} from "@/lib/job-filter-utils";
 
 describe("job filter URL utilities", () => {
+  it("accepts only job and season listing return paths", () => {
+    expect(safeJobBasePath("/jobs")).toBe("/jobs");
+    expect(safeJobBasePath("/seasons/2025")).toBe("/seasons/2025");
+    expect(safeJobBasePath("//evil.example")).toBe("/jobs");
+    expect(safeJobBasePath("/seasons/../../admin")).toBe("/jobs");
+  });
   it("normalizes repeated type and region params into multi-select filters", () => {
     expect(
       normalizeJobFilters({

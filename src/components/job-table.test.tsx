@@ -81,7 +81,8 @@ describe("JobTable", () => {
     );
 
     expect(screen.getByRole("table")).toBeInTheDocument();
-    expect(screen.getByTestId("mobile-job-list")).toHaveClass("sm:hidden");
+    expect(screen.getByTestId("mobile-job-list")).toHaveClass("xl:hidden");
+    expect(screen.getByTestId("desktop-job-table")).toHaveClass("hidden", "xl:block");
 
     const firstCard = screen.getByTestId("mobile-job-card-job_1");
     expect(within(firstCard).getByRole("link", { name: "Assistant Professor in Information Systems" })).toHaveAttribute(
