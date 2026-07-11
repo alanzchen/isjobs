@@ -102,6 +102,7 @@ export type ApplicationInput = z.infer<typeof applicationSchema>;
 
 export type JobIdentity = {
   id: string;
+  seasonId: string | null;
   positionName: string;
   university: string;
   schoolDepartment?: string | null;
@@ -160,13 +161,14 @@ export function detectDuplicateJob<T extends JobIdentity>(
   candidate: Omit<JobIdentity, "id">,
 ): T | undefined {
   const candidateUrl = canonicalizeUrl(candidate.url);
-  const byUrl = existingJobs.find((job) => canonicalizeUrl(job.url) === candidateUrl);
+  const seasonJobs = existingJobs.filter((job) => job.seasonId === candidate.seasonId);
+  const byUrl = seasonJobs.find((job) => canonicalizeUrl(job.url) === candidateUrl);
   if (byUrl) {
     return byUrl;
   }
 
   const candidateKey = normalizedJobTextKey(candidate);
-  return existingJobs.find((job) => normalizedJobTextKey(job) === candidateKey);
+  return seasonJobs.find((job) => normalizedJobTextKey(job) === candidateKey);
 }
 
 export function slugifyJob(job: Pick<JobIdentity, "id" | "positionName" | "university">): string {

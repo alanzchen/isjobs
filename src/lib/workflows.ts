@@ -44,6 +44,7 @@ export async function createJobSubmission({
 }): Promise<JobSubmissionResult> {
   const parsed = jobSubmissionSchema.parse(input);
   const duplicate = detectDuplicateJob(existingJobs, {
+    seasonId: parsed.seasonId || null,
     positionName: parsed.positionName,
     university: parsed.university,
     schoolDepartment: parsed.schoolDepartment,

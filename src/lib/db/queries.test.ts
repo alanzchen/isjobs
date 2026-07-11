@@ -70,6 +70,23 @@ describe("db queries", () => {
     expect(call.values).toContain(25);
   });
 
+  it("selects and maps season IDs for existing job identities", async () => {
+    db.rowQueue = [[makeJobRow({ season_id: "season_2026" })]];
+    const { getExistingJobIdentities } = await import("@/lib/db/queries");
+
+    await expect(getExistingJobIdentities()).resolves.toEqual([
+      {
+        id: "job_1",
+        seasonId: "season_2026",
+        positionName: "Assistant Professor in Information Systems",
+        university: "University of Minnesota",
+        schoolDepartment: "Carlson School of Management",
+        url: "https://example.edu/jobs/1",
+      },
+    ]);
+
+  });
+
   it("authorizes a season grant against the target job inside the moderation transaction", async () => {
     db.rowQueue = [[{ id: "job_1", season_id: "season_1", status: "published" }], []];
     const { moderateJob } = await import("@/lib/db/queries");

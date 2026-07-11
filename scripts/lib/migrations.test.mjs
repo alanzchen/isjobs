@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,6 +11,21 @@ import {
 } from "./migrations.mjs";
 
 describe("migration manifest", () => {
+  it("includes the season-scoped Airtable history migration", async () => {
+    const migrationsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../src/lib/db/migrations");
+    const sql = await readFile(path.join(migrationsDirectory, "0003_airtable_history_import.sql"), "utf8");
+
+    expect(sql).toBe(`drop index if exists jobs_canonical_url_idx;
+create index if not exists jobs_season_canonical_url_idx
+  on jobs (season_id, canonical_url);
+create unique index if not exists jobs_source_legacy_record_idx
+  on jobs (source, legacy_record_id)
+  where legacy_record_id <> '';
+create unique index if not exists import_batches_source_file_idx
+  on import_batches (source_name, source_file);
+`);
+  });
+
   it("sorts numbered migrations deterministically and records checksums", () => {
     const manifest = createMigrationManifest([
       { filename: "0002_hardening.sql", sql: "select 2;" },

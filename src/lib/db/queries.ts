@@ -317,6 +317,7 @@ export async function getExistingJobIdentities(): Promise<JobIdentity[]> {
       : [];
   return jobs.map((job) => ({
     id: job.id,
+    seasonId: job.seasonId,
     positionName: job.positionName,
     university: job.university,
     schoolDepartment: job.schoolDepartment,

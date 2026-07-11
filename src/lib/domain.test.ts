@@ -48,6 +48,7 @@ describe("job identity", () => {
     const existing = [
       {
         id: "job_1",
+        seasonId: "season-2025",
         positionName: "Assistant Professor in IS",
         university: "Example University",
         schoolDepartment: "Information Systems",
@@ -57,6 +58,7 @@ describe("job identity", () => {
 
     expect(
       detectDuplicateJob(existing, {
+        seasonId: "season-2025",
         positionName: "Different title",
         university: "Other University",
         schoolDepartment: "Other Department",
@@ -69,6 +71,7 @@ describe("job identity", () => {
     const existing = [
       {
         id: "job_1",
+        seasonId: "season-2025",
         positionName: "Assistant Professor - Information Systems",
         university: "Example University",
         schoolDepartment: "School of Business",
@@ -78,11 +81,38 @@ describe("job identity", () => {
 
     expect(
       detectDuplicateJob(existing, {
+        seasonId: "season-2025",
         positionName: " assistant professor information systems ",
         university: "EXAMPLE UNIVERSITY",
         schoolDepartment: "School   of   Business",
         url: "https://example.edu/jobs/new",
       }),
+    ).toEqual(existing[0]);
+  });
+
+  it("does not match jobs from a different season", () => {
+    const existing = [
+      {
+        id: "job_1",
+        seasonId: "season-2025",
+        positionName: "Assistant Professor in IS",
+        university: "Example University",
+        schoolDepartment: "Information Systems",
+        url: "https://example.edu/jobs/42",
+      },
+    ];
+    const candidate = {
+      positionName: "Assistant Professor in IS",
+      university: "Example University",
+      schoolDepartment: "Information Systems",
+      url: "https://example.edu/jobs/42",
+    };
+
+    expect(
+      detectDuplicateJob(existing, { ...candidate, seasonId: "season-2026" }),
+    ).toBeUndefined();
+    expect(
+      detectDuplicateJob(existing, { ...candidate, seasonId: "season-2025" }),
     ).toEqual(existing[0]);
   });
 

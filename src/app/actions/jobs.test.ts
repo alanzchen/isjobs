@@ -82,6 +82,7 @@ describe("submitJobAction", () => {
     vi.mocked(getExistingJobIdentities).mockResolvedValue([
       {
         id: "job_existing",
+        seasonId: null,
         positionName: "Assistant Professor",
         university: "Example University",
         schoolDepartment: "Information Systems",

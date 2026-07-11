@@ -86,6 +86,7 @@ describe("job submission workflow", () => {
         existingJobs: [
           {
             id: "job_existing",
+            seasonId: null,
             positionName: "Assistant Professor",
             university: "Example University",
             schoolDepartment: "School of Business",
