@@ -13,10 +13,7 @@ const CONFIRMATION = "IMPORT_VERIFIED_AIRTABLE_HISTORY";
 const MANIFEST_FILENAME = "manifest.json";
 const SHA256 = /^[a-f0-9]{64}$/u;
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
-const sourceIds = new Map(historySources.map((source) => [
-  source.slug,
-  new URL(source.sharedViewUrl).pathname.split("/").filter(Boolean).findLast((part) => part.startsWith("shr")),
-]));
+const sourceMetadataFields = Object.freeze(["sharedViewUrl", "applicationId", "tableId", "viewId"]);
 
 const canonicalJson = (value) => {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -76,7 +73,7 @@ const isIsoTimestamp = (value) => typeof value === "string"
 
 const validateManifest = (manifest) => {
   if (!hasExactKeys(manifest, ["mappingVersion", "acquiredAt", "snapshots", "manifestSha256"])) throw new Error("Manifest metadata is invalid");
-  if (manifest.mappingVersion !== 1) throw new Error("Manifest mappingVersion must equal 1");
+  if (manifest.mappingVersion !== 2) throw new Error("Manifest mappingVersion must equal 2");
   if (!isIsoTimestamp(manifest.acquiredAt)) throw new Error("Manifest acquiredAt is invalid");
   if (!SHA256.test(manifest.manifestSha256)) throw new Error("Manifest SHA-256 is invalid");
   const unsignedManifest = { ...manifest };
@@ -86,10 +83,10 @@ const validateManifest = (manifest) => {
 
   for (const [index, source] of historySources.entries()) {
     const entry = manifest.snapshots[index];
-    if (!hasExactKeys(entry, ["slug", "filename", "sha256", "count", "sourceId"])) throw new Error("Manifest snapshot metadata is invalid");
+    if (!hasExactKeys(entry, ["slug", "filename", "sha256", "count", ...sourceMetadataFields])) throw new Error("Manifest snapshot metadata is invalid");
     if (!/^[^/\\]+\.json$/u.test(entry.filename)) throw new Error(`${source.slug}: manifest filename must be a safe relative filename`);
     if (entry.slug !== source.slug || entry.filename !== `${source.slug}.json`) throw new Error(`${source.slug}: manifest source filename is invalid`);
-    if (entry.sourceId !== sourceIds.get(source.slug)) throw new Error(`${source.slug}: manifest source ID is invalid`);
+    if (sourceMetadataFields.some((field) => entry[field] !== source[field])) throw new Error(`${source.slug}: manifest source metadata is invalid`);
     if (entry.count !== expectedHistoryCounts[source.slug]) throw new Error(`${source.slug}: manifest count is invalid`);
     if (!SHA256.test(entry.sha256)) throw new Error(`${source.slug}: manifest file SHA-256 is invalid`);
   }
@@ -97,10 +94,12 @@ const validateManifest = (manifest) => {
 };
 
 const validateSnapshot = ({ snapshot, entry, source }) => {
-  if (!hasExactKeys(snapshot, ["slug", "label", "sourceId", "rows"])) throw new Error(`${entry.filename}: snapshot metadata is invalid`);
+  if (!hasExactKeys(snapshot, ["slug", "label", ...sourceMetadataFields, "rows"])) throw new Error(`${entry.filename}: snapshot metadata is invalid`);
   if (snapshot.slug !== source.slug) throw new Error(`${entry.filename}: snapshot slug does not match manifest`);
   if (snapshot.label !== source.label) throw new Error(`${entry.filename}: snapshot label does not match source configuration`);
-  if (snapshot.sourceId !== entry.sourceId) throw new Error(`${entry.filename}: snapshot source ID does not match manifest`);
+  if (sourceMetadataFields.some((field) => snapshot[field] !== entry[field] || snapshot[field] !== source[field])) {
+    throw new Error(`${entry.filename}: snapshot source metadata does not match manifest`);
+  }
   if (!Array.isArray(snapshot.rows) || snapshot.rows.length !== entry.count) throw new Error(`${entry.filename}: snapshot count does not match manifest`);
 };
 
@@ -173,6 +172,11 @@ const dryRunReport = (plan) => ({
   coalescedCount: plan.report.coalesced.length,
   sharedUrlCount: plan.report.sharedUrls.length,
   unresolvedCount: plan.report.unresolved.length,
+  seasonReconciliation: plan.report.seasons,
+  coalesced: plan.report.coalesced,
+  sharedUrls: plan.report.sharedUrls,
+  overrides: plan.report.overrides,
+  unresolved: plan.report.unresolved,
 });
 
 const printReport = (stdout, report) => {

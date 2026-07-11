@@ -11,7 +11,15 @@ const source = {
   slug: "2022",
   label: "2022-23",
   sharedViewUrl: "https://airtable.example/embed/shrSynthetic",
+  applicationId: "appSynthetic",
+  tableId: "tblSynthetic",
+  viewId: "shrSynthetic",
 };
+
+const snapshotFields = ["slug", "label", "sharedViewUrl", "applicationId", "tableId", "viewId", "rows"];
+const manifestSnapshotFields = ["slug", "filename", "sha256", "count", "sharedViewUrl", "applicationId", "tableId", "viewId"];
+const syntheticHeaderSecret = "synthetic-bootstrap-header-secret";
+const syntheticRawMetadataSecret = "synthetic-raw-payload-secret";
 
 const columns = [
   { id: "colPosition", name: "Position" },
@@ -60,15 +68,23 @@ const row = (id, values = {}) => ({
   },
 });
 
-const payload = (rows = Array.from({ length: 43 }, (_, index) => row(`rec${index}`)), tableColumns = columns) => ({
-  data: { table: { columns: tableColumns, rows } },
+const payload = (rows = Array.from({ length: 43 }, (_, index) => row(`rec${index}`)), tableColumns = columns, tableMetadata = {}) => ({
+  data: { table: {
+    applicationId: source.applicationId,
+    id: source.tableId,
+    columns: tableColumns,
+    rows,
+    rawMetadata: { secret: syntheticRawMetadataSecret },
+    ...tableMetadata,
+  } },
+  rawMetadata: { secret: syntheticRawMetadataSecret },
 });
 
 const archiveSources = {
-  "2022": { label: "2022-23", sourceId: "shrpQ0sicX994ayCb" },
-  "2023": { label: "2023-24", sourceId: "shrYn086xzhZwpFlm" },
-  "2024": { label: "2024-25", sourceId: "shrlqLhTiOYy9BUTF" },
-  "2025": { label: "2025-26", sourceId: "shrqLLVxUzDjYRjlT" },
+  "2022": { label: "2022-23", sharedViewUrl: "https://airtable.com/embed/shrpQ0sicX994ayCb?backgroundColor=gray&viewControls=on", applicationId: "appGywEK5fv73jvVz", tableId: "tblawvU1429xtLcJp", viewId: "shrpQ0sicX994ayCb" },
+  "2023": { label: "2023-24", sharedViewUrl: "https://airtable.com/embed/shrYn086xzhZwpFlm?backgroundColor=gray&viewControls=on", applicationId: "appyT2AUb4qWfC44W", tableId: "tbl2R1QbaR4mF4LSM", viewId: "shrYn086xzhZwpFlm" },
+  "2024": { label: "2024-25", sharedViewUrl: "https://airtable.com/embed/appAGmoafes6vPLqp/shrlqLhTiOYy9BUTF?viewControls=on", applicationId: "appAGmoafes6vPLqp", tableId: "tbl4ElEre16wVhsef", viewId: "shrlqLhTiOYy9BUTF" },
+  "2025": { label: "2025-26", sharedViewUrl: "https://airtable.com/embed/apppdcyC4WLog15Px/shrqLLVxUzDjYRjlT?viewControls=on", applicationId: "apppdcyC4WLog15Px", tableId: "tbl4ElEre16wVhsef", viewId: "shrqLLVxUzDjYRjlT" },
 };
 
 const sanitizedRow = (id) => ({
@@ -99,12 +115,13 @@ const completeArchive = () => [
   archiveSnapshot("2025", 583),
 ];
 
-const embedHtml = "<script>var urlWithParams = \"https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData\"; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
-const embedHtmlWithColonProperty = "<script>var bootstrap = { urlWithParams: \"https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData\" }; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
-const relativeEndpointEmbedHtml = "<script>var urlWithParams = \"/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=synthetic-signed-secret\"; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
+const embedHtml = `<script>var urlWithParams = "https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData"; var headers = {"x-airtable-application-id":"appSynthetic","x-airtable-accept-msgpack":"true","x-custom":"${syntheticHeaderSecret}"};</script>`;
+const embedHtmlWithColonProperty = `<script>var bootstrap = { urlWithParams: "https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData" }; var headers = {"x-airtable-application-id":"appSynthetic","x-airtable-accept-msgpack":"true","x-custom":"${syntheticHeaderSecret}"};</script>`;
+const relativeEndpointEmbedHtml = `<script>var urlWithParams = "/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=synthetic-signed-secret"; var headers = {"x-airtable-application-id":"appSynthetic","x-airtable-accept-msgpack":"true","x-custom":"${syntheticHeaderSecret}"};</script>`;
 const syntheticSignedSecret = "synthetic-signed-secret";
 const syntheticSignedUrl = `https://airtable.example/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=${syntheticSignedSecret}`;
-const embedHtmlForEndpoint = (endpoint) => `<script>var urlWithParams = ${JSON.stringify(endpoint)}; var headers = {"x-airtable-application-id":"appSynthetic","x-airtable-accept-msgpack":"true","x-custom":"synthetic"};</script>`;
+const embedHtmlForEndpoint = (endpoint) => `<script>var urlWithParams = ${JSON.stringify(endpoint)}; var headers = {"x-airtable-application-id":"appSynthetic","x-airtable-accept-msgpack":"true","x-custom":"${syntheticHeaderSecret}"};</script>`;
+const embedHtmlForApplicationId = (applicationId) => `<script>var urlWithParams = "https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData"; var headers = {"x-airtable-application-id":${JSON.stringify(applicationId)},"x-airtable-accept-msgpack":"true","x-custom":"${syntheticHeaderSecret}"};</script>`;
 
 const response = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -216,6 +233,57 @@ describe("public Airtable shared-view acquisition", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it.each(["slug", "label", "sharedViewUrl", "applicationId", "tableId", "viewId"])("requires the source %s", async (field) => {
+    const invalidSource = { ...source };
+    delete invalidSource[field];
+    let fetchCalls = 0;
+
+    await expect(readPublicSharedView(invalidSource, {
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return new Response(embedHtml);
+      },
+    })).rejects.toThrow("A valid history source is required");
+    expect(fetchCalls).toBe(0);
+  });
+
+  it.each([
+    ["URL view ID", { sharedViewUrl: "https://airtable.example/embed/shrUnexpected" }],
+    ["configured view ID", { viewId: "shrUnexpected" }],
+  ])("rejects a mismatched %s before fetching", async (_kind, sourceOverride) => {
+    let fetchCalls = 0;
+
+    await expect(readPublicSharedView({ ...source, ...sourceOverride }, {
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return new Response(embedHtml);
+      },
+    })).rejects.toThrow("2022: shared-view URL does not match configured viewId");
+    expect(fetchCalls).toBe(0);
+  });
+
+  it("rejects a mismatched sanitized bootstrap application ID before requesting data", async () => {
+    const calls = [];
+    const fetchImpl = async (url, options = {}) => {
+      calls.push({ url, options });
+      return calls.length === 1 ? new Response(embedHtmlForApplicationId("appUnexpected")) : response(payload());
+    };
+
+    await expect(readPublicSharedView(source, { fetchImpl })).rejects.toThrow("2022: bootstrap applicationId does not match configured source");
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["applicationId", { applicationId: "appUnexpected" }],
+    ["tableId", { id: "tblUnexpected" }],
+  ])("rejects a mismatched payload table %s", async (_field, tableMetadata) => {
+    const fetchImpl = async (url) => url === source.sharedViewUrl
+      ? new Response(embedHtml)
+      : response(payload(undefined, undefined, tableMetadata));
+
+    await expect(readPublicSharedView(source, { fetchImpl })).rejects.toThrow("2022: payload table identity does not match configured source");
+  });
+
   it("sanitizes an embed request rejection", async () => {
     const rejection = new Error(`fetch failed for ${syntheticSignedUrl} with authorization: Bearer ${syntheticSignedSecret}`);
 
@@ -255,18 +323,26 @@ describe("public Airtable shared-view acquisition", () => {
     expect(calls[1].url).toBe("https://airtable.example/v0.3/view/shrSynthetic/readSharedViewData");
     expect(calls[1].options.headers).toMatchObject({
       "x-airtable-application-id": "appSynthetic",
-      "x-custom": "synthetic",
+      "x-custom": syntheticHeaderSecret,
       "x-time-zone": "America/Chicago",
     });
     expect(calls[1].options.headers).not.toHaveProperty("x-airtable-accept-msgpack");
+    expect(Object.keys(snapshot)).toEqual(snapshotFields);
+    expect(snapshot).toMatchObject(source);
     expect(Object.keys(snapshot.rows[0]).sort()).toEqual([
       "createdTime", "deadline", "position", "recordId", "region",
       "school", "schoolDepartment", "startDate", "tenureTrack", "type",
       "university", "url",
     ]);
     expect(snapshot.rows[0].type).toEqual(["Assistant Professor"]);
-    expect(JSON.stringify(snapshot)).not.toContain("Created By");
-    expect(JSON.stringify(snapshot)).not.toContain("operator@example.test");
+    const snapshotText = JSON.stringify(snapshot);
+    expect(snapshotText).not.toContain("Created By");
+    expect(snapshotText).not.toContain("operator@example.test");
+    expect(snapshotText).not.toContain("rawMetadata");
+    expect(snapshotText).not.toContain(syntheticRawMetadataSecret);
+    expect(snapshotText).not.toContain(syntheticHeaderSecret);
+    expect(snapshotText).not.toContain(syntheticSignedSecret);
+    expect(snapshotText).not.toContain("readSharedViewData");
   });
 
   it("decodes object-keyed select choices into the sanitized archive field types", async () => {
@@ -364,19 +440,81 @@ describe("public Airtable shared-view acquisition", () => {
     const manifest = await writeSnapshotArchive({ outputDirectory, snapshots, acquiredAt });
     const snapshotPath = join(outputDirectory, "2022.json");
     const snapshotText = await readFile(snapshotPath, "utf8");
+    const persistedSnapshot = JSON.parse(snapshotText);
     const manifestText = await readFile(join(outputDirectory, "manifest.json"), "utf8");
     const { manifestSha256, ...unsignedManifest } = JSON.parse(manifestText);
 
     expect((await stat(snapshotPath)).mode & 0o777).toBe(0o600);
     expect(manifest).toMatchObject({
       acquiredAt,
-      mappingVersion: 1,
+      mappingVersion: 2,
     });
-    expect(manifest.snapshots[0]).toMatchObject({ slug: "2022", filename: "2022.json", count: 43 });
+    expect(Object.keys(persistedSnapshot).sort()).toEqual([...snapshotFields].sort());
+    expect(persistedSnapshot).toMatchObject({ slug: "2022", ...archiveSources["2022"] });
+    expect(Object.keys(manifest.snapshots[0])).toEqual(manifestSnapshotFields);
+    expect(manifest.snapshots[0]).toEqual({
+      slug: "2022",
+      filename: "2022.json",
+      sha256: expect.any(String),
+      count: 43,
+      sharedViewUrl: archiveSources["2022"].sharedViewUrl,
+      applicationId: archiveSources["2022"].applicationId,
+      tableId: archiveSources["2022"].tableId,
+      viewId: archiveSources["2022"].viewId,
+    });
     expect(manifest.snapshots[0].sha256).toBe(createHash("sha256").update(snapshotText).digest("hex"));
     expect(manifestSha256).toBe(createHash("sha256").update(JSON.stringify(unsignedManifest)).digest("hex"));
     expect(snapshotText).not.toContain("operator@example.test");
     expect(snapshotText).not.toContain("cellValuesByColumnId");
+    expect(snapshotText).not.toContain("rawMetadata");
+    expect(snapshotText).not.toContain("headers");
+    expect(snapshotText).not.toContain("readSharedViewData");
+    expect(manifestText).not.toContain("sourceId");
+    expect(manifestText).not.toContain("rawMetadata");
+  });
+
+  it.each([
+    ["label", "unexpected label"],
+    ["sharedViewUrl", "https://airtable.example/embed/shrUnexpected"],
+    ["applicationId", "appUnexpected"],
+    ["tableId", "tblUnexpected"],
+    ["viewId", "shrUnexpected"],
+  ])("rejects a snapshot whose %s differs from historySources", async (field, value) => {
+    await prepareArchiveRoot();
+    const outputDirectory = archiveChild();
+    const snapshots = completeArchive();
+    snapshots[0][field] = value;
+
+    await expect(writeSnapshotArchive({ outputDirectory, snapshots, acquiredAt: "2026-07-10T12:00:00.000Z" })).rejects.toThrow("2022: snapshot metadata is invalid");
+    await expectArchiveBaseline();
+  });
+
+  it.each(["sharedViewUrl", "applicationId", "tableId", "viewId"])("rejects a snapshot missing %s", async (field) => {
+    await prepareArchiveRoot();
+    const outputDirectory = archiveChild();
+    const snapshots = completeArchive();
+    delete snapshots[0][field];
+
+    await expect(writeSnapshotArchive({ outputDirectory, snapshots, acquiredAt: "2026-07-10T12:00:00.000Z" })).rejects.toThrow("2022: snapshot metadata is invalid");
+    await expectArchiveBaseline();
+  });
+
+  it.each(["headers", "endpoint", "accessPolicy", "rawMetadata"])("rejects unexpected top-level snapshot %s metadata without leaking it", async (field) => {
+    await prepareArchiveRoot();
+    const outputDirectory = archiveChild();
+    const snapshots = completeArchive();
+    snapshots[0][field] = syntheticRawMetadataSecret;
+
+    let error;
+    try {
+      await writeSnapshotArchive({ outputDirectory, snapshots, acquiredAt: "2026-07-10T12:00:00.000Z" });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe("2022: snapshot metadata is invalid");
+    expect(error.message).not.toContain(syntheticRawMetadataSecret);
+    await expectArchiveBaseline();
   });
 
   it("preserves a preexisting operator archive entry during test cleanup", async () => {

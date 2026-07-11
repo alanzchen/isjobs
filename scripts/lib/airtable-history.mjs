@@ -6,10 +6,10 @@ export const expectedHistoryCounts = Object.freeze({
 });
 
 export const historySources = Object.freeze([
-  { slug: "2022", label: "2022-23", sharedViewUrl: "https://airtable.com/embed/shrpQ0sicX994ayCb?backgroundColor=gray&viewControls=on" },
-  { slug: "2023", label: "2023-24", sharedViewUrl: "https://airtable.com/embed/shrYn086xzhZwpFlm?backgroundColor=gray&viewControls=on" },
-  { slug: "2024", label: "2024-25", sharedViewUrl: "https://airtable.com/embed/appAGmoafes6vPLqp/shrlqLhTiOYy9BUTF?viewControls=on" },
-  { slug: "2025", label: "2025-26", sharedViewUrl: "https://airtable.com/embed/apppdcyC4WLog15Px/shrqLLVxUzDjYRjlT?viewControls=on" },
+  { slug: "2022", label: "2022-23", sharedViewUrl: "https://airtable.com/embed/shrpQ0sicX994ayCb?backgroundColor=gray&viewControls=on", applicationId: "appGywEK5fv73jvVz", tableId: "tblawvU1429xtLcJp", viewId: "shrpQ0sicX994ayCb" },
+  { slug: "2023", label: "2023-24", sharedViewUrl: "https://airtable.com/embed/shrYn086xzhZwpFlm?backgroundColor=gray&viewControls=on", applicationId: "appyT2AUb4qWfC44W", tableId: "tbl2R1QbaR4mF4LSM", viewId: "shrYn086xzhZwpFlm" },
+  { slug: "2024", label: "2024-25", sharedViewUrl: "https://airtable.com/embed/appAGmoafes6vPLqp/shrlqLhTiOYy9BUTF?viewControls=on", applicationId: "appAGmoafes6vPLqp", tableId: "tbl4ElEre16wVhsef", viewId: "shrlqLhTiOYy9BUTF" },
+  { slug: "2025", label: "2025-26", sharedViewUrl: "https://airtable.com/embed/apppdcyC4WLog15Px/shrqLLVxUzDjYRjlT?viewControls=on", applicationId: "apppdcyC4WLog15Px", tableId: "tbl4ElEre16wVhsef", viewId: "shrqLLVxUzDjYRjlT" },
 ]);
 
 const jobTypeMap = Object.freeze({
@@ -41,10 +41,20 @@ const knownRegions = new Set([
 ]);
 
 const maintainersBySeason = Object.freeze({
-  "2022": ["Zenan \"Alan\" Chen"],
-  "2023": ["Yihong Liu", "Zenan \"Alan\" Chen"],
-  "2024": ["Yihong Liu", "Jenny K Rhee", "Debapratim Ghosh"],
-  "2025": ["Bingze Xu", "Feiyu E"],
+  "2022": [{ name: "Zenan \"Alan\" Chen", url: "https://zenan.ch/" }],
+  "2023": [
+    { name: "Yihong Liu", url: "https://blog.yihong-liu.com/" },
+    { name: "Zenan \"Alan\" Chen", url: "https://zenan.ch/" },
+  ],
+  "2024": [
+    { name: "Yihong Liu", url: "https://blog.yihong-liu.com/" },
+    { name: "Jenny K Rhee", url: "" },
+    { name: "Debapratim Ghosh", url: "" },
+  ],
+  "2025": [
+    { name: "Bingze Xu", url: "https://www.rhsmith.umd.edu/directory/bingze-xu" },
+    { name: "Feiyu E", url: "" },
+  ],
 });
 
 const archiveRowFields = Object.freeze([
@@ -89,12 +99,30 @@ const canonicalizeUrl = (value, recordId) => {
   return url.toString();
 };
 
-const normalizeDate = (value, recordId, field, { required: isRequired = false } = {}) => {
+const isCalendarDate = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
+  if (!match) return false;
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+const canonicalIsoTimestamp = (value) => typeof value === "string"
+  && !Number.isNaN(Date.parse(value))
+  && new Date(value).toISOString() === value;
+
+const normalizeCalendarDate = (value, recordId, field) => {
   const date = cleanText(value);
-  if (!date && !isRequired) return "";
-  if (!date) throw new Error(`${recordId}: ${field} is required`);
-  if (Number.isNaN(Date.parse(date))) throw new Error(`${recordId}: ${field} must be a valid date`);
-  return date;
+  if (!date) return "";
+  if (isCalendarDate(date)) return date;
+  if (canonicalIsoTimestamp(date) && date.endsWith("T00:00:00.000Z") && isCalendarDate(date.slice(0, 10))) return date.slice(0, 10);
+  throw new Error(`${recordId}: ${field} must be a valid calendar date`);
+};
+
+const normalizeTimestamp = (value, recordId, field) => {
+  const timestamp = required(value, recordId, field);
+  if (!canonicalIsoTimestamp(timestamp)) throw new Error(`${recordId}: ${field} must be a canonical ISO timestamp`);
+  return timestamp;
 };
 
 const normalizedTenureTrack = (value, recordId) => {
@@ -200,12 +228,12 @@ export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}
     if (!sourceTypes.length || sourceTypes.some((type) => !cleanText(type))) required("", recordId, "Type");
     const types = mapJobTypes(sourceTypes);
     const tenureTrack = normalizedTenureTrack(fields.tenureTrack, recordId);
-    const deadline = normalizeDate(fields.deadline, recordId, "Deadline");
+    const deadline = normalizeCalendarDate(fields.deadline, recordId, "Deadline");
     const canonicalUrl = canonicalizeUrl(recordOverride.url ?? fields.url, recordId);
-    const createdAt = normalizeDate(createdTime, recordId, "createdTime", { required: true });
+    const createdAt = normalizeTimestamp(createdTime, recordId, "createdTime");
     const schoolDepartment = season === "2022" ? "" : cleanText(fields.schoolDepartment);
     const metadata = season === "2022" && cleanText(fields.startDate)
-      ? { startDate: normalizeDate(fields.startDate, recordId, "Start date") }
+      ? { startDate: normalizeCalendarDate(fields.startDate, recordId, "Start date") }
       : {};
     const job = { season, university, position, schoolDepartment, types, tenureTrack, region, deadline, canonicalUrl, createdAt, metadata };
     const fingerprint = historicalJobFingerprint(job);
@@ -231,22 +259,47 @@ export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}
     .sort((left, right) => compareText(left.season, right.season) || compareText(left.recordIds.join("\0"), right.recordIds.join("\0")));
   const urls = new Map();
   for (const job of jobs) {
-    const key = `${job.season}\0${job.canonicalUrl}`;
-    if (!urls.has(key)) urls.set(key, []);
-    urls.get(key).push(job.fingerprint);
+    if (!urls.has(job.canonicalUrl)) urls.set(job.canonicalUrl, []);
+    urls.get(job.canonicalUrl).push({ season: job.season, fingerprint: job.fingerprint });
   }
-  const sharedUrls = [...urls.entries()].filter(([, fingerprints]) => fingerprints.length > 1).map(([key, fingerprints]) => {
-    const [season, canonicalUrl] = key.split("\0");
-    return { season, canonicalUrl, fingerprints: [...fingerprints].sort(compareText) };
-  }).sort((left, right) => compareText(left.season, right.season) || compareText(left.canonicalUrl, right.canonicalUrl));
+  const sharedUrls = [...urls.entries()].filter(([, occurrences]) => occurrences.length > 1)
+    .map(([canonicalUrl, occurrences]) => ({
+      canonicalUrl,
+      jobs: [...occurrences].sort((left, right) => compareText(left.season, right.season) || compareText(left.fingerprint, right.fingerprint)),
+    }))
+    .sort((left, right) => compareText(left.canonicalUrl, right.canonicalUrl));
+  const appliedOverrides = [
+    ...Object.entries(records).sort(([left], [right]) => compareText(left, right)).map(([recordId, fields]) => ({
+      kind: "record",
+      recordId,
+      fields: Object.fromEntries(Object.entries(fields).sort(([left], [right]) => compareText(left, right))),
+    })),
+    ...Object.entries(institutions).sort(([left], [right]) => compareText(left, right)).map(([institutionKeyValue, university]) => ({
+      kind: "institution",
+      institutionKey: institutionKeyValue,
+      university,
+    })),
+  ];
+  const seasonReport = historySources.map(({ slug }) => ({
+    slug,
+    sourceRecords: allRows.filter((row) => row.season === slug).length,
+    jobs: jobs.filter((job) => job.season === slug).length,
+    provenance: provenance.filter((row) => row.season === slug).length,
+  }));
 
   return {
     seasons: historySources.map(({ slug, label }) => ({ slug, label })),
-    maintainers: Object.entries(maintainersBySeason).flatMap(([season, names]) => names.map((name) => ({ season, name }))),
+    maintainers: Object.entries(maintainersBySeason).flatMap(([season, maintainers]) => maintainers.map((maintainer, index) => ({
+      season,
+      name: maintainer.name,
+      url: maintainer.url,
+      affiliation: "",
+      displayOrder: index + 1,
+    }))),
     universities,
     aliases,
     jobs,
     provenance: provenance.sort((left, right) => compareText(left.recordId, right.recordId)),
-    report: { coalesced, sharedUrls, unresolved: unresolved.sort(compareText) },
+    report: { seasons: seasonReport, coalesced, sharedUrls, overrides: appliedOverrides, unresolved: unresolved.sort(compareText) },
   };
 };

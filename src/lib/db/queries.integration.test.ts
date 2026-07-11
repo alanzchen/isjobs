@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getSql } from "@/lib/db/client";
-import { moderateJob, moveApplicationStatus } from "@/lib/db/queries";
+import { insertJobSubmission, moderateJob, moveApplicationStatus } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
+import type { JobSubmissionResult } from "@/lib/workflows";
 
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
 const integrationDescribe = runIntegration ? describe : describe.skip;
@@ -89,7 +90,14 @@ integrationDescribe("database authorization and transaction integration", () => 
       await transaction`delete from audit_log where actor_id = ${actorId}`;
       await transaction`delete from application_events where user_id = ${actorId}`;
       await transaction`delete from applications where user_id = ${actorId}`;
-      await transaction`delete from jobs where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId})`;
+      await transaction`
+        delete from jobs
+        where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId})
+          or slug in (
+            ${`integration-${runId}-submission-a`},
+            ${`integration-${runId}-submission-b`}
+          )
+      `;
       await transaction`delete from seasons where id in (${matchingSeasonId}, ${otherSeasonId})`;
       await transaction`delete from users where id = ${actorId}`;
     });
@@ -155,7 +163,70 @@ integrationDescribe("database authorization and transaction integration", () => 
     expect(["applied", "interview"]).toContain(application.status);
     expect(eventCount.count).toBe(2);
   });
+
+  it("serializes concurrent duplicate submissions within one season", async () => {
+    const baseUrl = `https://example.test/${runId}/concurrent-submission`;
+    const results = await Promise.allSettled([
+      insertJobSubmission(
+        makeJobSubmission({
+          slug: `integration-${runId}-submission-a`,
+          positionName: "Concurrent position A",
+          university: "Concurrent University A",
+          schoolDepartment: "Concurrent Department A",
+          url: `${baseUrl}?utm_source=a`,
+        }),
+      ),
+      insertJobSubmission(
+        makeJobSubmission({
+          slug: `integration-${runId}-submission-b`,
+          positionName: "Concurrent position B",
+          university: "Concurrent University B",
+          schoolDepartment: "Concurrent Department B",
+          url: `${baseUrl}?utm_source=b`,
+        }),
+      ),
+    ]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find((result) => result.status === "rejected");
+    expect(rejected?.reason).toBeInstanceOf(Error);
+    expect((rejected?.reason as Error).message).toBe(
+      "This job appears to already exist in the public database",
+    );
+
+    const insertedRows = await sql`
+      select id
+      from jobs
+      where slug in (
+        ${`integration-${runId}-submission-a`},
+        ${`integration-${runId}-submission-b`}
+      )
+    `;
+    expect(insertedRows).toHaveLength(1);
+  });
 });
+
+function makeJobSubmission(overrides: Partial<JobSubmissionResult>): JobSubmissionResult {
+  return {
+    id: randomUUID(),
+    slug: `integration-${runId}-submission`,
+    positionName: "Concurrent position",
+    seasonId: matchingSeasonId,
+    universityId: null,
+    university: "Concurrent University",
+    schoolDepartment: "Concurrent Department",
+    url: `https://example.test/${runId}/concurrent-submission`,
+    type: ["Assistant Professor"],
+    tenureTrack: "tenure_track",
+    deadline: "2026-10-01",
+    region: "North America",
+    status: "pending",
+    submittedBy: actorId,
+    submitterAnonymous: false,
+    auditAction: "job.submitted",
+    ...overrides,
+  };
+}
 
 function assertDisposableTestDatabase() {
   const rawUrl = process.env.DATABASE_URL;

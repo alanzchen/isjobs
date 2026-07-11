@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { JobSubmissionResult } from "@/lib/workflows";
+
+type MockSql = {
+  (strings: TemplateStringsArray, ...values: unknown[]): Promise<Array<Record<string, unknown>>>;
+  begin(callback: (transaction: MockSql) => Promise<unknown>): Promise<unknown>;
+};
+
 const db = vi.hoisted(() => ({
   beginCalls: 0,
   calls: [] as Array<{ query: string; values: unknown[]; transaction: boolean }>,
-  inTransaction: false,
   rowQueue: [] as Array<Array<Record<string, unknown>>>,
 }));
 
@@ -11,20 +17,18 @@ vi.mock("@/lib/db/client", () => ({
   hasDatabaseUrl: () => true,
   shouldUseSampleData: () => false,
   getSql: () => {
-    const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
-      db.calls.push({ query: strings.join("$"), values, transaction: db.inTransaction });
-      return db.rowQueue.shift() ?? [];
+    const makeSql = (transaction: boolean): MockSql => {
+      const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        db.calls.push({ query: strings.join("$"), values, transaction });
+        return db.rowQueue.shift() ?? [];
+      }) as MockSql;
+      sql.begin = async (callback: (transaction: MockSql) => Promise<unknown>) => {
+        db.beginCalls += 1;
+        return callback(makeSql(true));
+      };
+      return sql;
     };
-    sql.begin = async (callback: (transaction: typeof sql) => Promise<unknown>) => {
-      db.beginCalls += 1;
-      db.inTransaction = true;
-      try {
-        return await callback(sql);
-      } finally {
-        db.inTransaction = false;
-      }
-    };
-    return sql;
+    return makeSql(false);
   },
 }));
 
@@ -32,7 +36,6 @@ describe("db queries", () => {
   beforeEach(() => {
     db.beginCalls = 0;
     db.calls = [];
-    db.inTransaction = false;
     db.rowQueue = [];
   });
 
@@ -88,6 +91,52 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("jobs.season_id is not distinct from");
     expect(db.calls[0].query).not.toContain("5000");
     expect(db.calls[0].values).toContain("season_2026");
+  });
+
+  it("locks and rechecks the candidate season in the transaction before inserting", async () => {
+    db.rowQueue = [
+      [],
+      [],
+      [makeJobRow({ id: "job_new", status: "pending", source: "user_submission" })],
+      [],
+    ];
+    const { insertJobSubmission } = await import("@/lib/db/queries");
+
+    await expect(insertJobSubmission(makeJobSubmission())).resolves.toMatchObject({ id: "job_new" });
+
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls).toHaveLength(4);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("pg_advisory_xact_lock");
+    expect(db.calls[0].values).toContain("season_2026");
+    expect(db.calls[1].query).toContain("jobs.status in ('pending', 'published')");
+    expect(db.calls[1].query).toContain("jobs.season_id is not distinct from");
+    expect(db.calls[2].query).toContain("insert into jobs");
+    expect(db.calls[3].query).toContain("insert into audit_log");
+  });
+
+  it("rejects a duplicate found by the locked recheck without inserting or auditing", async () => {
+    db.rowQueue = [[], [makeJobRow()]];
+    const { insertJobSubmission } = await import("@/lib/db/queries");
+
+    await expect(
+      insertJobSubmission(
+        makeJobSubmission({
+          positionName: "Different position",
+          university: "Different University",
+          schoolDepartment: "Different Department",
+          url: "https://example.edu/jobs/1?utm_source=submission",
+        }),
+      ),
+    ).rejects.toThrow("This job appears to already exist in the public database");
+
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("pg_advisory_xact_lock");
+    expect(db.calls[1].query).toContain("jobs.status in ('pending', 'published')");
+    expect(db.calls.some((call) => call.query.includes("insert into jobs"))).toBe(false);
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
   });
 
   it("authorizes a season grant against the target job inside the moderation transaction", async () => {
@@ -211,6 +260,28 @@ function makeJobRow(overrides: Record<string, unknown> = {}) {
     approved_at: null,
     created_at: "2026-05-01T00:00:00.000Z",
     updated_at: "2026-05-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeJobSubmission(overrides: Partial<JobSubmissionResult> = {}): JobSubmissionResult {
+  return {
+    id: "job_new",
+    slug: "assistant-professor-information-systems-job-new",
+    positionName: "Assistant Professor in Information Systems",
+    seasonId: "season_2026",
+    universityId: "university_1",
+    university: "University of Minnesota",
+    schoolDepartment: "Carlson School of Management",
+    url: "https://example.edu/jobs/new",
+    type: ["Assistant Professor"],
+    tenureTrack: "tenure_track",
+    deadline: "2026-10-01",
+    region: "North America",
+    status: "pending",
+    submittedBy: "user_1",
+    submitterAnonymous: false,
+    auditAction: "job.submitted",
     ...overrides,
   };
 }

@@ -11,6 +11,9 @@ const ARCHIVE_ROW_FIELDS = Object.freeze([
   "createdTime", "deadline", "position", "recordId", "region", "school",
   "schoolDepartment", "startDate", "tenureTrack", "type", "university", "url",
 ]);
+const ARCHIVE_SOURCE_FIELDS = Object.freeze(["slug", "label", "sharedViewUrl", "applicationId", "tableId", "viewId"]);
+const ARCHIVE_SNAPSHOT_FIELDS = Object.freeze([...ARCHIVE_SOURCE_FIELDS, "rows"]);
+const ARCHIVE_SNAPSHOT_FIELD_SET = new Set(ARCHIVE_SNAPSHOT_FIELDS);
 
 const canonicalJson = (value) => {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -28,8 +31,6 @@ const writePrivateAtomically = async (filename, contents) => {
   await rename(temporaryFilename, filename);
   await chmod(filename, 0o600);
 };
-
-const sourceIdFor = (source) => new URL(source.sharedViewUrl).pathname.split("/").filter(Boolean).findLast((part) => part.startsWith("shr"));
 
 const isCalendarDate = (value) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
@@ -62,6 +63,12 @@ const isSanitizedArchiveRow = (row) => {
     : typeof row[field] === "string");
 };
 
+const hasExactSnapshotFields = (snapshot) => {
+  if (!snapshot || Array.isArray(snapshot) || typeof snapshot !== "object") return false;
+  const keys = Object.keys(snapshot);
+  return keys.length === ARCHIVE_SNAPSHOT_FIELDS.length && keys.every((key) => ARCHIVE_SNAPSHOT_FIELD_SET.has(key));
+};
+
 const validateSnapshots = (snapshots, acquiredAt) => {
   if (!Array.isArray(snapshots) || typeof acquiredAt !== "string" || Number.isNaN(Date.parse(acquiredAt)) || new Date(acquiredAt).toISOString() !== acquiredAt) {
     throw new Error("Snapshot metadata is invalid");
@@ -73,7 +80,8 @@ const validateSnapshots = (snapshots, acquiredAt) => {
     if (!source) throw new Error(`Unsupported history snapshot: ${snapshot?.slug ?? "(missing)"}`);
     if (seen.has(snapshot.slug)) throw new Error(`Duplicate history snapshot: ${snapshot.slug}`);
     seen.add(snapshot.slug);
-    if (snapshot.label !== source.label || snapshot.sourceId !== sourceIdFor(source) || !Array.isArray(snapshot.rows)) {
+    const sourceMetadataMatches = ARCHIVE_SOURCE_FIELDS.every((field) => typeof snapshot[field] === "string" && snapshot[field] === source[field]);
+    if (!hasExactSnapshotFields(snapshot) || !sourceMetadataMatches || !Array.isArray(snapshot.rows)) {
       throw new Error(`${snapshot.slug}: snapshot metadata is invalid`);
     }
     const invalidRow = snapshot.rows.findIndex((row) => !isSanitizedArchiveRow(row));
@@ -83,7 +91,17 @@ const validateSnapshots = (snapshots, acquiredAt) => {
     }
     const filename = `${snapshot.slug}.json`;
     const contents = `${canonicalJson(snapshot)}\n`;
-    return { slug: snapshot.slug, filename, sha256: sha256(contents), count: snapshot.rows.length, sourceId: snapshot.sourceId, contents };
+    return {
+      slug: snapshot.slug,
+      filename,
+      sha256: sha256(contents),
+      count: snapshot.rows.length,
+      sharedViewUrl: snapshot.sharedViewUrl,
+      applicationId: snapshot.applicationId,
+      tableId: snapshot.tableId,
+      viewId: snapshot.viewId,
+      contents,
+    };
   });
   const expectedTotal = Object.values(expectedHistoryCounts).reduce((total, count) => total + count, 0);
   const total = entries.reduce((sum, entry) => sum + entry.count, 0);
@@ -97,7 +115,7 @@ export const writeSnapshotArchive = async ({ outputDirectory, snapshots, acquire
   const validatedEntries = validateSnapshots(snapshots, acquiredAt);
   const stagingDirectory = resolve(root, `.${basename(directory)}-${randomUUID()}`);
   const entries = validatedEntries.map(({ contents, ...entry }) => entry);
-  const unsignedManifest = { mappingVersion: 1, acquiredAt, snapshots: entries };
+  const unsignedManifest = { mappingVersion: 2, acquiredAt, snapshots: entries };
   const manifest = { ...unsignedManifest, manifestSha256: sha256(canonicalJson(unsignedManifest)) };
   try {
     await mkdir(stagingDirectory, { mode: 0o700 });

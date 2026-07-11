@@ -15,6 +15,7 @@ const approvedColumns = Object.freeze({
 
 const excludedColumns = new Set(["Created By", "Created"]);
 const outputFields = Object.freeze(["position", "university", "school", "schoolDepartment", "type", "tenureTrack", "region", "deadline", "startDate", "url"]);
+const sourceFields = Object.freeze(["slug", "label", "sharedViewUrl", "applicationId", "tableId", "viewId"]);
 
 const responseJson = async (response, context) => {
   if (!response.ok) throw new Error(`${context}: received HTTP ${response.status}`);
@@ -93,15 +94,23 @@ const cellValue = (field, column, value) => {
   return names[0];
 };
 
-const sourceIdFor = (source) => {
-  const pathParts = new URL(source.sharedViewUrl).pathname.split("/").filter(Boolean);
-  const sourceId = [...pathParts].reverse().find((part) => part.startsWith("shr"));
-  if (!sourceId) throw new Error(`${source.slug}: shared-view source ID is missing`);
-  return sourceId;
+const validateSource = (source) => {
+  if (!source || sourceFields.some((field) => typeof source[field] !== "string" || !source[field])) {
+    throw new Error("A valid history source is required");
+  }
+  let viewIds;
+  try {
+    viewIds = new URL(source.sharedViewUrl).pathname.split("/").filter((part) => part.startsWith("shr"));
+  } catch {
+    throw new Error(`${source.slug}: shared-view URL does not match configured viewId`);
+  }
+  if (viewIds.length !== 1 || viewIds[0] !== source.viewId) {
+    throw new Error(`${source.slug}: shared-view URL does not match configured viewId`);
+  }
 };
 
 export const readPublicSharedView = async (source, { fetchImpl }) => {
-  if (!source || typeof source.slug !== "string" || typeof source.sharedViewUrl !== "string") throw new Error("A valid history source is required");
+  validateSource(source);
   if (typeof fetchImpl !== "function") throw new Error("fetchImpl is required");
 
   const embedResponse = await fetchSharedView(fetchImpl, source.sharedViewUrl, undefined, `${source.slug}: shared-view embed request failed`);
@@ -110,11 +119,17 @@ export const readPublicSharedView = async (source, { fetchImpl }) => {
   const dataEndpoint = resolveEndpoint(url, source.sharedViewUrl);
   const requestHeaders = { ...headers, "x-time-zone": "America/Chicago" };
   delete requestHeaders["x-airtable-accept-msgpack"];
+  if (requestHeaders["x-airtable-application-id"] !== source.applicationId) {
+    throw new Error(`${source.slug}: bootstrap applicationId does not match configured source`);
+  }
   const dataResponse = await fetchSharedView(fetchImpl, dataEndpoint, { headers: requestHeaders }, `${source.slug}: shared-view data request failed`);
   const payload = await responseJson(dataResponse, `${source.slug}: shared-view data`);
   if (payload?.error || payload?.errors) throw new Error(`${source.slug}: Airtable returned an error envelope`);
   const table = payload?.data?.table;
   if (!table || !Array.isArray(table.columns) || !Array.isArray(table.rows)) throw new Error(`${source.slug}: shared-view data is missing a table`);
+  if (table.applicationId !== source.applicationId || table.id !== source.tableId) {
+    throw new Error(`${source.slug}: payload table identity does not match configured source`);
+  }
 
   const columns = new Map();
   for (const column of table.columns) {
@@ -139,5 +154,13 @@ export const readPublicSharedView = async (source, { fetchImpl }) => {
   const expectedCount = expectedHistoryCounts[source.slug];
   if (expectedCount === undefined) throw new Error(`Unsupported history source: ${source.slug}`);
   if (rows.length !== expectedCount) throw new Error(`${source.slug}: expected ${expectedCount} records, received ${rows.length}`);
-  return { slug: source.slug, label: source.label, sourceId: sourceIdFor(source), rows };
+  return {
+    slug: source.slug,
+    label: source.label,
+    sharedViewUrl: source.sharedViewUrl,
+    applicationId: source.applicationId,
+    tableId: source.tableId,
+    viewId: source.viewId,
+    rows,
+  };
 };

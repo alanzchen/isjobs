@@ -30,10 +30,10 @@ const rawRow = (recordId, fields = {}) => ({
 });
 
 const archiveSources = {
-  "2022": { label: "2022-23", sourceId: "shrpQ0sicX994ayCb", count: 43 },
-  "2023": { label: "2023-24", sourceId: "shrYn086xzhZwpFlm", count: 620 },
-  "2024": { label: "2024-25", sourceId: "shrlqLhTiOYy9BUTF", count: 612 },
-  "2025": { label: "2025-26", sourceId: "shrqLLVxUzDjYRjlT", count: 583 },
+  "2022": { label: "2022-23", sharedViewUrl: "https://airtable.com/embed/shrpQ0sicX994ayCb?backgroundColor=gray&viewControls=on", applicationId: "appGywEK5fv73jvVz", tableId: "tblawvU1429xtLcJp", viewId: "shrpQ0sicX994ayCb", count: 43 },
+  "2023": { label: "2023-24", sharedViewUrl: "https://airtable.com/embed/shrYn086xzhZwpFlm?backgroundColor=gray&viewControls=on", applicationId: "appyT2AUb4qWfC44W", tableId: "tbl2R1QbaR4mF4LSM", viewId: "shrYn086xzhZwpFlm", count: 620 },
+  "2024": { label: "2024-25", sharedViewUrl: "https://airtable.com/embed/appAGmoafes6vPLqp/shrlqLhTiOYy9BUTF?viewControls=on", applicationId: "appAGmoafes6vPLqp", tableId: "tbl4ElEre16wVhsef", viewId: "shrlqLhTiOYy9BUTF", count: 612 },
+  "2025": { label: "2025-26", sharedViewUrl: "https://airtable.com/embed/apppdcyC4WLog15Px/shrqLLVxUzDjYRjlT?viewControls=on", applicationId: "apppdcyC4WLog15Px", tableId: "tbl4ElEre16wVhsef", viewId: "shrqLLVxUzDjYRjlT", count: 583 },
 };
 
 const canonicalJson = (value) => {
@@ -99,7 +99,10 @@ const writeArchive = async () => {
     const snapshot = {
       slug,
       label: source.label,
-      sourceId: source.sourceId,
+      sharedViewUrl: source.sharedViewUrl,
+      applicationId: source.applicationId,
+      tableId: source.tableId,
+      viewId: source.viewId,
       rows: Array.from({ length: source.count }, (_, index) => rawRow(`rec${slug}-${index}`, {
         university: slug === "2022" ? "" : `University ${slug}-${index}`,
         school: slug === "2022" ? `University ${slug}-${index}` : "",
@@ -111,9 +114,9 @@ const writeArchive = async () => {
     const contents = `${canonicalJson(snapshot)}\n`;
     const filename = `${slug}.json`;
     await writeFile(join(directory, filename), contents);
-    entries.push({ slug, filename, sha256: sha256(contents), count: source.count, sourceId: source.sourceId });
+    entries.push({ slug, filename, sha256: sha256(contents), count: source.count, sharedViewUrl: source.sharedViewUrl, applicationId: source.applicationId, tableId: source.tableId, viewId: source.viewId });
   }
-  const unsignedManifest = { mappingVersion: 1, acquiredAt: "2026-07-10T12:00:00.000Z", snapshots: entries };
+  const unsignedManifest = { mappingVersion: 2, acquiredAt: "2026-07-10T12:00:00.000Z", snapshots: entries };
   const manifest = { ...unsignedManifest, manifestSha256: sha256(canonicalJson(unsignedManifest)) };
   await writeFile(join(directory, "manifest.json"), `${canonicalJson(manifest)}\n`);
   return { directory, manifest };
@@ -140,6 +143,13 @@ describe("Airtable history import manifest and CLI", () => {
     });
 
     expect(report).toMatchObject({ mode: "dry-run", manifestSha256: manifest.manifestSha256, sourceRecordCount: 1858, unresolvedCount: 0 });
+    expect(report.seasonReconciliation).toEqual([
+      { slug: "2022", sourceRecords: 43, jobs: 43, provenance: 43 },
+      { slug: "2023", sourceRecords: 620, jobs: 620, provenance: 620 },
+      { slug: "2024", sourceRecords: 612, jobs: 612, provenance: 612 },
+      { slug: "2025", sourceRecords: 583, jobs: 583, provenance: 583 },
+    ]);
+    expect(report).toMatchObject({ coalesced: [], sharedUrls: [], overrides: [], unresolved: [] });
     expect(databaseCalls).toBe(0);
     expect(output).toEqual([`${JSON.stringify(report, null, 2)}\n`]);
   });
@@ -196,11 +206,14 @@ describe("Airtable history import manifest and CLI", () => {
     })).rejects.toThrow("DATABASE_URL is required");
   });
 
-  it("independently verifies the manifest self-hash, mapping version, source IDs, file hashes, and counts", async () => {
+  it("independently verifies the manifest self-hash, mapping version, source metadata, file hashes, and counts", async () => {
     for (const mutation of [
       (manifest) => { manifest.manifestSha256 = "0".repeat(64); },
-      (manifest) => { manifest.mappingVersion = 2; },
-      (manifest) => { manifest.snapshots[0].sourceId = "shrWrong"; },
+      (manifest) => { manifest.mappingVersion = 1; },
+      (manifest) => { manifest.snapshots[0].applicationId = "appWrong"; },
+      (manifest) => { manifest.snapshots[0].tableId = "tblWrong"; },
+      (manifest) => { manifest.snapshots[0].viewId = "shrWrong"; },
+      (manifest) => { manifest.snapshots[0].sharedViewUrl = "https://airtable.com/embed/shrWrong"; },
       (manifest) => { manifest.snapshots[0].count = 42; },
     ]) {
       const { directory } = await writeArchive();
@@ -245,7 +258,7 @@ describe("Airtable history import manifest and CLI", () => {
     const drift = await writeArchive();
     const snapshotPath = join(drift.directory, "2022.json");
     const snapshot = JSON.parse(await readFile(snapshotPath, "utf8"));
-    snapshot.sourceId = "shrWrong";
+    snapshot.viewId = "shrWrong";
     const contents = `${canonicalJson(snapshot)}\n`;
     await writeFile(snapshotPath, contents);
     const manifestPath = join(drift.directory, "manifest.json");
@@ -255,7 +268,7 @@ describe("Airtable history import manifest and CLI", () => {
     delete unsignedManifest.manifestSha256;
     manifest.manifestSha256 = sha256(canonicalJson(unsignedManifest));
     await writeFile(manifestPath, `${canonicalJson(manifest)}\n`);
-    await expect(loadHistoryImportPlan({ snapshotDirectory: drift.directory, overrides: { records: {}, institutions: {} } })).rejects.toThrow("source ID");
+    await expect(loadHistoryImportPlan({ snapshotDirectory: drift.directory, overrides: { records: {}, institutions: {} } })).rejects.toThrow("source metadata");
   });
 
   it("rejects a symlinked manifest before reading it", async () => {

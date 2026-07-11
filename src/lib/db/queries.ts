@@ -4,6 +4,7 @@ import {
   canonicalizeUrl,
   canModerateJobs,
   correctApplicationStatus,
+  detectDuplicateJob,
   type ApplicationStatus,
   type JobIdentity,
   type JobType,
@@ -311,23 +312,38 @@ export async function getPublishedJobBySlug(slug: string): Promise<PublicJobReco
 
 export async function getExistingJobIdentities(seasonId: string | null): Promise<JobIdentity[]> {
   const jobs = hasDatabaseUrl()
-    ? await listJobIdentitiesForSeasonFromDb(seasonId)
+    ? await listJobIdentitiesForSeasonFromDb(getSql(), seasonId)
     : shouldUseSampleData()
       ? sampleJobs
       : [];
-  return jobs.map((job) => ({
-    id: job.id,
-    seasonId: job.seasonId,
-    positionName: job.positionName,
-    university: job.university,
-    schoolDepartment: job.schoolDepartment,
-    url: job.url,
-  }));
+  return jobs.map(toJobIdentity);
 }
 
 export async function insertJobSubmission(job: JobSubmissionResult): Promise<JobRecord> {
   const sql = getSql();
   return sql.begin(async (transaction) => {
+    const seasonId = job.seasonId || null;
+    await transaction`
+      select pg_advisory_xact_lock(
+        hashtextextended(
+          'isjobs:job-submission:' || coalesce(${seasonId}::text, '<no-season>'),
+          0
+        )
+      )
+    `;
+
+    const existingJobs = (await listJobIdentitiesForSeasonFromDb(transaction, seasonId)).map(toJobIdentity);
+    const duplicate = detectDuplicateJob(existingJobs, {
+      seasonId,
+      positionName: job.positionName,
+      university: job.university,
+      schoolDepartment: job.schoolDepartment,
+      url: job.url,
+    });
+    if (duplicate) {
+      throw new Error("This job appears to already exist in the public database");
+    }
+
     const rows = await transaction`
       insert into jobs (
         slug,
@@ -352,7 +368,7 @@ export async function insertJobSubmission(job: JobSubmissionResult): Promise<Job
       values (
         ${job.slug},
         ${job.positionName},
-        ${job.seasonId || null},
+        ${seasonId},
         ${job.universityId || null},
         ${job.university},
         ${job.schoolDepartment},
@@ -987,8 +1003,10 @@ async function addAuditLogWith(
   `;
 }
 
-async function listJobIdentitiesForSeasonFromDb(seasonId: string | null): Promise<JobRecord[]> {
-  const sql = getSql();
+async function listJobIdentitiesForSeasonFromDb(
+  sql: SqlExecutor,
+  seasonId: string | null,
+): Promise<JobRecord[]> {
   const rows = await sql`
     select
       jobs.*,
@@ -1003,6 +1021,17 @@ async function listJobIdentitiesForSeasonFromDb(seasonId: string | null): Promis
       and jobs.season_id is not distinct from ${seasonId}
   `;
   return rows.map(mapJob);
+}
+
+function toJobIdentity(job: JobRecord): JobIdentity {
+  return {
+    id: job.id,
+    seasonId: job.seasonId,
+    positionName: job.positionName,
+    university: job.university,
+    schoolDepartment: job.schoolDepartment,
+    url: job.url,
+  };
 }
 
 function mapUser(row: Record<string, unknown>): UserRecord {

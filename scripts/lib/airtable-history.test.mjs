@@ -117,10 +117,10 @@ describe("Airtable history source configuration", () => {
   it("uses the exact public source seasons and expected row counts", () => {
     expect(expectedHistoryCounts).toEqual({ "2022": 43, "2023": 620, "2024": 612, "2025": 583 });
     expect(historySources).toEqual([
-      { slug: "2022", label: "2022-23", sharedViewUrl: "https://airtable.com/embed/shrpQ0sicX994ayCb?backgroundColor=gray&viewControls=on" },
-      { slug: "2023", label: "2023-24", sharedViewUrl: "https://airtable.com/embed/shrYn086xzhZwpFlm?backgroundColor=gray&viewControls=on" },
-      { slug: "2024", label: "2024-25", sharedViewUrl: "https://airtable.com/embed/appAGmoafes6vPLqp/shrlqLhTiOYy9BUTF?viewControls=on" },
-      { slug: "2025", label: "2025-26", sharedViewUrl: "https://airtable.com/embed/apppdcyC4WLog15Px/shrqLLVxUzDjYRjlT?viewControls=on" },
+      { slug: "2022", label: "2022-23", sharedViewUrl: "https://airtable.com/embed/shrpQ0sicX994ayCb?backgroundColor=gray&viewControls=on", applicationId: "appGywEK5fv73jvVz", tableId: "tblawvU1429xtLcJp", viewId: "shrpQ0sicX994ayCb" },
+      { slug: "2023", label: "2023-24", sharedViewUrl: "https://airtable.com/embed/shrYn086xzhZwpFlm?backgroundColor=gray&viewControls=on", applicationId: "appyT2AUb4qWfC44W", tableId: "tbl2R1QbaR4mF4LSM", viewId: "shrYn086xzhZwpFlm" },
+      { slug: "2024", label: "2024-25", sharedViewUrl: "https://airtable.com/embed/appAGmoafes6vPLqp/shrlqLhTiOYy9BUTF?viewControls=on", applicationId: "appAGmoafes6vPLqp", tableId: "tbl4ElEre16wVhsef", viewId: "shrlqLhTiOYy9BUTF" },
+      { slug: "2025", label: "2025-26", sharedViewUrl: "https://airtable.com/embed/apppdcyC4WLog15Px/shrqLLVxUzDjYRjlT?viewControls=on", applicationId: "apppdcyC4WLog15Px", tableId: "tbl4ElEre16wVhsef", viewId: "shrqLLVxUzDjYRjlT" },
     ]);
   });
 
@@ -178,6 +178,33 @@ describe("Airtable history source configuration", () => {
     expect(corrected.jobs.find((job) => job.recordIds.includes("rec20de8tK72oxfP7"))).toMatchObject({
       position: "Postdoctoral Scholar Pool – Information Systems & Analytics",
     });
+    expect(corrected.report.overrides).toEqual([
+      {
+        kind: "record",
+        recordId: "rec03h8emOi310sw0",
+        fields: { university: "Carnegie Mellon University in Qatar", region: "Middle East" },
+      },
+      {
+        kind: "record",
+        recordId: "rec20de8tK72oxfP7",
+        fields: { position: "Postdoctoral Scholar Pool – Information Systems & Analytics" },
+      },
+    ]);
+  });
+
+  it("retains known public maintainer URLs and deterministic display metadata", () => {
+    const plan = normalizeHistorySnapshots({ snapshots: snapshots(), overrides: { records: {}, institutions: {} } });
+
+    expect(plan.maintainers).toEqual([
+      { season: "2022", name: "Zenan \"Alan\" Chen", url: "https://zenan.ch/", affiliation: "", displayOrder: 1 },
+      { season: "2023", name: "Yihong Liu", url: "https://blog.yihong-liu.com/", affiliation: "", displayOrder: 1 },
+      { season: "2023", name: "Zenan \"Alan\" Chen", url: "https://zenan.ch/", affiliation: "", displayOrder: 2 },
+      { season: "2024", name: "Yihong Liu", url: "https://blog.yihong-liu.com/", affiliation: "", displayOrder: 1 },
+      { season: "2024", name: "Jenny K Rhee", url: "", affiliation: "", displayOrder: 2 },
+      { season: "2024", name: "Debapratim Ghosh", url: "", affiliation: "", displayOrder: 3 },
+      { season: "2025", name: "Bingze Xu", url: "https://www.rhsmith.umd.edu/directory/bingze-xu", affiliation: "", displayOrder: 1 },
+      { season: "2025", name: "Feiyu E", url: "", affiliation: "", displayOrder: 2 },
+    ]);
   });
 });
 
@@ -252,6 +279,36 @@ describe("Airtable history normalization", () => {
     expect(plan.jobs.find((job) => job.recordIds.includes("rec2022"))).toMatchObject({ schoolDepartment: "", metadata: { startDate: "2022-08-15" } });
   });
 
+  it("normalizes exact calendar dates and rejects non-canonical or impossible dates", () => {
+    const plan = normalizeHistorySnapshots({
+      snapshots: snapshots({
+        "2022": [archiveRow("recDates", {
+          university: "",
+          school: "Date University",
+          deadline: "2024-02-29T00:00:00.000Z",
+          startDate: "2024-08-15T00:00:00.000Z",
+        })],
+      }),
+      overrides: { records: {}, institutions: {} },
+    });
+    expect(plan.jobs.find((job) => job.recordIds.includes("recDates"))).toMatchObject({
+      deadline: "2024-02-29",
+      metadata: { startDate: "2024-08-15" },
+      createdAt: "2024-02-03T04:05:06.000Z",
+    });
+
+    for (const deadline of ["2024-02-30", "02/29/2024", "2024-02-29T12:00:00.000Z"]) {
+      expect(() => normalizeHistorySnapshots({
+        snapshots: snapshots({ "2024": [archiveRow("recBadDate", { deadline })] }),
+        overrides: { records: {}, institutions: {} },
+      })).toThrow("Deadline must be a valid calendar date");
+    }
+    expect(() => normalizeHistorySnapshots({
+      snapshots: snapshots({ "2024": [archiveRow("recBadCreated", { createdTime: "2024-02-03 04:05:06Z" })] }),
+      overrides: { records: {}, institutions: {} },
+    })).toThrow("createdTime must be a canonical ISO timestamp");
+  });
+
   it("uses exact sanitized archive row keys with season only in the enclosing snapshot", () => {
     const row = archiveRow("recExact");
 
@@ -302,6 +359,20 @@ describe("Airtable history normalization", () => {
       duplicateFingerprint,
     ]);
     expect(plan.report.coalesced).toEqual([{ recordIds: ["recDuplicateA", "recDuplicateB"], season: "2024" }]);
+    expect(plan.report.sharedUrls).toEqual([{
+      canonicalUrl: "https://jobs.example.edu/opening",
+      jobs: [
+        { season: "2024", fingerprint: expect.any(String) },
+        { season: "2024", fingerprint: expect.any(String) },
+        { season: "2025", fingerprint: expect.any(String) },
+      ],
+    }]);
+    expect(plan.report.seasons).toEqual([
+      { slug: "2022", sourceRecords: 43, jobs: 43, provenance: 43 },
+      { slug: "2023", sourceRecords: 620, jobs: 620, provenance: 620 },
+      { slug: "2024", sourceRecords: 612, jobs: 611, provenance: 612 },
+      { slug: "2025", sourceRecords: 583, jobs: 583, provenance: 583 },
+    ]);
     expect(plan.report.unresolved).toEqual([]);
   });
 
