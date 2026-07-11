@@ -274,6 +274,15 @@ describe("transactional Airtable history database adapter", () => {
     expect(jobReconcile.query).toContain("\"types\" jsonb");
     expect(database.events.find(({ marker }) => marker === "universities").query)
       .toContain("substring(md5(name),1,8),'','','','',region");
+    const aliases = JSON.parse(database.events.find(({ marker }) => marker === "aliases").parameters[0]);
+    expect(aliases).toContainEqual({ university: "Example University 2024", name: "EXAMPLE UNIVERSITY 2024" });
+    const aliasInsert = database.events.find(({ marker }) => marker === "aliases").query;
+    expect(aliasInsert).toContain("input.name<>universities.name");
+    expect(aliasInsert).not.toContain("lower(input.name)<>lower(input.university)");
+    const aliasReconcile = database.events.find(({ marker }) => marker === "reconcile_alias_fields").query;
+    expect(aliasReconcile).toContain("lower(aliases.alias) in(select name from expected)");
+    expect(aliasReconcile).toContain("select * from expected except select * from actual");
+    expect(aliasReconcile).not.toContain("select * from actual except select * from expected");
     for (const marker of ["aliases", "jobs", "reconcile_job_fields", "reconcile_alias_fields"]) {
       expect(database.events.find((event) => event.marker === marker).query)
         .toContain("union select current.id,current.name from university_aliases aliases");
