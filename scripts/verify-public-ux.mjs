@@ -18,6 +18,7 @@ try {
   await verifyMobileNavigation();
   await verifyDesktopNavigationAndHistory();
   await verifyHashNavigation();
+  await verifyFilterStaging();
   console.log(`Public UX verification passed; screenshots saved in ${outputDir}`);
 } finally {
   await browser.close();
@@ -85,6 +86,30 @@ async function verifyHashNavigation() {
   await settle(page);
   const target = await page.locator("#maintainers").boundingBox();
   assert.ok(target && target.y >= 57, "Hash target must remain below the header");
+  await context.close();
+}
+
+async function verifyFilterStaging() {
+  const context = await browser.newContext({ viewport: { width: 430, height: 932 } });
+  const page = await context.newPage();
+  await visit(page, "/");
+  const seasonHref = await page.getByRole("link", { name: /Browse current season/i }).getAttribute("href");
+  assert.ok(seasonHref);
+  await visit(page, seasonHref);
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  const checkbox = page.getByRole("checkbox", { name: "Assistant Professor" });
+  await checkbox.focus();
+  const urlBefore = page.url();
+  await checkbox.click();
+  assert.equal(page.url(), urlBefore);
+  assert.equal(await checkbox.evaluate((element) => document.activeElement === element), true);
+  await page.screenshot({ path: path.join(outputDir, "mobile-filters.png"), animations: "disabled" });
+  await page.getByRole("searchbox", { name: "Search jobs" }).fill("zzzz-unmatched");
+  await Promise.all([
+    page.waitForURL((url) => url.searchParams.get("q") === "zzzz-unmatched"),
+    page.getByRole("button", { name: "Show results" }).click(),
+  ]);
+  assert.equal(new URL(page.url()).searchParams.has("page"), false);
   await context.close();
 }
 

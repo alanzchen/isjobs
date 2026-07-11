@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SlidersHorizontal, Search, Trash2 } from "lucide-react";
 
 import { deleteSavedJobFilterAction, saveJobFilterAction } from "@/app/actions/job-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { jobTypes, regions, type JobType, type Region } from "@/lib/domain";
+import { jobTypes, regions } from "@/lib/domain";
 import type { SavedJobFilterRecord } from "@/lib/db/types";
 import {
   buildJobFilterHref,
@@ -25,43 +24,20 @@ export function JobFilters({
   basePath = "/jobs",
 }: {
   q?: string;
-  types?: string[];
-  regions?: string[];
+  types?: NormalizedJobFilters["types"];
+  regions?: NormalizedJobFilters["regions"];
   savedFilters?: SavedJobFilterRecord[];
   canSave?: boolean;
   basePath?: string;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const filters = {
     q: q ?? "",
-    types: (types ?? []) as JobType[],
-    regions: (selectedRegions ?? []) as Region[],
+    types: types ?? [],
+    regions: selectedRegions ?? [],
   };
   const activeCount = filters.types.length + filters.regions.length + (filters.q.trim() ? 1 : 0);
   const defaultName = generateJobFilterName(filters);
-
-  function applyFilters(nextFilters: NormalizedJobFilters) {
-    router.push(buildJobFilterHref(nextFilters, basePath));
-  }
-
-  function toggleType(jobType: JobType, checked: boolean) {
-    applyFilters({
-      ...filters,
-      types: checked
-        ? [...filters.types, jobType]
-        : filters.types.filter((type) => type !== jobType),
-    });
-  }
-
-  function toggleRegion(jobRegion: Region, checked: boolean) {
-    applyFilters({
-      ...filters,
-      regions: checked
-        ? [...filters.regions, jobRegion]
-        : filters.regions.filter((region) => region !== jobRegion),
-    });
-  }
 
   return (
     <section className="rounded-md border bg-card">
@@ -107,8 +83,8 @@ export function JobFilters({
       <SavedFilters filters={savedFilters} basePath={basePath} />
 
       <div id="job-filter-panel" hidden={!open} className="border-t">
-        <div className="grid gap-3 px-3 py-3">
-          <form action={basePath} className="grid gap-2 lg:grid-cols-[1fr_auto] lg:items-start">
+        <form action={basePath} method="get" className="grid gap-3 px-3 py-3">
+          <div className="grid gap-2 lg:grid-cols-[1fr_auto] lg:items-start">
             <div className="relative">
               <label htmlFor="job-search" className="sr-only">Search jobs</label>
               <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -121,37 +97,31 @@ export function JobFilters({
                 className="pl-8"
               />
             </div>
-            {types?.map((jobType) => (
-              <input key={jobType} type="hidden" name="type" value={jobType} />
-            ))}
-            {selectedRegions?.map((jobRegion) => (
-              <input key={jobRegion} type="hidden" name="region" value={jobRegion} />
-            ))}
-            <Button type="submit" className="w-full lg:w-auto">Search</Button>
-          </form>
+            <Button type="submit" className="w-full lg:w-auto">Show results</Button>
+          </div>
           <div className="grid gap-3 lg:grid-cols-2">
             <FilterGroup title="Types">
               {jobTypes.map((jobType) => (
                 <CheckboxOption
-                  key={`${jobType}-${filters.types.includes(jobType)}`}
+                  key={jobType}
+                  name="type"
                   value={jobType}
-                  checked={filters.types.includes(jobType)}
-                  onChange={(checked) => toggleType(jobType, checked)}
+                  defaultChecked={filters.types.includes(jobType)}
                 />
               ))}
             </FilterGroup>
             <FilterGroup title="Locations">
               {regions.map((jobRegion) => (
                 <CheckboxOption
-                  key={`${jobRegion}-${filters.regions.includes(jobRegion)}`}
+                  key={jobRegion}
+                  name="region"
                   value={jobRegion}
-                  checked={filters.regions.includes(jobRegion)}
-                  onChange={(checked) => toggleRegion(jobRegion, checked)}
+                  defaultChecked={filters.regions.includes(jobRegion)}
                 />
               ))}
             </FilterGroup>
           </div>
-        </div>
+        </form>
       </div>
     </section>
   );
@@ -161,33 +131,27 @@ function FilterGroup({ title, children }: { title: string; children: React.React
   return (
     <fieldset className="rounded-md border bg-background p-3">
       <legend className="px-1 text-xs font-semibold uppercase text-muted-foreground">{title}</legend>
-      <div className="mt-1 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
+      <div className="mt-1 grid grid-cols-2 gap-2 xl:grid-cols-3">{children}</div>
     </fieldset>
   );
 }
 
 function CheckboxOption({
+  name,
   value,
-  checked,
-  onChange,
+  defaultChecked,
 }: {
+  name: "type" | "region";
   value: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
+  defaultChecked: boolean;
 }) {
-  const [localChecked, setLocalChecked] = useState(checked);
-
   return (
-    <label className="flex min-h-7 items-center gap-2 text-sm">
+    <label className="flex min-h-11 items-center gap-2 text-sm">
       <input
         type="checkbox"
+        name={name}
         value={value}
-        checked={localChecked}
-        onChange={(event) => {
-          const nextChecked = event.currentTarget.checked;
-          setLocalChecked(nextChecked);
-          onChange(nextChecked);
-        }}
+        defaultChecked={defaultChecked}
         className="h-4 w-4 rounded border-input"
       />
       <span>{value}</span>
