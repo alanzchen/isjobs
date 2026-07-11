@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { getSeasonBySlug, listPublishedJobsForSeason } from "@/lib/db/queries";
+import {
+  getSeasonBySlug,
+  listPublishedJobsForSeason,
+  maximumPublicJobLimit,
+} from "@/lib/db/queries";
 import { toPublicSeasonRecord } from "@/lib/public-records";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ yea
     return NextResponse.json({ error: "Season not found" }, { status: 404 });
   }
 
-  const jobs = await listPublishedJobsForSeason(season.slug);
+  const jobs = await listPublishedJobsForSeason(season.slug, { limit: maximumPublicJobLimit });
   return NextResponse.json({
     season: toPublicSeasonRecord(season),
     jobs,

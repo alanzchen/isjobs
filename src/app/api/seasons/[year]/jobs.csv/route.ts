@@ -1,4 +1,8 @@
-import { getSeasonBySlug, listPublishedJobsForSeason } from "@/lib/db/queries";
+import {
+  getSeasonBySlug,
+  listPublishedJobsForSeason,
+  maximumPublicJobLimit,
+} from "@/lib/db/queries";
 import { buildJobsCsv } from "@/lib/job-records";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +14,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ yea
     return new Response("Season not found\n", { status: 404 });
   }
 
-  const jobs = await listPublishedJobsForSeason(season.slug);
+  const jobs = await listPublishedJobsForSeason(season.slug, { limit: maximumPublicJobLimit });
   return new Response(buildJobsCsv(jobs), {
     headers: {
       "content-type": "text/csv; charset=utf-8",

@@ -13,6 +13,7 @@ import {
   listPublishedJobsForSeason,
   listSavedJobFiltersForUser,
   listTrackedPublicApplicationsForUser,
+  maximumPublicJobLimit,
 } from "@/lib/db/queries";
 import { normalizeJobFilters, type SearchParamValue } from "@/lib/job-filter-utils";
 import { getPublicSeasonArchiveNote } from "@/lib/seasons";
@@ -52,7 +53,7 @@ export default async function SeasonPage({
   const filters = normalizeJobFilters(rawSearchParams);
   const archiveNote = getPublicSeasonArchiveNote(season);
   const [jobs, currentUser] = await Promise.all([
-    listPublishedJobsForSeason(season.slug, filters),
+    listPublishedJobsForSeason(season.slug, { ...filters, limit: maximumPublicJobLimit }),
     getCurrentUser(),
   ]);
   const [trackedApplications, savedFilters] = currentUser

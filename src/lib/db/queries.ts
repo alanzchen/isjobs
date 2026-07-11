@@ -43,7 +43,7 @@ import type { ApplicationDraft, JobSubmissionResult } from "@/lib/workflows";
 export type JobFilters = PublicJobFilters & { limit?: number };
 
 const defaultPublicJobLimit = 500;
-const maximumPublicJobLimit = 1000;
+export const maximumPublicJobLimit = 1000;
 
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
 type ModerationAction = "approve" | "archive" | "reject";
