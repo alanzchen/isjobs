@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { chmod, lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { historySources } from "./lib/airtable-history.mjs";
+import { expectedHistoryCounts, historySources } from "./lib/airtable-history.mjs";
 import { readPublicSharedView } from "./lib/airtable-shared-view.mjs";
+
+const ARCHIVE_ROOT = "/home/ubuntu/sys_admin/archive/isjobs-airtable-import";
 
 const canonicalJson = (value) => {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -23,35 +25,93 @@ const writePrivateAtomically = async (filename, contents) => {
   await chmod(filename, 0o600);
 };
 
-export const writeSnapshotArchive = async ({ outputDirectory, snapshots, acquiredAt }) => {
-  if (!outputDirectory || !Array.isArray(snapshots) || typeof acquiredAt !== "string") throw new Error("outputDirectory, snapshots, and acquiredAt are required");
-  const archiveDirectory = resolve(outputDirectory);
-  const entries = [];
-  for (const snapshot of snapshots) {
-    if (!/^[a-z0-9-]+$/u.test(snapshot?.slug ?? "") || !Array.isArray(snapshot.rows) || typeof snapshot.sourceId !== "string") {
-      throw new Error("Snapshot metadata is invalid");
+const sourceIdFor = (source) => new URL(source.sharedViewUrl).pathname.split("/").filter(Boolean).findLast((part) => part.startsWith("shr"));
+
+const isCalendarDate = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
+  if (!match) return false;
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+const validateArchiveDirectory = async (outputDirectory, outputRoot) => {
+  const root = resolve(outputRoot);
+  const directory = resolve(outputDirectory);
+  if (dirname(directory) !== root || !isCalendarDate(basename(directory))) {
+    throw new Error("Output directory must be exactly one YYYY-MM-DD child of the archive root");
+  }
+  const rootStats = await lstat(root).catch(() => null);
+  if (!rootStats?.isDirectory() || rootStats.isSymbolicLink()) throw new Error("Archive root must be an existing non-symlink directory");
+  const outputStats = await lstat(directory).catch(() => null);
+  if (outputStats?.isSymbolicLink()) throw new Error("Output directory must not be a symlink");
+  if (outputStats) throw new Error("Output directory already exists");
+  return { root, directory };
+};
+
+const validateSnapshots = (snapshots, acquiredAt) => {
+  if (!Array.isArray(snapshots) || typeof acquiredAt !== "string" || Number.isNaN(Date.parse(acquiredAt)) || new Date(acquiredAt).toISOString() !== acquiredAt) {
+    throw new Error("Snapshot metadata is invalid");
+  }
+  const sourceBySlug = new Map(historySources.map((source) => [source.slug, source]));
+  const seen = new Set();
+  const entries = snapshots.map((snapshot) => {
+    const source = sourceBySlug.get(snapshot?.slug);
+    if (!source) throw new Error(`Unsupported history snapshot: ${snapshot?.slug ?? "(missing)"}`);
+    if (seen.has(snapshot.slug)) throw new Error(`Duplicate history snapshot: ${snapshot.slug}`);
+    seen.add(snapshot.slug);
+    if (snapshot.label !== source.label || snapshot.sourceId !== sourceIdFor(source) || !Array.isArray(snapshot.rows) || snapshot.rows.some((row) => !row || Array.isArray(row) || typeof row !== "object")) {
+      throw new Error(`${snapshot.slug}: snapshot metadata is invalid`);
+    }
+    if (snapshot.rows.length !== expectedHistoryCounts[snapshot.slug]) {
+      throw new Error(`${snapshot.slug}: expected ${expectedHistoryCounts[snapshot.slug]} records, received ${snapshot.rows.length}`);
     }
     const filename = `${snapshot.slug}.json`;
     const contents = `${canonicalJson(snapshot)}\n`;
-    await writePrivateAtomically(resolve(archiveDirectory, filename), contents);
-    entries.push({ slug: snapshot.slug, filename, sha256: sha256(contents), count: snapshot.rows.length, sourceId: snapshot.sourceId });
-  }
-  const unsignedManifest = { mappingVersion: 1, acquiredAt, snapshots: entries };
-  const manifest = { ...unsignedManifest, manifestSha256: sha256(canonicalJson(unsignedManifest)) };
-  await writePrivateAtomically(resolve(archiveDirectory, "manifest.json"), `${canonicalJson(manifest)}\n`);
-  return manifest;
+    return { slug: snapshot.slug, filename, sha256: sha256(contents), count: snapshot.rows.length, sourceId: snapshot.sourceId, contents };
+  });
+  const expectedTotal = Object.values(expectedHistoryCounts).reduce((total, count) => total + count, 0);
+  const total = entries.reduce((sum, entry) => sum + entry.count, 0);
+  if (seen.size !== historySources.length || total !== expectedTotal) throw new Error(`Snapshot counts do not reconcile: expected ${expectedTotal} records total, received ${total}`);
+  return entries;
 };
 
-const outputDirectoryFromArgs = (args) => {
-  const outputIndex = args.indexOf("--output");
-  if (outputIndex === -1 || !args[outputIndex + 1] || outputIndex + 2 !== args.length) throw new Error("Usage: npm run history:snapshot -- --output <directory>");
-  return args[outputIndex + 1];
+export const writeSnapshotArchive = async ({ outputDirectory, snapshots, acquiredAt, archiveRoot: outputRoot = ARCHIVE_ROOT }) => {
+  if (!outputDirectory) throw new Error("outputDirectory is required");
+  const { root, directory } = await validateArchiveDirectory(outputDirectory, outputRoot);
+  const validatedEntries = validateSnapshots(snapshots, acquiredAt);
+  const stagingDirectory = resolve(root, `.${basename(directory)}-${randomUUID()}`);
+  const entries = validatedEntries.map(({ contents, ...entry }) => entry);
+  const unsignedManifest = { mappingVersion: 1, acquiredAt, snapshots: entries };
+  const manifest = { ...unsignedManifest, manifestSha256: sha256(canonicalJson(unsignedManifest)) };
+  try {
+    await mkdir(stagingDirectory, { mode: 0o700 });
+    for (const { filename, contents } of validatedEntries) await writePrivateAtomically(resolve(stagingDirectory, filename), contents);
+    await writePrivateAtomically(resolve(stagingDirectory, "manifest.json"), `${canonicalJson(manifest)}\n`);
+    await rename(stagingDirectory, directory);
+    return manifest;
+  } catch (error) {
+    await rm(stagingDirectory, { recursive: true, force: true });
+    throw error;
+  }
+};
+
+const outputDirectoryFromArgs = async (args, outputRoot) => {
+  if (args.length !== 2 || args[0] !== "--output" || !args[1]) throw new Error("Usage: npm run history:snapshot -- --output <directory>");
+  return validateArchiveDirectory(args[1], outputRoot);
+};
+
+export const runSnapshotCli = async ({ args, fetchImpl, archiveRoot: outputRoot = ARCHIVE_ROOT } = {}) => {
+  const { directory } = await outputDirectoryFromArgs(args ?? process.argv.slice(2), outputRoot);
+  if (typeof fetchImpl !== "function") throw new Error("fetchImpl is required");
+  const snapshots = await Promise.all(historySources.map((source) => readPublicSharedView(source, { fetchImpl })));
+  const manifest = await writeSnapshotArchive({ outputDirectory: directory, snapshots, acquiredAt: new Date().toISOString(), archiveRoot: outputRoot });
+  return { directory, manifest };
 };
 
 const main = async () => {
-  const snapshots = await Promise.all(historySources.map((source) => readPublicSharedView(source, { fetchImpl: fetch })));
-  const manifest = await writeSnapshotArchive({ outputDirectory: outputDirectoryFromArgs(process.argv.slice(2)), snapshots, acquiredAt: new Date().toISOString() });
-  console.log(`Wrote ${manifest.snapshots.length} snapshots to ${resolve(outputDirectoryFromArgs(process.argv.slice(2)))}`);
+  const { directory, manifest } = await runSnapshotCli({ args: process.argv.slice(2), fetchImpl: fetch });
+  console.log(`Wrote ${manifest.snapshots.length} snapshots to ${directory}`);
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { readPublicSharedView } from "./airtable-shared-view.mjs";
-import { writeSnapshotArchive } from "../snapshot-airtable-history.mjs";
+import { runSnapshotCli, writeSnapshotArchive } from "../snapshot-airtable-history.mjs";
 
 const source = {
   slug: "2022",
@@ -52,11 +52,42 @@ const payload = (rows = Array.from({ length: 43 }, (_, index) => row(`rec${index
   data: { table: { columns: tableColumns, rows } },
 });
 
+const archiveSources = {
+  "2022": { label: "2022-23", sourceId: "shrpQ0sicX994ayCb" },
+  "2023": { label: "2023-24", sourceId: "shrYn086xzhZwpFlm" },
+  "2024": { label: "2024-25", sourceId: "shrlqLhTiOYy9BUTF" },
+  "2025": { label: "2025-26", sourceId: "shrqLLVxUzDjYRjlT" },
+};
+
+const archiveSnapshot = (slug, count) => ({
+  slug,
+  ...archiveSources[slug],
+  rows: Array.from({ length: count }, (_, index) => row(`rec${slug}-${index}`)),
+});
+
+const completeArchive = () => [
+  archiveSnapshot("2022", 43),
+  archiveSnapshot("2023", 620),
+  archiveSnapshot("2024", 612),
+  archiveSnapshot("2025", 583),
+];
+
 const embedHtml = "<script>var urlWithParams = \"https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData\"; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
 
 const response = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { "content-type": "application/json" },
+});
+
+const temporaryDirectories = [];
+const temporaryDirectory = async (prefix) => {
+  const directory = await mkdtemp(join(tmpdir(), prefix));
+  temporaryDirectories.push(directory);
+  return directory;
+};
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 describe("public Airtable shared-view acquisition", () => {
@@ -106,12 +137,50 @@ describe("public Airtable shared-view acquisition", () => {
     await expect(readPublicSharedView(source, { fetchImpl: fetchWithEmbed })).resolves.toMatchObject({ slug: "2022" });
   });
 
-  it("writes private checksummed snapshots and a self-checksummed manifest", async () => {
-    const outputDirectory = await mkdtemp(join(tmpdir(), "isjobs-airtable-history-"));
-    const snapshots = [{ slug: "2022", sourceId: "shrSynthetic", rows: [row("recArchive")] }];
+  it("rejects invalid bootstrap/data responses and malformed public rows", async () => {
+    await expect(readPublicSharedView(source, { fetchImpl: async () => new Response("missing") })).rejects.toThrow("bootstrap metadata is missing");
+    await expect(readPublicSharedView(source, { fetchImpl: async () => new Response("<script>var urlWithParams = \"https://airtable.example/read\"; var headers = {invalid};</script>") })).rejects.toThrow("bootstrap metadata is invalid");
+    await expect(readPublicSharedView(source, { fetchImpl: async () => new Response("invalid", { status: 500 }) })).rejects.toThrow("embed received HTTP 500");
+    await expect(readPublicSharedView(source, {
+      fetchImpl: async (url) => url === source.sharedViewUrl ? new Response(embedHtml) : response({}, 503),
+    })).rejects.toThrow("data: received HTTP 503");
+    await expect(readPublicSharedView(source, {
+      fetchImpl: async (url) => url === source.sharedViewUrl ? new Response(embedHtml) : response({ error: { type: "AUTHENTICATION_REQUIRED" } }),
+    })).rejects.toThrow("Airtable returned an error envelope");
+    await expect(readPublicSharedView(source, {
+      fetchImpl: async (url) => url === source.sharedViewUrl ? new Response(embedHtml) : response(payload([{
+        id: "recBroken",
+        createdTime: "2022-01-02T03:04:05.000Z",
+        cellValuesByColumnId: { colPosition: "valid", colUnknown: "nope" },
+      }, ...Array.from({ length: 42 }, (_, index) => row(`rec${index}`))])),
+    })).rejects.toThrow("unknown column colUnknown");
+    await expect(readPublicSharedView(source, {
+      fetchImpl: async (url) => url === source.sharedViewUrl ? new Response(embedHtml) : response(payload([{
+        id: "recBroken",
+        createdTime: "2022-01-02T03:04:05.000Z",
+        cellValuesByColumnId: [],
+      }, ...Array.from({ length: 42 }, (_, index) => row(`rec${index}`))])),
+    })).rejects.toThrow("table row is invalid");
+  });
+
+  it("rejects structured values in approved non-select cells", async () => {
+    for (const value of [["not", "a", "select"], { value: "changed-envelope" }]) {
+      await expect(readPublicSharedView(source, {
+        fetchImpl: async (url) => url === source.sharedViewUrl ? new Response(embedHtml) : response(payload([
+          row("recStructured", { colPosition: value }),
+          ...Array.from({ length: 42 }, (_, index) => row(`rec${index}`)),
+        ])),
+      })).rejects.toThrow("Position: expected a scalar cell value");
+    }
+  });
+
+  it("writes a complete private checksummed archive and self-checksummed manifest", async () => {
+    const archiveRoot = await temporaryDirectory("isjobs-airtable-history-root-");
+    const outputDirectory = join(archiveRoot, "2026-07-10");
+    const snapshots = completeArchive();
     const acquiredAt = "2026-07-10T12:00:00.000Z";
 
-    const manifest = await writeSnapshotArchive({ outputDirectory, snapshots, acquiredAt });
+    const manifest = await writeSnapshotArchive({ outputDirectory, snapshots, acquiredAt, archiveRoot });
     const snapshotPath = join(outputDirectory, "2022.json");
     const snapshotText = await readFile(snapshotPath, "utf8");
     const manifestText = await readFile(join(outputDirectory, "manifest.json"), "utf8");
@@ -121,9 +190,40 @@ describe("public Airtable shared-view acquisition", () => {
     expect(manifest).toMatchObject({
       acquiredAt,
       mappingVersion: 1,
-      snapshots: [{ slug: "2022", filename: "2022.json", count: 1, sourceId: "shrSynthetic" }],
     });
+    expect(manifest.snapshots[0]).toMatchObject({ slug: "2022", filename: "2022.json", count: 43 });
     expect(manifest.snapshots[0].sha256).toBe(createHash("sha256").update(snapshotText).digest("hex"));
     expect(manifestSha256).toBe(createHash("sha256").update(JSON.stringify(unsignedManifest)).digest("hex"));
+  });
+
+  it("prevalidates the complete archive before writing and confines output to one date child", async () => {
+    const archiveRoot = await temporaryDirectory("isjobs-airtable-history-root-");
+    const outputDirectory = join(archiveRoot, "2026-07-10");
+    const invalidArchive = [...completeArchive(), archiveSnapshot("2022", 43)];
+
+    await expect(writeSnapshotArchive({ outputDirectory, snapshots: invalidArchive, acquiredAt: "2026-07-10T12:00:00.000Z", archiveRoot })).rejects.toThrow("Duplicate history snapshot: 2022");
+    await expect(readdir(archiveRoot)).resolves.toEqual([]);
+    await expect(writeSnapshotArchive({ outputDirectory: join(archiveRoot, "2026-07-10", "nested"), snapshots: completeArchive(), acquiredAt: "2026-07-10T12:00:00.000Z", archiveRoot })).rejects.toThrow("exactly one YYYY-MM-DD child");
+    await expect(writeSnapshotArchive({ outputDirectory: join(archiveRoot, "not-a-date"), snapshots: completeArchive(), acquiredAt: "2026-07-10T12:00:00.000Z", archiveRoot })).rejects.toThrow("exactly one YYYY-MM-DD child");
+    await expect(writeSnapshotArchive({ outputDirectory: join(archiveRoot, "2026-02-30"), snapshots: completeArchive(), acquiredAt: "2026-07-10T12:00:00.000Z", archiveRoot })).rejects.toThrow("exactly one YYYY-MM-DD child");
+    await expect(writeSnapshotArchive({ outputDirectory: join(tmpdir(), "2026-07-10"), snapshots: completeArchive(), acquiredAt: "2026-07-10T12:00:00.000Z", archiveRoot })).rejects.toThrow("exactly one YYYY-MM-DD child");
+    const outside = await temporaryDirectory("isjobs-airtable-history-outside-");
+    await symlink(outside, join(archiveRoot, "2026-07-11"));
+    await expect(writeSnapshotArchive({ outputDirectory: join(archiveRoot, "2026-07-11"), snapshots: completeArchive(), acquiredAt: "2026-07-10T12:00:00.000Z", archiveRoot })).rejects.toThrow("must not be a symlink");
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it("validates CLI arguments and confined output before fetching", async () => {
+    const archiveRoot = await temporaryDirectory("isjobs-airtable-history-root-");
+    let fetchCalls = 0;
+    const fetchImpl = async () => {
+      fetchCalls += 1;
+      throw new Error("network should not be called");
+    };
+
+    await expect(runSnapshotCli({ args: ["--output", join(archiveRoot, "not-a-date")], fetchImpl, archiveRoot })).rejects.toThrow("exactly one YYYY-MM-DD child");
+    expect(fetchCalls).toBe(0);
+    await expect(runSnapshotCli({ args: ["unexpected", "--output", join(archiveRoot, "2026-07-10")], fetchImpl, archiveRoot })).rejects.toThrow("Usage:");
+    expect(fetchCalls).toBe(0);
   });
 });

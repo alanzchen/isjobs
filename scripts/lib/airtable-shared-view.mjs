@@ -52,7 +52,11 @@ const choiceNames = (column) => {
 
 const cellValue = (column, value) => {
   const choices = choiceNames(column);
-  if (!choices) return value ?? "";
+  if (!choices) {
+    if (value == null) return "";
+    if (typeof value !== "string") throw new Error(`${column.name}: expected a scalar cell value`);
+    return value;
+  }
   const ids = Array.isArray(value) ? value : value == null ? [] : [value];
   return ids.map((id) => {
     const name = choices.get(id);
@@ -90,7 +94,7 @@ export const readPublicSharedView = async (source, { fetchImpl }) => {
     columns.set(column.id, column);
   }
   const rows = table.rows.map((row) => {
-    if (!row?.id || typeof row.createdTime !== "string" || !row.cellValuesByColumnId || typeof row.cellValuesByColumnId !== "object") {
+    if (!row?.id || typeof row.createdTime !== "string" || !row.cellValuesByColumnId || Array.isArray(row.cellValuesByColumnId) || typeof row.cellValuesByColumnId !== "object") {
       throw new Error(`${source.slug}: table row is invalid`);
     }
     const snapshotRow = { recordId: row.id, createdTime: row.createdTime };
