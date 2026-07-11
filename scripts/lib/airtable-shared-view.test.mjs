@@ -104,6 +104,7 @@ const embedHtmlWithColonProperty = "<script>var bootstrap = { urlWithParams: \"h
 const relativeEndpointEmbedHtml = "<script>var urlWithParams = \"/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=synthetic-signed-secret\"; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
 const syntheticSignedSecret = "synthetic-signed-secret";
 const syntheticSignedUrl = `https://airtable.example/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=${syntheticSignedSecret}`;
+const embedHtmlForEndpoint = (endpoint) => `<script>var urlWithParams = ${JSON.stringify(endpoint)}; var headers = {"x-airtable-application-id":"appSynthetic","x-airtable-accept-msgpack":"true","x-custom":"synthetic"};</script>`;
 
 const response = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -190,6 +191,29 @@ describe("public Airtable shared-view acquisition", () => {
     await readPublicSharedView(source, { fetchImpl });
 
     expect(calls[1].url).toBe(syntheticSignedUrl);
+  });
+
+  it.each([
+    ["network-path", `//other-airtable.example/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=${syntheticSignedSecret}`],
+    ["absolute off-origin", `https://other-airtable.example/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=${syntheticSignedSecret}`],
+  ])("rejects a %s endpoint before a data request", async (_kind, endpoint) => {
+    const calls = [];
+    const fetchImpl = async (url, options = {}) => {
+      calls.push({ url, options });
+      return calls.length === 1 ? new Response(embedHtmlForEndpoint(endpoint)) : response(payload());
+    };
+    let error;
+    try {
+      await readPublicSharedView(source, { fetchImpl });
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe("Shared-view bootstrap metadata is invalid");
+    expect(error.message).not.toContain(syntheticSignedSecret);
+    expect(error.message).not.toContain(endpoint);
+    expect(calls).toHaveLength(1);
   });
 
   it("sanitizes an embed request rejection", async () => {

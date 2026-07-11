@@ -45,7 +45,9 @@ const parseBootstrap = (html) => {
 
 const resolveEndpoint = (endpoint, embedUrl) => {
   try {
-    return new URL(endpoint, embedUrl).href;
+    const resolvedEndpoint = new URL(endpoint, embedUrl);
+    if (resolvedEndpoint.origin !== new URL(embedUrl).origin) throw new Error();
+    return resolvedEndpoint.href;
   } catch {
     throw new Error("Shared-view bootstrap metadata is invalid");
   }
@@ -105,9 +107,10 @@ export const readPublicSharedView = async (source, { fetchImpl }) => {
   const embedResponse = await fetchSharedView(fetchImpl, source.sharedViewUrl, undefined, `${source.slug}: shared-view embed request failed`);
   if (!embedResponse.ok) throw new Error(`${source.slug}: shared-view embed received HTTP ${embedResponse.status}`);
   const { url, headers } = parseBootstrap(await embedResponse.text());
+  const dataEndpoint = resolveEndpoint(url, source.sharedViewUrl);
   const requestHeaders = { ...headers, "x-time-zone": "America/Chicago" };
   delete requestHeaders["x-airtable-accept-msgpack"];
-  const dataResponse = await fetchSharedView(fetchImpl, resolveEndpoint(url, source.sharedViewUrl), { headers: requestHeaders }, `${source.slug}: shared-view data request failed`);
+  const dataResponse = await fetchSharedView(fetchImpl, dataEndpoint, { headers: requestHeaders }, `${source.slug}: shared-view data request failed`);
   const payload = await responseJson(dataResponse, `${source.slug}: shared-view data`);
   if (payload?.error || payload?.errors) throw new Error(`${source.slug}: Airtable returned an error envelope`);
   const table = payload?.data?.table;
