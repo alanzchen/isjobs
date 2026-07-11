@@ -50,19 +50,29 @@ const choiceNames = (column) => {
   return new Map(entries.map(([id, choice]) => [id, choice?.name]));
 };
 
-const cellValue = (column, value) => {
+const cellValue = (field, column, value) => {
   const choices = choiceNames(column);
   if (!choices) {
+    if (field === "type") {
+      if (value == null) return [];
+      if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value;
+      if (typeof value === "string") return [value];
+      throw new Error(`${column.name}: expected a string or string array cell value`);
+    }
     if (value == null) return "";
     if (typeof value !== "string") throw new Error(`${column.name}: expected a scalar cell value`);
     return value;
   }
   const ids = Array.isArray(value) ? value : value == null ? [] : [value];
-  return ids.map((id) => {
+  const names = ids.map((id) => {
     const name = choices.get(id);
     if (typeof name !== "string") throw new Error(`${column.name}: unknown choice ${String(id)}`);
     return name;
   });
+  if (field === "type") return names;
+  if (!names.length) return "";
+  if (names.length !== 1) throw new Error(`${column.name}: expected exactly one selected choice`);
+  return names[0];
 };
 
 const sourceIdFor = (source) => {
@@ -103,7 +113,7 @@ export const readPublicSharedView = async (source, { fetchImpl }) => {
       const column = columns.get(columnId);
       if (!column) throw new Error(`${source.slug}: row contains an unknown column ${columnId}`);
       const field = approvedColumns[column.name];
-      if (field) snapshotRow[field] = cellValue(column, value);
+      if (field) snapshotRow[field] = cellValue(field, column, value);
     }
     return snapshotRow;
   });

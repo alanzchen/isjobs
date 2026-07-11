@@ -28,6 +28,18 @@ const columns = [
   { id: "colCreated", name: "Created" },
 ];
 
+const objectKeyedSelectColumns = columns.map((column) => {
+  if (column.id === "colType") return column;
+  if (column.id === "colTenure") {
+    return { ...column, typeOptions: { choices: {
+      selTenure: { name: "Tenure-track" },
+      selNonTenure: { name: "Non-tenure-track" },
+    } } };
+  }
+  if (column.id === "colRegion") return { ...column, typeOptions: { choices: { selNorthAmerica: { name: "North America" } } } };
+  return column;
+});
+
 const row = (id, values = {}) => ({
   id,
   createdTime: "2022-01-02T03:04:05.000Z",
@@ -189,6 +201,36 @@ describe("public Airtable shared-view acquisition", () => {
     expect(snapshot.rows[0].type).toEqual(["Assistant Professor"]);
     expect(JSON.stringify(snapshot)).not.toContain("Created By");
     expect(JSON.stringify(snapshot)).not.toContain("operator@example.test");
+  });
+
+  it("decodes object-keyed select choices into the sanitized archive field types", async () => {
+    const fetchImpl = async (url) => url === source.sharedViewUrl
+      ? new Response(embedHtml)
+      : response(payload(Array.from({ length: 43 }, (_, index) => row(`rec${index}`, {
+        colType: ["selAssistant"],
+        colTenure: "selTenure",
+        colRegion: "selNorthAmerica",
+      })), objectKeyedSelectColumns));
+
+    const snapshot = await readPublicSharedView(source, { fetchImpl });
+
+    expect(snapshot.rows[0]).toEqual(sanitizedRow("rec0"));
+    expect(snapshot.rows[0]).toMatchObject({
+      type: ["Assistant Professor"],
+      tenureTrack: "Tenure-track",
+      region: "North America",
+    });
+  });
+
+  it("rejects multiple selected IDs for a scalar select", async () => {
+    await expect(readPublicSharedView(source, {
+      fetchImpl: async (url) => url === source.sharedViewUrl
+        ? new Response(embedHtml)
+        : response(payload(Array.from({ length: 43 }, (_, index) => row(`rec${index}`, {
+          colTenure: index === 0 ? ["selTenure", "selNonTenure"] : "selTenure",
+          colRegion: "selNorthAmerica",
+        })), objectKeyedSelectColumns)),
+    })).rejects.toThrow("Tenure Track: expected exactly one selected choice");
   });
 
   it("fails closed for unknown columns and expected-count drift", async () => {
