@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open, readFile, realpath } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,14 +32,34 @@ const hasExactKeys = (value, keys) => isObject(value)
 
 const readRegularFile = async (directory, filename) => {
   const path = join(directory, filename);
-  let stats;
+  let handle;
   try {
-    stats = await lstat(path);
+    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   } catch {
     throw new Error(`${filename} must be a regular non-symlink file`);
   }
-  if (!stats.isFile() || stats.isSymbolicLink()) throw new Error(`${filename} must be a regular non-symlink file`);
-  return readFile(path);
+  try {
+    if (!(await handle.stat()).isFile()) throw new Error(`${filename} must be a regular non-symlink file`);
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+};
+
+const verifiedSnapshotDirectory = async (snapshotDirectory) => {
+  const directory = resolve(snapshotDirectory);
+  let stats;
+  let canonicalDirectory;
+  try {
+    stats = await lstat(directory);
+    canonicalDirectory = await realpath(directory);
+  } catch {
+    throw new Error("snapshotDirectory must be an existing real non-symlink directory");
+  }
+  if (!stats.isDirectory() || stats.isSymbolicLink() || canonicalDirectory !== directory) {
+    throw new Error("snapshotDirectory must be an existing real non-symlink directory");
+  }
+  return directory;
 };
 
 const parseJson = (contents, filename) => {
@@ -85,7 +106,7 @@ const validateSnapshot = ({ snapshot, entry, source }) => {
 
 export const loadHistoryImportPlan = async ({ snapshotDirectory, overrides = { records: {}, institutions: {} } }) => {
   if (typeof snapshotDirectory !== "string" || !snapshotDirectory) throw new Error("snapshotDirectory is required");
-  const directory = resolve(snapshotDirectory);
+  const directory = await verifiedSnapshotDirectory(snapshotDirectory);
   const manifestContents = await readRegularFile(directory, MANIFEST_FILENAME);
   const manifest = validateManifest(parseJson(manifestContents.toString("utf8"), MANIFEST_FILENAME));
   const snapshots = [];
@@ -160,6 +181,7 @@ const printReport = (stdout, report) => {
 };
 
 export const runHistoryImportCli = async ({ args, env = process.env, createSql = postgres, stdout = (value) => process.stdout.write(value) } = {}) => {
+  if (typeof stdout !== "function") throw new Error("stdout must be a function");
   const options = parseHistoryImportArgs(args ?? process.argv.slice(2));
   const plan = await loadHistoryImportPlan({ snapshotDirectory: options.snapshotDirectory, overrides: await reviewedOverrides() });
   if (options.mode === "dry-run") {

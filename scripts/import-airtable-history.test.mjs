@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -55,6 +56,19 @@ const writeManifest = (directory, manifest) => writeFile(
 );
 
 const markerFor = (query) => /history_import:([a-z_]+)/u.exec(query)?.[1] ?? "unmarked";
+
+const runExecutable = (args, env) => new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, ["scripts/import-airtable-history.mjs", ...args], {
+    cwd: process.cwd(),
+    env,
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk) => { stdout += chunk; });
+  child.stderr.on("data", (chunk) => { stderr += chunk; });
+  child.once("error", reject);
+  child.once("close", (code) => resolve({ code, stdout, stderr }));
+});
 
 const writeArchive = async () => {
   const directory = await mkdtemp(join(tmpdir(), "isjobs-history-import-"));
@@ -222,6 +236,26 @@ describe("Airtable history import manifest and CLI", () => {
     await expect(loadHistoryImportPlan({ snapshotDirectory: directory, overrides: { records: {}, institutions: {} } })).rejects.toThrow("regular non-symlink file");
   });
 
+  it("rejects a symlinked snapshot directory", async () => {
+    const { directory } = await writeArchive();
+    const linkedDirectory = `${directory}-link`;
+    temporaryDirectories.push(linkedDirectory);
+    await symlink(directory, linkedDirectory, "dir");
+
+    await expect(loadHistoryImportPlan({ snapshotDirectory: linkedDirectory, overrides: { records: {}, institutions: {} } })).rejects.toThrow("existing real non-symlink directory");
+  });
+
+  it("rejects a snapshot directory reached through a symlink component", async () => {
+    const { directory } = await writeArchive();
+    const wrapper = await mkdtemp(join(tmpdir(), "isjobs-history-component-"));
+    temporaryDirectories.push(wrapper);
+    const linkedParent = join(wrapper, "linked-parent");
+    await symlink(dirname(directory), linkedParent, "dir");
+    const pathThroughLink = join(linkedParent, basename(directory));
+
+    await expect(loadHistoryImportPlan({ snapshotDirectory: pathThroughLink, overrides: { records: {}, institutions: {} } })).rejects.toThrow("existing real non-symlink directory");
+  });
+
   it("rejects nested snapshot filenames even when the manifest hash is valid", async () => {
     const { directory } = await writeArchive();
     const manifest = JSON.parse(await readFile(join(directory, "manifest.json"), "utf8"));
@@ -264,6 +298,37 @@ describe("Airtable history import manifest and CLI", () => {
       })).rejects.toThrow(message);
     }
     expect(databaseCalls).toBe(0);
+  });
+
+  it("rejects invalid stdout before creating a database client for inspection or apply", async () => {
+    const { directory, manifest } = await writeArchive();
+    let databaseCalls = 0;
+    const createSql = () => {
+      databaseCalls += 1;
+      return undefined;
+    };
+    for (const [args, env] of [
+      [["--snapshot-dir", directory, "--inspect"], { DATABASE_URL: "postgres://example.invalid/isjobs" }],
+      [["--snapshot-dir", directory, "--apply", "--manifest-sha256", manifest.manifestSha256], { DATABASE_URL: "postgres://example.invalid/isjobs", ALLOW_ISJOBS_HISTORY_IMPORT: "IMPORT_VERIFIED_AIRTABLE_HISTORY" }],
+    ]) {
+      await expect(runHistoryImportCli({ args, env, createSql, stdout: null })).rejects.toThrow("stdout must be a function");
+    }
+    expect(databaseCalls).toBe(0);
+  });
+
+  it("keeps invalid executable invocations generic and secret-free", async () => {
+    const credentialMarker = "credential-marker-must-not-appear";
+    const result = await runExecutable(["--wat"], {
+      ...process.env,
+      DATABASE_URL: `postgres://user:${credentialMarker}@example.invalid/isjobs`,
+    });
+
+    expect(result).toEqual({
+      code: 1,
+      stdout: "",
+      stderr: "History import failed. Review the validated input and invocation.\n",
+    });
+    expect(`${result.stdout}${result.stderr}`).not.toContain(credentialMarker);
   });
 
   it("inspects through the adapter and always closes its database client", async () => {
