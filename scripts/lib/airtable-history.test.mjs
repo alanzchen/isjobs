@@ -9,32 +9,37 @@ import {
   normalizeInstitutionName,
 } from "./airtable-history.mjs";
 
-const sourceRow = (recordId, season, fields = {}) => ({
-  recordId,
+const archiveRow = (recordId, fields = {}) => ({
   createdTime: "2024-02-03T04:05:06.000Z",
-  season,
-  Position: "Assistant Professor",
-  University: "Santa Clara University",
-  "School & Department": "Leavey School of Business",
-  Type: "Assistant Professor",
-  "Tenure Track": "Tenure-track",
-  Region: "North America",
-  Deadline: "2024-12-01",
-  URL: "https://jobs.example.edu/opening",
+  deadline: "2024-12-01",
+  position: "Assistant Professor",
+  recordId,
+  region: "North America",
+  school: "",
+  schoolDepartment: "Leavey School of Business",
+  startDate: "",
+  tenureTrack: "Tenure-track",
+  type: ["Assistant Professor"],
+  university: "Santa Clara University",
+  url: "https://jobs.example.edu/opening",
   ...fields,
 });
 
-const snapshots = (rows) => Object.entries(expectedHistoryCounts).map(([slug, count]) => {
-  const sourceRows = rows.filter((row) => row.season === slug);
-  const fillerRows = Array.from({ length: count - sourceRows.length }, (_, index) => sourceRow(
+const exactArchiveRowKeys = [
+  "createdTime", "deadline", "position", "recordId", "region", "school",
+  "schoolDepartment", "startDate", "tenureTrack", "type", "university", "url",
+];
+
+const snapshots = (rowsBySeason = {}) => Object.entries(expectedHistoryCounts).map(([slug, count]) => {
+  const sourceRows = rowsBySeason[slug] ?? [];
+  const fillerRows = Array.from({ length: count - sourceRows.length }, (_, index) => archiveRow(
     `recFiller${slug}${index}`,
-    slug,
     {
-      Position: `Filler position ${slug}-${index}`,
-      University: `Filler University ${slug}-${index}`,
-      ...(slug === "2022" ? { School: `Filler University ${slug}-${index}` } : {}),
-      Type: "Other",
-      URL: `https://jobs.example.edu/${slug}/${index}`,
+      position: `Filler position ${slug}-${index}`,
+      university: slug === "2022" ? "" : `Filler University ${slug}-${index}`,
+      school: slug === "2022" ? `Filler University ${slug}-${index}` : "",
+      type: ["Other"],
+      url: `https://jobs.example.edu/${slug}/${index}`,
     },
   ));
   return { slug, rows: [...sourceRows, ...fillerRows] };
@@ -57,10 +62,12 @@ describe("Airtable history normalization", () => {
     expect(normalizeInstitutionName("  Santa   Clara University ")).toBe("Santa Clara University");
 
     const plan = normalizeHistorySnapshots({
-      snapshots: snapshots([
-        sourceRow("recOne", "2024", { University: "  Santa   Clara University " }),
-        sourceRow("recTwo", "2024", { University: "SANTA CLARA UNIVERSITY", URL: "https://jobs.example.edu/two" }),
-      ]),
+      snapshots: snapshots({
+        "2024": [
+          archiveRow("recOne", { university: "  Santa   Clara University " }),
+          archiveRow("recTwo", { university: "SANTA CLARA UNIVERSITY", url: "https://jobs.example.edu/two" }),
+        ],
+      }),
       overrides: { records: {}, institutions: {} },
     });
 
@@ -79,9 +86,9 @@ describe("Airtable history normalization", () => {
     ]);
 
     const plan = normalizeHistorySnapshots({
-      snapshots: snapshots([
-        sourceRow("recOpen", "2025", { Position: "Open Rank", Type: ["Open Rank"], "Tenure Track": "Non-tenure-track", Region: "Europe" }),
-      ]),
+      snapshots: snapshots({
+        "2025": [archiveRow("recOpen", { position: "Open Rank", type: ["Open Rank"], tenureTrack: "Non-tenure-track", region: "Europe" })],
+      }),
       overrides: { records: {}, institutions: {} },
     });
 
@@ -99,14 +106,14 @@ describe("Airtable history normalization", () => {
 
   it("uses the 2022 School field as the institution and leaves department blank", () => {
     const plan = normalizeHistorySnapshots({
-      snapshots: snapshots([
-        sourceRow("rec2022", "2022", {
-          University: undefined,
-          School: "  Example   University ",
-          "School & Department": undefined,
-          "Start date": "2022-08-15",
-        }),
-      ]),
+      snapshots: snapshots({
+        "2022": [archiveRow("rec2022", {
+          university: "",
+          school: "  Example   University ",
+          schoolDepartment: "",
+          startDate: "2022-08-15",
+        })],
+      }),
       overrides: { records: {}, institutions: {} },
     });
 
@@ -114,25 +121,44 @@ describe("Airtable history normalization", () => {
     expect(plan.jobs.find((job) => job.recordIds.includes("rec2022"))).toMatchObject({ schoolDepartment: "", metadata: { startDate: "2022-08-15" } });
   });
 
-  it("rejects creator metadata and required field omissions", () => {
+  it("uses exact sanitized archive row keys with season only in the enclosing snapshot", () => {
+    const row = archiveRow("recExact");
+
+    expect(Object.keys(row).sort()).toEqual(exactArchiveRowKeys);
+    expect(row).not.toHaveProperty("season");
+    expect(normalizeHistorySnapshots({
+      snapshots: snapshots({ "2024": [row] }),
+      overrides: { records: {}, institutions: {} },
+    }).jobs.some((job) => job.recordIds.includes("recExact"))).toBe(true);
+  });
+
+  it("rejects creator metadata, additional fields, wrong type shapes, and required field omissions", () => {
     expect(() => normalizeHistorySnapshots({
-      snapshots: snapshots([sourceRow("recCreator", "2024", { "Created By": "someone@example.com" })]),
+      snapshots: snapshots({ "2024": [archiveRow("recCreator", { "Created By": "someone@example.com" })] }),
       overrides: { records: {}, institutions: {} },
     })).toThrow("Created By");
     expect(() => normalizeHistorySnapshots({
-      snapshots: snapshots([sourceRow("recMissing", "2024", { URL: "" })]),
+      snapshots: snapshots({ "2024": [archiveRow("recExtra", { unexpected: "value" })] }),
+      overrides: { records: {}, institutions: {} },
+    })).toThrow("recExtra: unexpected snapshot field unexpected");
+    expect(() => normalizeHistorySnapshots({
+      snapshots: snapshots({ "2024": [archiveRow("recWrongType", { type: "Assistant Professor" })] }),
+      overrides: { records: {}, institutions: {} },
+    })).toThrow("recWrongType: type must be a string array");
+    expect(() => normalizeHistorySnapshots({
+      snapshots: snapshots({ "2024": [archiveRow("recMissing", { url: "" })] }),
       overrides: { records: {}, institutions: {} },
     })).toThrow("recMissing: URL is required");
   });
 
   it("coalesces only exact same-season identities while retaining all provenance", () => {
     const rows = [
-      sourceRow("recDuplicateA", "2024"),
-      sourceRow("recDuplicateB", "2024"),
-      sourceRow("recSameUrlDifferentJob", "2024", { Position: "Professor", Type: "Professor" }),
-      sourceRow("recCrossSeason", "2025"),
+      archiveRow("recDuplicateA"),
+      archiveRow("recDuplicateB"),
+      archiveRow("recSameUrlDifferentJob", { position: "Professor", type: ["Professor"] }),
+      archiveRow("recCrossSeason"),
     ];
-    const plan = normalizeHistorySnapshots({ snapshots: snapshots(rows), overrides: { records: {}, institutions: {} } });
+    const plan = normalizeHistorySnapshots({ snapshots: snapshots({ "2024": rows.slice(0, 3), "2025": [rows[3]] }), overrides: { records: {}, institutions: {} } });
 
     expect(plan.provenance).toHaveLength(1858);
     expect(plan.provenance.filter((row) => rows.some((sourceRow) => sourceRow.recordId === row.recordId)).map((row) => row.recordId).sort()).toEqual(rows.map((row) => row.recordId).sort());
@@ -150,7 +176,7 @@ describe("Airtable history normalization", () => {
 
   it("uses complete normalized identity for deterministic fingerprints", () => {
     const first = normalizeHistorySnapshots({
-      snapshots: snapshots([sourceRow("recFingerprint", "2024", { URL: " HTTPS://JOBS.EXAMPLE.EDU/opening/ " })]),
+      snapshots: snapshots({ "2024": [archiveRow("recFingerprint", { url: " HTTPS://JOBS.EXAMPLE.EDU/opening/ " })] }),
       overrides: { records: {}, institutions: {} },
     }).jobs.find((job) => job.recordIds.includes("recFingerprint"));
     const second = { ...first, types: ["Professor"] };
@@ -162,10 +188,10 @@ describe("Airtable history normalization", () => {
 
   it("rejects a duplicate Airtable recordId globally across snapshots", () => {
     expect(() => normalizeHistorySnapshots({
-      snapshots: snapshots([
-        sourceRow("recGlobalDuplicate", "2024"),
-        sourceRow("recGlobalDuplicate", "2025"),
-      ]),
+      snapshots: snapshots({
+        "2024": [archiveRow("recGlobalDuplicate")],
+        "2025": [archiveRow("recGlobalDuplicate")],
+      }),
       overrides: { records: {}, institutions: {} },
     })).toThrow("duplicate Airtable recordId recGlobalDuplicate");
   });

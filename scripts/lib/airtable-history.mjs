@@ -46,6 +46,13 @@ const maintainersBySeason = Object.freeze({
   "2025": ["Bingze Xu", "Feiyu E"],
 });
 
+const archiveRowFields = Object.freeze([
+  "createdTime", "deadline", "position", "recordId", "region", "school",
+  "schoolDepartment", "startDate", "tenureTrack", "type", "university", "url",
+]);
+
+const archiveRowFieldSet = new Set(archiveRowFields);
+
 const cleanText = (value) => typeof value === "string" ? value.normalize("NFC").trim().replace(/\s+/gu, " ") : "";
 
 const required = (value, recordId, field) => {
@@ -116,6 +123,21 @@ export const historicalJobFingerprint = (job) => JSON.stringify([
 
 const compareText = (left, right) => left.localeCompare(right, "en");
 
+const assertSanitizedArchiveRow = (row) => {
+  const recordId = cleanText(row?.recordId) || "(unknown record)";
+  if (!row || Array.isArray(row) || typeof row !== "object") throw new Error(`${recordId}: snapshot row must be an object`);
+  if (Object.hasOwn(row, "Created By")) throw new Error(`${recordId}: Created By is not permitted in history snapshots`);
+  const unexpectedField = Object.keys(row).find((field) => !archiveRowFieldSet.has(field));
+  if (unexpectedField) throw new Error(`${recordId}: unexpected snapshot field ${unexpectedField}`);
+  const missingField = archiveRowFields.find((field) => !Object.hasOwn(row, field));
+  if (missingField) throw new Error(`${recordId}: snapshot field ${missingField} is required`);
+  if (!Array.isArray(row.type) || row.type.some((value) => typeof value !== "string")) {
+    throw new Error(`${recordId}: type must be a string array`);
+  }
+  const invalidScalarField = archiveRowFields.find((field) => field !== "type" && typeof row[field] !== "string");
+  if (invalidScalarField) throw new Error(`${recordId}: snapshot field ${invalidScalarField} must be a string`);
+};
+
 const assertSnapshotCounts = (snapshots) => {
   const snapshotsBySlug = new Map();
   for (const snapshot of snapshots) {
@@ -145,39 +167,41 @@ export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}
   const provenance = [];
   const unresolved = [];
   const recordIds = new Set();
-  const allRows = snapshots.flatMap((snapshot) => snapshot.rows.map((row) => ({ ...row, season: snapshot.slug })));
+  const allRows = snapshots.flatMap((snapshot) => snapshot.rows.map((row) => {
+    assertSanitizedArchiveRow(row);
+    return { ...row, season: snapshot.slug };
+  }));
 
   for (const row of allRows) {
     const { recordId, season, createdTime, ...fields } = row;
-    if (Object.hasOwn(fields, "Created By")) throw new Error(`${recordId}: Created By is not permitted in history snapshots`);
     if (!historySources.some((source) => source.slug === season)) throw new Error(`${recordId}: unsupported season ${season}`);
     required(recordId, recordId || "(unknown record)", "recordId");
     if (recordIds.has(recordId)) throw new Error(`duplicate Airtable recordId ${recordId}`);
     recordIds.add(recordId);
     const recordOverride = records[recordId] ?? {};
-    const fieldInstitution = season === "2022" ? fields.School : fields.University;
+    const fieldInstitution = season === "2022" ? fields.school : fields.university;
     const selectedInstitution = recordOverride.university ?? fieldInstitution;
     const overriddenInstitution = institutions[institutionKey(selectedInstitution)] ?? selectedInstitution;
     const university = required(overriddenInstitution, recordId, "University");
     const key = institutionKey(university);
     const existingUniversity = universitiesByKey.get(key);
     if (!existingUniversity) {
-      universitiesByKey.set(key, { name: university, key, region: normalizedRegion(fields.Region, recordId) });
-    } else if (existingUniversity.region !== normalizedRegion(fields.Region, recordId)) {
+      universitiesByKey.set(key, { name: university, key, region: normalizedRegion(fields.region, recordId) });
+    } else if (existingUniversity.region !== normalizedRegion(fields.region, recordId)) {
       throw new Error(`${recordId}: ${university} has conflicting regions`);
     }
-    const position = required(fields.Position, recordId, "Position");
-    const sourceTypes = Array.isArray(fields.Type) ? fields.Type : [fields.Type];
+    const position = required(fields.position, recordId, "Position");
+    const sourceTypes = fields.type;
     if (!sourceTypes.length || sourceTypes.some((type) => !cleanText(type))) required("", recordId, "Type");
     const types = mapJobTypes(sourceTypes);
-    const tenureTrack = normalizedTenureTrack(fields["Tenure Track"], recordId);
-    const region = normalizedRegion(fields.Region, recordId);
-    const deadline = normalizeDate(fields.Deadline, recordId, "Deadline");
-    const canonicalUrl = canonicalizeUrl(recordOverride.url ?? fields.URL, recordId);
+    const tenureTrack = normalizedTenureTrack(fields.tenureTrack, recordId);
+    const region = normalizedRegion(fields.region, recordId);
+    const deadline = normalizeDate(fields.deadline, recordId, "Deadline");
+    const canonicalUrl = canonicalizeUrl(recordOverride.url ?? fields.url, recordId);
     const createdAt = normalizeDate(createdTime, recordId, "createdTime", { required: true });
-    const schoolDepartment = season === "2022" ? "" : cleanText(fields["School & Department"]);
-    const metadata = season === "2022" && cleanText(fields["Start date"])
-      ? { startDate: normalizeDate(fields["Start date"], recordId, "Start date") }
+    const schoolDepartment = season === "2022" ? "" : cleanText(fields.schoolDepartment);
+    const metadata = season === "2022" && cleanText(fields.startDate)
+      ? { startDate: normalizeDate(fields.startDate, recordId, "Start date") }
       : {};
     const job = { season, university, position, schoolDepartment, types, tenureTrack, region, deadline, canonicalUrl, createdAt, metadata };
     const fingerprint = historicalJobFingerprint(job);
@@ -188,9 +212,9 @@ export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}
 
   const universities = [...universitiesByKey.values()].sort((left, right) => compareText(left.name, right.name));
   const aliases = allRows.reduce((items, row) => {
-    const { recordId, season, createdTime, ...fields } = row;
+    const { recordId, season, ...fields } = row;
     const override = records[recordId] ?? {};
-    const original = season === "2022" ? fields.School : fields.University;
+    const original = season === "2022" ? fields.school : fields.university;
     const name = normalizeInstitutionName(override.university ?? original);
     const university = universitiesByKey.get(institutionKey(institutions[institutionKey(name)] ?? name));
     if (university && name && name !== university.name && !items.some((item) => item.university === university.name && item.name === name)) {
