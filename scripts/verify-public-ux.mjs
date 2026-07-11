@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 
 const appUrl = new URL(process.env.NEXT_PUBLIC_APP_URL || "http://127.0.0.1:3100");
 const browserExecutablePath = process.env.BROWSER_EXECUTABLE_PATH || "";
-const allowedHosts = new Set(["127.0.0.1", "localhost", "::1"]);
+const allowedHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
 assert.ok(allowedHosts.has(appUrl.hostname), "UX verification only runs against loopback URLs");
 assert.ok(browserExecutablePath, "BROWSER_EXECUTABLE_PATH is required");
 
