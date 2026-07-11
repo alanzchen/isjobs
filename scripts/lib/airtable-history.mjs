@@ -58,12 +58,12 @@ export const normalizeInstitutionName = (value) => cleanText(value);
 
 const institutionKey = (value) => normalizeInstitutionName(value).toLocaleLowerCase("en-US");
 
-export const mapJobTypes = (values) => values.flatMap((value) => {
+export const mapJobTypes = (values) => [...new Set(values.flatMap((value) => {
   const type = cleanText(value);
   const mapped = jobTypeMap[type];
   if (!mapped) throw new Error(`Unsupported job type: ${type || "(blank)"}`);
   return mapped;
-});
+}))].sort((left, right) => left.localeCompare(right, "en"));
 
 const canonicalizeUrl = (value, recordId) => {
   const raw = required(value, recordId, "URL");
@@ -107,7 +107,7 @@ export const historicalJobFingerprint = (job) => JSON.stringify([
   institutionKey(job.university),
   job.position,
   job.schoolDepartment,
-  job.type,
+  job.types,
   job.tenureTrack,
   job.region,
   job.deadline,
@@ -179,15 +179,11 @@ export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}
     const metadata = season === "2022" && cleanText(fields["Start date"])
       ? { startDate: normalizeDate(fields["Start date"], recordId, "Start date") }
       : {};
-    const jobFingerprints = [];
-    for (const type of types) {
-      const job = { season, university, position, schoolDepartment, type, tenureTrack, region, deadline, canonicalUrl, createdAt, metadata };
-      const fingerprint = historicalJobFingerprint(job);
-      jobFingerprints.push(fingerprint);
-      if (!jobsByFingerprint.has(fingerprint)) jobsByFingerprint.set(fingerprint, { ...job, fingerprint, recordIds: [recordId] });
-      else jobsByFingerprint.get(fingerprint).recordIds.push(recordId);
-    }
-    provenance.push({ recordId, season, jobFingerprints, createdAt });
+    const job = { season, university, position, schoolDepartment, types, tenureTrack, region, deadline, canonicalUrl, createdAt, metadata };
+    const fingerprint = historicalJobFingerprint(job);
+    if (!jobsByFingerprint.has(fingerprint)) jobsByFingerprint.set(fingerprint, { ...job, fingerprint, recordIds: [recordId] });
+    else jobsByFingerprint.get(fingerprint).recordIds.push(recordId);
+    provenance.push({ recordId, season, jobFingerprint: fingerprint, createdAt });
   }
 
   const universities = [...universitiesByKey.values()].sort((left, right) => compareText(left.name, right.name));

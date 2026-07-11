@@ -68,9 +68,15 @@ describe("Airtable history normalization", () => {
     expect(plan.aliases.filter((alias) => alias.university === "Santa Clara University").map((alias) => alias.name)).toEqual(["SANTA CLARA UNIVERSITY"]);
   });
 
-  it("maps position, tenure-track, and region enums including Open Rank", () => {
+  it("maps position, tenure-track, and region enums including one Open Rank job", () => {
     expect(mapJobTypes(["Open Rank"])).toEqual(["Assistant Professor", "Associate Professor", "Professor"]);
     expect(mapJobTypes(["Teaching Position"])).toEqual(["Teaching Faculty"]);
+    expect(mapJobTypes(["Professor", "Open Rank", "Teaching Position", "Professor"])).toEqual([
+      "Assistant Professor",
+      "Associate Professor",
+      "Professor",
+      "Teaching Faculty",
+    ]);
 
     const plan = normalizeHistorySnapshots({
       snapshots: snapshots([
@@ -80,8 +86,15 @@ describe("Airtable history normalization", () => {
     });
 
     const openRankJobs = plan.jobs.filter((job) => job.recordIds.includes("recOpen"));
-    expect(openRankJobs.map((job) => job.type)).toEqual(["Assistant Professor", "Associate Professor", "Professor"]);
-    expect(openRankJobs.every((job) => job.tenureTrack === "non_tenure_track" && job.region === "Europe")).toBe(true);
+    expect(openRankJobs).toHaveLength(1);
+    expect(openRankJobs[0]).toMatchObject({
+      types: ["Assistant Professor", "Associate Professor", "Professor"],
+      tenureTrack: "non_tenure_track",
+      region: "Europe",
+    });
+    const openRankProvenance = plan.provenance.find((row) => row.recordId === "recOpen");
+    expect(openRankProvenance).toMatchObject({ jobFingerprint: openRankJobs[0].fingerprint });
+    expect(openRankProvenance).not.toHaveProperty("jobFingerprints");
   });
 
   it("uses the 2022 School field as the institution and leaves department blank", () => {
@@ -123,7 +136,14 @@ describe("Airtable history normalization", () => {
 
     expect(plan.provenance).toHaveLength(1858);
     expect(plan.provenance.filter((row) => rows.some((sourceRow) => sourceRow.recordId === row.recordId)).map((row) => row.recordId).sort()).toEqual(rows.map((row) => row.recordId).sort());
+    expect(plan.provenance.every((row) => typeof row.jobFingerprint === "string" && !Object.hasOwn(row, "jobFingerprints"))).toBe(true);
+    expect(plan.provenance.every((row) => plan.jobs.filter((job) => job.fingerprint === row.jobFingerprint).length === 1)).toBe(true);
     expect(plan.jobs.filter((job) => job.canonicalUrl === "https://jobs.example.edu/opening")).toHaveLength(3);
+    const duplicateFingerprint = plan.jobs.find((job) => job.recordIds.includes("recDuplicateA")).fingerprint;
+    expect(plan.provenance.filter((row) => ["recDuplicateA", "recDuplicateB"].includes(row.recordId)).map((row) => row.jobFingerprint)).toEqual([
+      duplicateFingerprint,
+      duplicateFingerprint,
+    ]);
     expect(plan.report.coalesced).toEqual([{ recordIds: ["recDuplicateA", "recDuplicateB"], season: "2024" }]);
     expect(plan.report.unresolved).toEqual([]);
   });
@@ -133,9 +153,10 @@ describe("Airtable history normalization", () => {
       snapshots: snapshots([sourceRow("recFingerprint", "2024", { URL: " HTTPS://JOBS.EXAMPLE.EDU/opening/ " })]),
       overrides: { records: {}, institutions: {} },
     }).jobs.find((job) => job.recordIds.includes("recFingerprint"));
-    const second = { ...first, type: "Professor" };
+    const second = { ...first, types: ["Professor"] };
 
     expect(first.canonicalUrl).toBe("https://jobs.example.edu/opening");
+    expect(first.types).toEqual(["Assistant Professor"]);
     expect(historicalJobFingerprint(first)).not.toBe(historicalJobFingerprint(second));
   });
 
