@@ -6,6 +6,7 @@ import {
 } from "./airtable-history-db.mjs";
 
 const manifestSha256 = "a".repeat(64);
+const expectedHistoryCounts = Object.freeze({ "2022": 43, "2023": 620, "2024": 612, "2025": 583 });
 
 const rawRow = (recordId, fields = {}) => ({
   createdTime: "2024-02-03T04:05:06.000Z",
@@ -30,18 +31,50 @@ const sources = [
   { slug: "2025", label: "2025-26", sourceId: "shrqLLVxUzDjYRjlT" },
 ];
 
-const databasePlan = () => {
-  const duplicateFingerprint = JSON.stringify(["2024", "example university", "Assistant Professor"]);
-  const distinctFingerprint = JSON.stringify(["2024", "example university", "Professor"]);
-  const duplicateRows = [rawRow("recDuplicateB"), rawRow("recDuplicateA")];
-  const distinctRow = rawRow("recDistinct", {
-    position: "Professor",
-    type: ["Professor"],
-  });
+const buildDatabasePlan = () => {
   const snapshots = sources.map((source) => ({
     ...source,
-    rows: source.slug === "2024" ? [...duplicateRows, distinctRow] : [],
+    rows: Array.from({ length: expectedHistoryCounts[source.slug] }, (_, index) => {
+      const recordId = source.slug === "2024" && index === 0 ? "recDuplicateA"
+        : source.slug === "2024" && index === 1 ? "recDuplicateB"
+          : source.slug === "2024" && index === 2 ? "recDistinct"
+            : `rec${source.slug}-${String(index).padStart(4, "0")}`;
+      return rawRow(recordId, {
+        position: recordId === "recDistinct" ? "Professor" : "Assistant Professor",
+        type: [recordId === "recDistinct" ? "Professor" : "Assistant Professor"],
+        university: source.slug === "2022" ? "" : `Example University ${source.slug}`,
+        school: source.slug === "2022" ? `Example University ${source.slug}` : "",
+        url: `https://jobs.example.edu/${source.slug}/${index}`,
+      });
+    }),
   }));
+  const jobs = snapshots.flatMap((snapshot) => {
+    const assistantIds = snapshot.rows.filter((row) => row.recordId !== "recDistinct").map((row) => row.recordId);
+    const assistant = {
+      season: snapshot.slug,
+      university: `Example University ${snapshot.slug}`,
+      position: "Assistant Professor",
+      schoolDepartment: "School of Business",
+      types: ["Assistant Professor"],
+      tenureTrack: "tenure_track",
+      region: "North America",
+      deadline: "2024-12-01",
+      canonicalUrl: `https://jobs.example.edu/${snapshot.slug}/assistant`,
+      createdAt: "2024-02-03T04:05:06.000Z",
+      metadata: {},
+      fingerprint: JSON.stringify([snapshot.slug, "assistant"]),
+      recordIds: assistantIds,
+    };
+    if (snapshot.slug !== "2024") return [assistant];
+    return [assistant, {
+      ...assistant,
+      position: "Professor",
+      types: ["Professor"],
+      canonicalUrl: "https://jobs.example.edu/2024/professor",
+      fingerprint: JSON.stringify(["2024", "professor"]),
+      recordIds: ["recDistinct"],
+    }];
+  });
   return {
     manifest: {
       manifestSha256,
@@ -57,45 +90,15 @@ const databasePlan = () => {
     },
     seasons: sources.map(({ slug, label }) => ({ slug, label })),
     maintainers: sources.map(({ slug }) => ({ season: slug, name: `Maintainer ${slug}` })),
-    universities: [{ name: "Example University", key: "example university", region: "North America" }],
-    aliases: [{ university: "Example University", name: "EXAMPLE UNIVERSITY" }],
-    jobs: [
-      {
-        season: "2024",
-        university: "Example University",
-        position: "Assistant Professor",
-        schoolDepartment: "School of Business",
-        types: ["Assistant Professor"],
-        tenureTrack: "tenure_track",
-        region: "North America",
-        deadline: "2024-12-01",
-        canonicalUrl: "https://jobs.example.edu/opening",
-        createdAt: "2024-02-03T04:05:06.000Z",
-        metadata: {},
-        fingerprint: duplicateFingerprint,
-        recordIds: ["recDuplicateB", "recDuplicateA"],
-      },
-      {
-        season: "2024",
-        university: "Example University",
-        position: "Professor",
-        schoolDepartment: "School of Business",
-        types: ["Professor"],
-        tenureTrack: "tenure_track",
-        region: "North America",
-        deadline: "2024-12-01",
-        canonicalUrl: "https://jobs.example.edu/opening",
-        createdAt: "2024-02-03T04:05:06.000Z",
-        metadata: {},
-        fingerprint: distinctFingerprint,
-        recordIds: ["recDistinct"],
-      },
-    ],
-    provenance: [
-      { recordId: "recDuplicateA", season: "2024", jobFingerprint: duplicateFingerprint, createdAt: "2024-02-03T04:05:06.000Z" },
-      { recordId: "recDuplicateB", season: "2024", jobFingerprint: duplicateFingerprint, createdAt: "2024-02-03T04:05:06.000Z" },
-      { recordId: "recDistinct", season: "2024", jobFingerprint: distinctFingerprint, createdAt: "2024-02-03T04:05:06.000Z" },
-    ],
+    universities: sources.map(({ slug }) => ({ name: `Example University ${slug}`, key: `example university ${slug}`, region: "North America" })),
+    aliases: [{ university: "Example University 2024", name: "EXAMPLE UNIVERSITY 2024" }],
+    jobs,
+    provenance: snapshots.flatMap((snapshot) => snapshot.rows.map((row) => ({
+      recordId: row.recordId,
+      season: snapshot.slug,
+      jobFingerprint: jobs.find((job) => job.recordIds.includes(row.recordId)).fingerprint,
+      createdAt: row.createdTime,
+    }))),
     snapshots,
     report: {
       coalesced: [{ season: "2024", recordIds: ["recDuplicateA", "recDuplicateB"] }],
@@ -104,6 +107,9 @@ const databasePlan = () => {
     },
   };
 };
+
+const canonicalDatabasePlan = buildDatabasePlan();
+const databasePlan = () => structuredClone(canonicalDatabasePlan);
 
 const protectedState = (suffix = "before") => [
   { name: "users", row_count: 1, row_sha256: `users-${suffix}` },
@@ -115,29 +121,35 @@ const protectedState = (suffix = "before") => [
 ];
 
 const defaultResponses = ({ inserted = 1, accounting = {} } = {}) => ({
-  migration: [[{ version: "0003" }]],
+  migration: [[{
+    version: "0003",
+    name: "airtable_history_import",
+    checksum: "9926d15ba198f8dee7a9c5c3f07e4200c7e8b72933b8bfd4affd1675ded821a7",
+  }]],
   protected_state: [protectedState("stable"), protectedState("stable")],
   seasons: [[{ inserted_count: inserted ? 4 : 0 }]],
   maintainers: [[{ inserted_count: inserted ? 4 : 0 }]],
   universities: [[{ inserted_count: inserted }]],
   aliases: [[{ inserted_count: inserted }]],
   batches: [[{ inserted_count: inserted ? 4 : 0 }]],
-  jobs: [[
-    { fingerprint: databasePlan().jobs[0].fingerprint, job_id: "job-duplicate", inserted: Boolean(inserted) },
-    { fingerprint: databasePlan().jobs[1].fingerprint, job_id: "job-distinct", inserted: Boolean(inserted) },
-  ]],
-  provenance: [[{ inserted_count: inserted ? 3 : 0 }]],
+  jobs: [[...canonicalDatabasePlan.jobs.map((job, index) => ({
+    fingerprint: job.fingerprint,
+    job_id: `job-${index}`,
+    inserted: Boolean(inserted),
+  }))]],
+  provenance: [[{ inserted_count: inserted ? 1858 : 0 }]],
   accounting: [[{
-    expected_jobs: 2,
-    actual_jobs: 2,
-    expected_provenance: 3,
-    actual_provenance: 3,
-    expected_distinct_source_ids: 3,
-    actual_distinct_source_ids: 3,
+    expected_jobs: 5,
+    actual_jobs: 5,
+    expected_provenance: 1858,
+    actual_provenance: 1858,
+    expected_distinct_source_ids: 1858,
+    actual_distinct_source_ids: 1858,
     invalid_jobs: 0,
     multiply_mapped_records: 0,
     ...accounting,
   }]],
+  reconcile: [[]],
 });
 
 const markerFor = (query) => /history_import:([a-z_]+)/u.exec(query)?.[1] ?? "unmarked";
@@ -227,19 +239,23 @@ describe("transactional Airtable history database adapter", () => {
       universities: 1,
       aliases: 1,
       batches: 4,
-      jobs: 2,
-      provenance: 3,
+      jobs: 5,
+      provenance: 1858,
     });
     expect(JSON.stringify(report)).not.toContain("password_hash");
     expect(JSON.stringify(report)).not.toContain("token_hash");
+    const protectedQuery = database.events.find(({ marker }) => marker === "protected_state").query;
+    expect(protectedQuery).toContain("to_jsonb(users)");
+    expect(protectedQuery).toContain("to_jsonb(sessions)");
   });
 
   it("maps exact duplicate records to one job and inserts one provenance row per source record", async () => {
+    const plan = databasePlan();
     const database = recordingSql(defaultResponses());
 
     await applyHistoryImport({
       sql: database.sql,
-      plan: databasePlan(),
+      plan,
       expectedManifestSha256: manifestSha256,
       confirmation: "IMPORT_VERIFIED_AIRTABLE_HISTORY",
     });
@@ -252,16 +268,16 @@ describe("transactional Airtable history database adapter", () => {
     expect(database.events.find(({ marker }) => marker === "batches").query).toContain("\"sourceFile\"");
     expect(database.events.find(({ marker }) => marker === "jobs").query).toContain("\"jobTypes\"");
     expect(database.events.find(({ marker }) => marker === "provenance").query).toContain("\"sourceRecordId\"");
-    expect(jobs).toHaveLength(2);
-    expect(jobs.find((job) => job.fingerprint === databasePlan().jobs[0].fingerprint)).toMatchObject({
+    expect(jobs).toHaveLength(5);
+    const expectedAssistant = plan.jobs.find((job) => job.season === "2024" && job.position === "Assistant Professor");
+    expect(jobs.find((job) => job.fingerprint === expectedAssistant.fingerprint)).toMatchObject({
       jobTypes: ["Assistant Professor"],
-      legacyRecordId: "recDuplicateA",
+      legacyRecordId: [...expectedAssistant.recordIds].sort()[0],
     });
-    expect(provenance).toHaveLength(3);
-    expect(provenance.filter((row) => row.jobFingerprint === databasePlan().jobs[0].fingerprint).map((row) => row.sourceRecordId).sort()).toEqual([
-      "recDuplicateA",
-      "recDuplicateB",
-    ]);
+    expect(provenance).toHaveLength(1858);
+    expect(provenance.filter((row) => row.jobFingerprint === expectedAssistant.fingerprint).map((row) => row.sourceRecordId)).toEqual(expect.arrayContaining([
+      "recDuplicateA", "recDuplicateB",
+    ]));
     expect(provenance.every((row) => Object.keys(row.rawRow).sort().join(",") === "createdTime,deadline,position,recordId,region,school,schoolDepartment,startDate,tenureTrack,type,university,url")).toBe(true);
   });
 
@@ -314,6 +330,49 @@ describe("transactional Airtable history database adapter", () => {
     await expect(inspectHistoryImport({ sql: database.sql, plan: databasePlan() })).rejects.toThrow("migration 0003");
     expect(database.rolledBack).toBe(true);
     expect(database.events.filter(({ marker }) => marker === "migration")).toHaveLength(1);
+  });
+
+  it("requires the expected migration name and checksum, not just version", async () => {
+    const invalidMigration = defaultResponses();
+    invalidMigration.migration = [[{ version: "0003", name: "wrong", checksum: "bad" }]];
+    const database = recordingSql(invalidMigration);
+    await expect(applyHistoryImport({
+      sql: database.sql,
+      plan: databasePlan(),
+      expectedManifestSha256: manifestSha256,
+      confirmation: "IMPORT_VERIFIED_AIRTABLE_HISTORY",
+    })).rejects.toThrow("migration 0003");
+    expect(database.rolledBack).toBe(true);
+  });
+
+  it("rejects canonical history-count drift before opening a transaction", async () => {
+    const plan = databasePlan();
+    plan.snapshots.find((snapshot) => snapshot.slug === "2022").rows.pop();
+    plan.manifest.snapshots.find((snapshot) => snapshot.slug === "2022").count -= 1;
+    const database = recordingSql();
+    await expect(applyHistoryImport({
+      sql: database.sql,
+      plan,
+      expectedManifestSha256: manifestSha256,
+      confirmation: "IMPORT_VERIFIED_AIRTABLE_HISTORY",
+    })).rejects.toThrow("expected 43 records");
+    expect(database.transactionCount).toBe(0);
+  });
+
+  it("rolls back when exact reconciliation finds divergent season, job, or provenance state", async () => {
+    for (const kind of ["season", "job", "provenance"]) {
+      const divergent = defaultResponses();
+      divergent.reconcile = [[{ kind, detail: `divergent ${kind}` }]];
+      const database = recordingSql(divergent);
+      await expect(applyHistoryImport({
+        sql: database.sql,
+        plan: databasePlan(),
+        expectedManifestSha256: manifestSha256,
+        confirmation: "IMPORT_VERIFIED_AIRTABLE_HISTORY",
+      })).rejects.toThrow("Import reconciliation mismatch");
+      expect(database.rolledBack).toBe(true);
+      expect(database.committed).toBe(false);
+    }
   });
 
   it("rejects missing or duplicate snapshot rows as an accounting failure", async () => {
