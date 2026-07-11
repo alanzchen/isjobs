@@ -75,6 +75,24 @@ async function verifyDesktopNavigationAndHistory() {
   await Promise.all([page.waitForURL((url) => url.pathname === seasonHref), viewAll.click()]);
   await settle(page);
   assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await page.goBack({ waitUntil: "networkidle" });
+  await settle(page);
+  await page.waitForFunction(
+    (expectedScrollY) => Math.abs(window.scrollY - expectedScrollY) <= 1,
+    previousScrollY,
+  );
+  assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - previousScrollY) <= 1);
+  await assertNoNextIssues(page, browserErrors);
+  await context.close();
+}
+
+async function verifyHashNavigation() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const { page, browserErrors } = await createVerifiedPage(context);
+  await visit(page, "/");
+  const seasonHref = await page.getByRole("link", { name: "View all" }).getAttribute("href");
+  assert.ok(seasonHref);
+  await visit(page, seasonHref);
   const tableViewport = page.getByTestId("desktop-job-table");
   const trackerActions = tableViewport.getByRole("link", { name: "Sign in to track", exact: true });
   await trackerActions.first().waitFor({ state: "visible" });
@@ -118,25 +136,24 @@ async function verifyDesktopNavigationAndHistory() {
       "Every desktop tracker action must remain fully within the table viewport",
     );
   }
-  await captureScreenshot(page, "desktop-season.png", browserErrors);
-  await page.goBack({ waitUntil: "networkidle" });
-  await settle(page);
-  await page.waitForFunction(
-    (expectedScrollY) => Math.abs(window.scrollY - expectedScrollY) <= 1,
-    previousScrollY,
+  const desktopCaptureViewport = page.viewportSize();
+  const desktopScreenshot = await captureScreenshot(page, "desktop-season.png", browserErrors);
+  const desktopScreenshotDimensions = readPngDimensions(desktopScreenshot);
+  const expectedDesktopCaptureDimensions = { width: 1440, height: 1000 };
+  assert.deepEqual(
+    {
+      png: desktopScreenshotDimensions,
+      viewport: desktopCaptureViewport,
+    },
+    {
+      png: expectedDesktopCaptureDimensions,
+      viewport: expectedDesktopCaptureDimensions,
+    },
+    "Desktop season viewport and PNG must both be 1440x1000",
   );
-  assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - previousScrollY) <= 1);
-  await assertNoNextIssues(page, browserErrors);
-  await context.close();
-}
-
-async function verifyHashNavigation() {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  const { page, browserErrors } = await createVerifiedPage(context);
-  await visit(page, "/");
-  const seasonHref = await page.getByRole("link", { name: "View all" }).getAttribute("href");
-  assert.ok(seasonHref);
-  await visit(page, seasonHref);
+  console.log(
+    `Desktop season capture verified: viewport ${desktopCaptureViewport?.width}x${desktopCaptureViewport?.height}; PNG ${desktopScreenshotDimensions.width}x${desktopScreenshotDimensions.height}`,
+  );
   const jobHref = await page.locator('main a[href^="/jobs/"]').first().getAttribute("href");
   assert.ok(jobHref);
   await visit(page, jobHref);
@@ -204,7 +221,7 @@ async function verifyNoJavaScriptFilters() {
     currentSeasonLink.click(),
   ]);
   await page.waitForLoadState("networkidle");
-  const search = page.getByRole("searchbox", { name: "Search jobs", includeHidden: true });
+  const search = page.getByRole("searchbox", { name: "Search jobs" });
   assert.equal(
     await search.isVisible(),
     true,
@@ -253,12 +270,20 @@ async function createVerifiedPage(context) {
 
 async function captureScreenshot(page, fileName, browserErrors) {
   await assertNoNextIssues(page, browserErrors);
-  await page.screenshot({
+  const screenshot = await page.screenshot({
     path: path.join(outputDir, fileName),
     animations: "disabled",
     caret: "initial",
   });
   await assertNoNextIssues(page, browserErrors);
+  return screenshot;
+}
+
+function readPngDimensions(screenshot) {
+  return {
+    width: screenshot.readUInt32BE(16),
+    height: screenshot.readUInt32BE(20),
+  };
 }
 
 async function assertNoNextIssues(page, browserErrors) {
