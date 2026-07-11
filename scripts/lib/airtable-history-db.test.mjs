@@ -268,6 +268,16 @@ describe("transactional Airtable history database adapter", () => {
     expect(database.events.find(({ marker }) => marker === "batches").query).toContain("\"sourceFile\"");
     expect(database.events.find(({ marker }) => marker === "jobs").query).toContain("\"jobTypes\"");
     expect(database.events.find(({ marker }) => marker === "provenance").query).toContain("\"sourceRecordId\"");
+    const jobReconcile = database.events.find(({ marker }) => marker === "reconcile_job_fields");
+    const reconciliationPayload = JSON.parse(jobReconcile.parameters[0]);
+    expect(reconciliationPayload.every((job) => Array.isArray(job.types) && !Object.hasOwn(job, "jobTypes"))).toBe(true);
+    expect(jobReconcile.query).toContain("\"types\" jsonb");
+    expect(database.events.find(({ marker }) => marker === "universities").query)
+      .toContain("substring(md5(name),1,8),'','','','',region");
+    for (const marker of ["aliases", "jobs", "reconcile_job_fields", "reconcile_alias_fields"]) {
+      expect(database.events.find((event) => event.marker === marker).query)
+        .toContain("union select current.id,current.name from university_aliases aliases");
+    }
     expect(jobs).toHaveLength(5);
     const expectedAssistant = plan.jobs.find((job) => job.season === "2024" && job.position === "Assistant Professor");
     expect(jobs.find((job) => job.fingerprint === expectedAssistant.fingerprint)).toMatchObject({
