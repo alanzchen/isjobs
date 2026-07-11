@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SeasonPage, { generateMetadata } from "@/app/seasons/[year]/page";
 import * as queries from "@/lib/db/queries";
 import type { SeasonRecord } from "@/lib/db/types";
+import type { NormalizedJobFilters } from "@/lib/job-filter-utils";
 import type { PublicJobRecord } from "@/lib/public-records";
 
 vi.mock("@/components/job-filters", () => ({
@@ -11,7 +12,34 @@ vi.mock("@/components/job-filters", () => ({
 }));
 
 vi.mock("@/components/job-table", () => ({
-  JobTable: () => <div data-testid="job-table" />,
+  JobTable: ({ jobs: visibleJobs }: { jobs: PublicJobRecord[] }) => (
+    <div data-testid="job-table" data-job-count={visibleJobs.length} />
+  ),
+}));
+
+vi.mock("@/components/job-pagination", () => ({
+  JobPagination: ({
+    basePath,
+    filters,
+    currentPage,
+    totalCount,
+    pageSize,
+  }: {
+    basePath: string;
+    filters: NormalizedJobFilters;
+    currentPage: number;
+    totalCount: number;
+    pageSize: number;
+  }) => (
+    <div
+      data-testid="job-pagination"
+      data-base-path={basePath}
+      data-filters={JSON.stringify(filters)}
+      data-current-page={currentPage}
+      data-total-count={totalCount}
+      data-page-size={pageSize}
+    />
+  ),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -20,10 +48,10 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/db/queries", () => ({
   getSeasonBySlug: vi.fn(async () => season),
-  listPublishedJobsForSeason: vi.fn(async () => jobs),
+  listPublishedJobsPageForSeason: vi.fn(async () => ({ jobs: jobs.slice(0, 50), totalCount: 620 })),
   listSavedJobFiltersForUser: vi.fn(async () => []),
   listTrackedPublicApplicationsForUser: vi.fn(async () => []),
-  maximumPublicJobLimit: 1000,
+  publicJobsPageSize: 50,
 }));
 
 const season: SeasonRecord = {
@@ -60,8 +88,11 @@ const jobs = Array.from({ length: 620 }, (_, index): PublicJobRecord => ({
 describe("SeasonPage", () => {
   beforeEach(() => {
     vi.mocked(queries.getSeasonBySlug).mockResolvedValue(season);
-    vi.mocked(queries.listPublishedJobsForSeason).mockResolvedValue(jobs);
-    vi.mocked(queries.listPublishedJobsForSeason).mockClear();
+    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({
+      jobs: jobs.slice(0, 50),
+      totalCount: 620,
+    });
+    vi.mocked(queries.listPublishedJobsPageForSeason).mockClear();
   });
 
   it("does not render the archive link beside the season title", async () => {
@@ -76,23 +107,57 @@ describe("SeasonPage", () => {
     expect(screen.queryByRole("link", { name: "Archive" })).not.toBeInTheDocument();
   });
 
-  it("renders all 620 historical jobs with preserved filters and an explicit maximum limit", async () => {
+  it("renders page 2 with its visible range, filters, and pagination props", async () => {
     render(
       await SeasonPage({
         params: Promise.resolve({ year: "2026" }),
-        searchParams: Promise.resolve({ q: "assistant", type: "Assistant Professor", region: "North America" }),
+        searchParams: Promise.resolve({
+          q: "assistant",
+          type: "Assistant Professor",
+          region: "North America",
+          page: "2",
+        }),
       }),
     );
 
-    expect(
-      screen.getByText("620 public openings for this season. Filter by field, institution, type, and region."),
-    ).toBeInTheDocument();
-    expect(queries.listPublishedJobsForSeason).toHaveBeenCalledWith("2026", {
+    const filters = {
       q: "assistant",
       types: ["Assistant Professor"],
       regions: ["North America"],
-      limit: 1000,
-    });
+    };
+    expect(screen.getByText("Showing 51–100 of 620 public openings for this season.")).toBeInTheDocument();
+    expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "50");
+    expect(queries.listPublishedJobsPageForSeason).toHaveBeenCalledWith("2026", filters, 2);
+    expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-base-path", "/seasons/2026");
+    expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-filters", JSON.stringify(filters));
+    expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-current-page", "2");
+    expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-total-count", "620");
+    expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-page-size", "50");
+  });
+
+  it("renders a zero-result summary on page 1", async () => {
+    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 0 });
+
+    render(
+      await SeasonPage({
+        params: Promise.resolve({ year: "2026" }),
+        searchParams: Promise.resolve({ page: "1" }),
+      }),
+    );
+
+    expect(screen.getByText("0 public openings for this season.")).toBeInTheDocument();
+    expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "0");
+  });
+
+  it("returns not found for an out-of-range page", async () => {
+    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 620 });
+
+    await expect(
+      SeasonPage({
+        params: Promise.resolve({ year: "2026" }),
+        searchParams: Promise.resolve({ page: "14" }),
+      }),
+    ).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
   });
 
   it("uses the season name in page metadata", async () => {

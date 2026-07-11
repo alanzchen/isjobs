@@ -5,17 +5,22 @@ import Link from "next/link";
 import { cache } from "react";
 
 import { JobFilters } from "@/components/job-filters";
+import { JobPagination } from "@/components/job-pagination";
 import { JobTable } from "@/components/job-table";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import {
   getSeasonBySlug,
-  listPublishedJobsForSeason,
+  listPublishedJobsPageForSeason,
   listSavedJobFiltersForUser,
   listTrackedPublicApplicationsForUser,
-  maximumPublicJobLimit,
+  publicJobsPageSize,
 } from "@/lib/db/queries";
-import { normalizeJobFilters, type SearchParamValue } from "@/lib/job-filter-utils";
+import {
+  normalizeJobFilters,
+  normalizeJobPage,
+  type SearchParamValue,
+} from "@/lib/job-filter-utils";
 import { getPublicSeasonArchiveNote } from "@/lib/seasons";
 
 export const dynamic = "force-dynamic";
@@ -51,11 +56,15 @@ export default async function SeasonPage({
   }
 
   const filters = normalizeJobFilters(rawSearchParams);
+  const page = normalizeJobPage(rawSearchParams.page);
   const archiveNote = getPublicSeasonArchiveNote(season);
-  const [jobs, currentUser] = await Promise.all([
-    listPublishedJobsForSeason(season.slug, { ...filters, limit: maximumPublicJobLimit }),
+  const [{ jobs, totalCount }, currentUser] = await Promise.all([
+    listPublishedJobsPageForSeason(season.slug, filters, page),
     getCurrentUser(),
   ]);
+  if (page > 1 && jobs.length === 0) {
+    notFound();
+  }
   const [trackedApplications, savedFilters] = currentUser
     ? await Promise.all([
         listTrackedPublicApplicationsForUser(currentUser.id),
@@ -63,6 +72,8 @@ export default async function SeasonPage({
       ])
     : [[], []];
   const basePath = `/seasons/${season.slug}`;
+  const firstResult = jobs.length > 0 ? (page - 1) * publicJobsPageSize + 1 : 0;
+  const lastResult = firstResult + jobs.length - 1;
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
@@ -72,7 +83,9 @@ export default async function SeasonPage({
             <h1 className="text-2xl font-semibold sm:text-3xl">{season.name}</h1>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {jobs.length} public openings for this season. Filter by field, institution, type, and region.
+            {jobs.length === 0
+              ? "0 public openings for this season."
+              : `Showing ${firstResult}–${lastResult} of ${totalCount} public openings for this season.`}
           </p>
           <MaintainerLine seasonName={season.name} maintainers={season.maintainers} />
           {season.description ? (
@@ -110,6 +123,13 @@ export default async function SeasonPage({
       />
       <div className="mt-4">
         <JobTable jobs={jobs} currentUser={currentUser} trackedApplications={trackedApplications} />
+        <JobPagination
+          basePath={basePath}
+          filters={filters}
+          currentPage={page}
+          totalCount={totalCount}
+          pageSize={publicJobsPageSize}
+        />
       </div>
     </main>
   );
