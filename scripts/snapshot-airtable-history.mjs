@@ -7,6 +7,10 @@ import { expectedHistoryCounts, historySources } from "./lib/airtable-history.mj
 import { readPublicSharedView } from "./lib/airtable-shared-view.mjs";
 
 const ARCHIVE_ROOT = "/home/ubuntu/sys_admin/archive/isjobs-airtable-import";
+const ARCHIVE_ROW_FIELDS = Object.freeze([
+  "createdTime", "deadline", "position", "recordId", "region", "school",
+  "schoolDepartment", "startDate", "tenureTrack", "type", "university", "url",
+]);
 
 const canonicalJson = (value) => {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -35,8 +39,8 @@ const isCalendarDate = (value) => {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 };
 
-const validateArchiveDirectory = async (outputDirectory, outputRoot) => {
-  const root = resolve(outputRoot);
+const validateArchiveDirectory = async (outputDirectory) => {
+  const root = resolve(ARCHIVE_ROOT);
   const directory = resolve(outputDirectory);
   if (dirname(directory) !== root || !isCalendarDate(basename(directory))) {
     throw new Error("Output directory must be exactly one YYYY-MM-DD child of the archive root");
@@ -47,6 +51,15 @@ const validateArchiveDirectory = async (outputDirectory, outputRoot) => {
   if (outputStats?.isSymbolicLink()) throw new Error("Output directory must not be a symlink");
   if (outputStats) throw new Error("Output directory already exists");
   return { root, directory };
+};
+
+const isSanitizedArchiveRow = (row) => {
+  if (!row || Array.isArray(row) || typeof row !== "object") return false;
+  const keys = Object.keys(row).sort();
+  if (keys.length !== ARCHIVE_ROW_FIELDS.length || keys.some((key, index) => key !== [...ARCHIVE_ROW_FIELDS].sort()[index])) return false;
+  return ARCHIVE_ROW_FIELDS.every((field) => field === "type"
+    ? Array.isArray(row.type) && row.type.every((value) => typeof value === "string")
+    : typeof row[field] === "string");
 };
 
 const validateSnapshots = (snapshots, acquiredAt) => {
@@ -60,9 +73,11 @@ const validateSnapshots = (snapshots, acquiredAt) => {
     if (!source) throw new Error(`Unsupported history snapshot: ${snapshot?.slug ?? "(missing)"}`);
     if (seen.has(snapshot.slug)) throw new Error(`Duplicate history snapshot: ${snapshot.slug}`);
     seen.add(snapshot.slug);
-    if (snapshot.label !== source.label || snapshot.sourceId !== sourceIdFor(source) || !Array.isArray(snapshot.rows) || snapshot.rows.some((row) => !row || Array.isArray(row) || typeof row !== "object")) {
+    if (snapshot.label !== source.label || snapshot.sourceId !== sourceIdFor(source) || !Array.isArray(snapshot.rows)) {
       throw new Error(`${snapshot.slug}: snapshot metadata is invalid`);
     }
+    const invalidRow = snapshot.rows.findIndex((row) => !isSanitizedArchiveRow(row));
+    if (invalidRow !== -1) throw new Error(`${snapshot.slug}: row ${invalidRow + 1} is invalid`);
     if (snapshot.rows.length !== expectedHistoryCounts[snapshot.slug]) {
       throw new Error(`${snapshot.slug}: expected ${expectedHistoryCounts[snapshot.slug]} records, received ${snapshot.rows.length}`);
     }
@@ -76,9 +91,9 @@ const validateSnapshots = (snapshots, acquiredAt) => {
   return entries;
 };
 
-export const writeSnapshotArchive = async ({ outputDirectory, snapshots, acquiredAt, archiveRoot: outputRoot = ARCHIVE_ROOT }) => {
+export const writeSnapshotArchive = async ({ outputDirectory, snapshots, acquiredAt }) => {
   if (!outputDirectory) throw new Error("outputDirectory is required");
-  const { root, directory } = await validateArchiveDirectory(outputDirectory, outputRoot);
+  const { root, directory } = await validateArchiveDirectory(outputDirectory);
   const validatedEntries = validateSnapshots(snapshots, acquiredAt);
   const stagingDirectory = resolve(root, `.${basename(directory)}-${randomUUID()}`);
   const entries = validatedEntries.map(({ contents, ...entry }) => entry);
@@ -96,16 +111,16 @@ export const writeSnapshotArchive = async ({ outputDirectory, snapshots, acquire
   }
 };
 
-const outputDirectoryFromArgs = async (args, outputRoot) => {
+const outputDirectoryFromArgs = async (args) => {
   if (args.length !== 2 || args[0] !== "--output" || !args[1]) throw new Error("Usage: npm run history:snapshot -- --output <directory>");
-  return validateArchiveDirectory(args[1], outputRoot);
+  return validateArchiveDirectory(args[1]);
 };
 
-export const runSnapshotCli = async ({ args, fetchImpl, archiveRoot: outputRoot = ARCHIVE_ROOT } = {}) => {
-  const { directory } = await outputDirectoryFromArgs(args ?? process.argv.slice(2), outputRoot);
+export const runSnapshotCli = async ({ args, fetchImpl } = {}) => {
+  const { directory } = await outputDirectoryFromArgs(args ?? process.argv.slice(2));
   if (typeof fetchImpl !== "function") throw new Error("fetchImpl is required");
   const snapshots = await Promise.all(historySources.map((source) => readPublicSharedView(source, { fetchImpl })));
-  const manifest = await writeSnapshotArchive({ outputDirectory: directory, snapshots, acquiredAt: new Date().toISOString(), archiveRoot: outputRoot });
+  const manifest = await writeSnapshotArchive({ outputDirectory: directory, snapshots, acquiredAt: new Date().toISOString() });
   return { directory, manifest };
 };
 
