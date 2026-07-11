@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdtemp, open, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -69,6 +70,24 @@ const runExecutable = (args, env) => new Promise((resolve, reject) => {
   child.once("error", reject);
   child.once("close", (code) => resolve({ code, stdout, stderr }));
 });
+
+const createFifo = (path) => new Promise((resolve, reject) => {
+  const child = spawn("mkfifo", [path]);
+  child.once("error", reject);
+  child.once("close", (code) => code === 0 ? resolve() : reject(new Error(`mkfifo exited ${code}`)));
+});
+
+const settlesPromptly = async (promise) => {
+  let timeout;
+  try {
+    return await Promise.race([
+      promise.then(() => "settled", () => "settled"),
+      new Promise((resolve) => { timeout = setTimeout(() => resolve("timed-out"), 100); }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+};
 
 const writeArchive = async () => {
   const directory = await mkdtemp(join(tmpdir(), "isjobs-history-import-"));
@@ -234,6 +253,24 @@ describe("Airtable history import manifest and CLI", () => {
     await symlink(join(directory, "2022.json"), join(directory, "manifest.json"));
 
     await expect(loadHistoryImportPlan({ snapshotDirectory: directory, overrides: { records: {}, institutions: {} } })).rejects.toThrow("regular non-symlink file");
+  });
+
+  it("rejects a manifest FIFO promptly and closes its descriptor", async () => {
+    const { directory } = await writeArchive();
+    const manifestPath = join(directory, "manifest.json");
+    await rm(manifestPath);
+    await createFifo(manifestPath);
+    const loading = loadHistoryImportPlan({ snapshotDirectory: directory, overrides: { records: {}, institutions: {} } });
+    const outcome = await settlesPromptly(loading);
+    let writer;
+    try {
+      if (outcome === "timed-out") writer = await open(manifestPath, constants.O_WRONLY);
+      await expect(loading).rejects.toThrow("regular non-symlink file");
+      expect(outcome).toBe("settled");
+      await expect(open(manifestPath, constants.O_WRONLY | constants.O_NONBLOCK)).rejects.toMatchObject({ code: "ENXIO" });
+    } finally {
+      await writer?.close();
+    }
   });
 
   it("rejects a symlinked snapshot directory", async () => {

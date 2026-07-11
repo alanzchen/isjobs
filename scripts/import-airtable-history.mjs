@@ -34,7 +34,7 @@ const readRegularFile = async (directory, filename) => {
   const path = join(directory, filename);
   let handle;
   try {
-    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch {
     throw new Error(`${filename} must be a regular non-symlink file`);
   }
