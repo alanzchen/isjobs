@@ -35,6 +35,23 @@ export function buildJobFilterHref(filters: NormalizedJobFilters, basePath = "/j
   return query ? `${basePath}?${query}` : basePath;
 }
 
+export function normalizeJobPage(value: SearchParamValue): number {
+  const candidate = firstParam(value);
+  if (!/^\d+$/.test(candidate)) return 1;
+  const page = Number(candidate);
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
+
+export function buildJobPageHref(
+  filters: NormalizedJobFilters,
+  page: number,
+  basePath = "/jobs",
+): string {
+  const filterHref = buildJobFilterHref(filters, basePath);
+  if (!Number.isSafeInteger(page) || page <= 1) return filterHref;
+  return `${filterHref}${filterHref.includes("?") ? "&" : "?"}page=${page}`;
+}
+
 export function safeJobBasePath(value: string | null | undefined): string {
   const candidate = value?.trim() ?? "";
   if (candidate === "/jobs" || /^\/seasons\/[a-zA-Z0-9-]+$/.test(candidate)) {

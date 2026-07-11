@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildJobFilterHref,
+  buildJobPageHref,
   generateJobFilterName,
   normalizeJobFilters,
+  normalizeJobPage,
   safeJobBasePath,
+  type NormalizedJobFilters,
 } from "@/lib/job-filter-utils";
 
 describe("job filter URL utilities", () => {
@@ -50,6 +53,30 @@ describe("job filter URL utilities", () => {
         regions: ["North America", "Asia"],
       }),
     ).toBe("/jobs?q=ai&type=Assistant+Professor&type=Teaching+Faculty&region=North+America&region=Asia");
+  });
+
+  it("normalizes absent, repeated, and invalid page values", () => {
+    expect(normalizeJobPage(undefined)).toBe(1);
+    expect(normalizeJobPage(["2", "9"])).toBe(2);
+
+    for (const value of ["0", "-1", "1.5", "abc", "9007199254740992"]) {
+      expect(normalizeJobPage(value)).toBe(1);
+    }
+  });
+
+  it("builds page links that preserve active filters and omit page one", () => {
+    const filters: NormalizedJobFilters = {
+      q: "ai",
+      types: ["Assistant Professor"],
+      regions: ["Europe"],
+    };
+
+    expect(buildJobPageHref(filters, 1, "/seasons/2023")).toBe(
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe",
+    );
+    expect(buildJobPageHref(filters, 3, "/seasons/2023")).toBe(
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&page=3",
+    );
   });
 
   it("generates readable default names from the active filter", () => {
