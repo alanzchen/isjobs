@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expectedHistoryCounts, historySources } from "./lib/airtable-history.mjs";
 import { readPublicSharedView } from "./lib/airtable-shared-view.mjs";
 
-const ARCHIVE_ROOT = "/home/ubuntu/sys_admin/archive/isjobs-airtable-import";
+export const snapshotArchiveRoot = process.env.VITEST === "true"
+  ? resolve(tmpdir(), `isjobs-airtable-history-test-${process.pid}`)
+  : "/home/ubuntu/sys_admin/archive/isjobs-airtable-import";
 const ARCHIVE_ROW_FIELDS = Object.freeze([
   "createdTime", "deadline", "position", "recordId", "region", "school",
   "schoolDepartment", "startDate", "tenureTrack", "type", "university", "url",
@@ -41,7 +44,7 @@ const isCalendarDate = (value) => {
 };
 
 const validateArchiveDirectory = async (outputDirectory) => {
-  const root = resolve(ARCHIVE_ROOT);
+  const root = resolve(snapshotArchiveRoot);
   const directory = resolve(outputDirectory);
   if (dirname(directory) !== root || !isCalendarDate(basename(directory))) {
     throw new Error("Output directory must be exactly one YYYY-MM-DD child of the archive root");

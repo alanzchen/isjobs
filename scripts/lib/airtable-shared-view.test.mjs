@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { readPublicSharedView } from "./airtable-shared-view.mjs";
-import { runSnapshotCli, writeSnapshotArchive } from "../snapshot-airtable-history.mjs";
+import { runSnapshotCli, snapshotArchiveRoot, writeSnapshotArchive } from "../snapshot-airtable-history.mjs";
 
 const source = {
   slug: "2022",
@@ -129,7 +129,7 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), {
 });
 
 const temporaryDirectories = [];
-const archiveRoot = "/home/ubuntu/sys_admin/archive/isjobs-airtable-import";
+const archiveRoot = snapshotArchiveRoot;
 const preservedOperatorMarkers = [];
 const testArchiveChildren = new Set();
 const testArchiveStagingPrefixes = new Set();
