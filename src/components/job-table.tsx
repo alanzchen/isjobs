@@ -122,12 +122,12 @@ export function JobTable({
         <Table className="min-w-[1120px] table-fixed">
           <caption className="sr-only">{caption}</caption>
           <colgroup>
-            <col className={showTrackerAction ? "w-[29%]" : "w-[31%]"} />
-            <col className={showTrackerAction ? "w-[31%]" : "w-[36%]"} />
+            <col className={showTrackerAction ? "w-[27%]" : "w-[31%]"} />
+            <col className={showTrackerAction ? "w-[27%]" : "w-[36%]"} />
             <col className="w-[10%]" />
             <col className={showTrackerAction ? "w-[12%]" : "w-[13%]"} />
             <col className={showTrackerAction ? "w-[10%]" : "w-[10%]"} />
-            {showTrackerAction ? <col className="w-[8%]" /> : null}
+            {showTrackerAction ? <col className="w-[14%]" /> : null}
           </colgroup>
           <TableHeader>
             <TableRow>
