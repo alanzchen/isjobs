@@ -101,6 +101,9 @@ const completeArchive = () => [
 
 const embedHtml = "<script>var urlWithParams = \"https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData\"; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
 const embedHtmlWithColonProperty = "<script>var bootstrap = { urlWithParams: \"https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData\" }; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
+const relativeEndpointEmbedHtml = "<script>var urlWithParams = \"/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=synthetic-signed-secret\"; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
+const syntheticSignedSecret = "synthetic-signed-secret";
+const syntheticSignedUrl = `https://airtable.example/v0.3/view/shrSynthetic/readSharedViewData?accessPolicy=${syntheticSignedSecret}`;
 
 const response = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -177,6 +180,44 @@ afterEach(async () => {
 });
 
 describe("public Airtable shared-view acquisition", () => {
+  it("resolves a relative live shared-view endpoint against the embed origin", async () => {
+    const calls = [];
+    const fetchImpl = async (url, options = {}) => {
+      calls.push({ url, options });
+      return calls.length === 1 ? new Response(relativeEndpointEmbedHtml) : response(payload());
+    };
+
+    await readPublicSharedView(source, { fetchImpl });
+
+    expect(calls[1].url).toBe(syntheticSignedUrl);
+  });
+
+  it("sanitizes an embed request rejection", async () => {
+    const rejection = new Error(`fetch failed for ${syntheticSignedUrl} with authorization: Bearer ${syntheticSignedSecret}`);
+
+    await expect(readPublicSharedView(source, {
+      fetchImpl: async () => { throw rejection; },
+    })).rejects.toThrow("2022: shared-view embed request failed");
+    await expect(readPublicSharedView(source, {
+      fetchImpl: async () => { throw rejection; },
+    })).rejects.not.toThrow(syntheticSignedSecret);
+    await expect(readPublicSharedView(source, {
+      fetchImpl: async () => { throw rejection; },
+    })).rejects.not.toThrow(syntheticSignedUrl);
+  });
+
+  it("sanitizes a data request rejection", async () => {
+    const rejection = new Error(`fetch failed for ${syntheticSignedUrl} with authorization: Bearer ${syntheticSignedSecret}`);
+    const fetchImpl = async (url) => {
+      if (url === source.sharedViewUrl) return new Response(relativeEndpointEmbedHtml);
+      throw rejection;
+    };
+
+    await expect(readPublicSharedView(source, { fetchImpl })).rejects.toThrow("2022: shared-view data request failed");
+    await expect(readPublicSharedView(source, { fetchImpl })).rejects.not.toThrow(syntheticSignedSecret);
+    await expect(readPublicSharedView(source, { fetchImpl })).rejects.not.toThrow(syntheticSignedUrl);
+  });
+
   it("decodes live colon-form bootstrap metadata, sanitizes headers, and emits approved fields", async () => {
     const calls = [];
     const fetchImpl = async (url, options = {}) => {
@@ -407,7 +448,12 @@ describe("public Airtable shared-view acquisition", () => {
       args: ["--output", outputDirectory],
       fetchImpl,
       archiveRoot: ignoredArchiveRoot,
-    })).rejects.toThrow("expected fetch");
+    })).rejects.toThrow("2022: shared-view embed request failed");
+    await expect(runSnapshotCli({
+      args: ["--output", outputDirectory],
+      fetchImpl,
+      archiveRoot: ignoredArchiveRoot,
+    })).rejects.not.toThrow("expected fetch");
     expect(fetchCalls).toBeGreaterThan(0);
   });
 });
