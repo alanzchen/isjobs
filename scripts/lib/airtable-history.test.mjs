@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,6 +10,34 @@ import {
   normalizeHistorySnapshots,
   normalizeInstitutionName,
 } from "./airtable-history.mjs";
+
+const reviewedOverrides = JSON.parse(readFileSync(resolve("scripts/data/airtable-history-overrides.json"), "utf8"));
+
+const expectedRecordOverrides = {
+  recTRyVbwiELXuZuJ: { university: "BITS School of Management (BITSoM)" },
+  recNV08GOUfXK7vX5: { university: "Massachusetts Institute of Technology", url: "https://get.isjobs.xyz/Database-23-24" },
+  rec4ZrisOSOXDdlXv: { url: "https://careers.hprod.onehcm.usg.edu/psc/careers/CAREERS/HRMS/c/HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?Page=HRS_APP_JBPST_FL&Action=U&FOCUS=Applicant&SiteId=36000&JobOpeningId=269470&PostingSeq=1" },
+  recOSfekdCmYCqCww: { url: "https://utah.peopleadmin.com/postings/156092" },
+  rechfp7QFhJd26ipI: { url: "https://connect.informs.org/discussion/wharton-postdoc-position-2" },
+  recXtRa5eyZsmeKxi: { url: "https://apply.interfolio.com/172271" },
+  recbM1Vf4VTPnvvxe: { url: "https://www.jinhakpro.com/recruit/29792" },
+  recwRgI4jCihxnUn0: { url: "https://careers.hprod.onehcm.usg.edu/psc/careers/CAREERS/HRMS/c/HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?Page=HRS_APP_JBPST_FL&Action=U&FOCUS=Applicant&SiteId=43000&JobOpeningId=285811&PostingSeq=1" },
+  recKwTsOFtC3jJJHM: { url: "https://www.facultyaffairs.ethz.ch" },
+  rec6kSR7zAZftiGJT: { url: "https://get.isjobs.xyz/Database-23-24" },
+  recEYzS4hDI6uokcz: { url: "https://get.isjobs.xyz/Database-23-24" },
+  recDm1vc9vPUpkqSG: { url: "https://get.isjobs.xyz/Database-23-24" },
+  recqwncXVcCrMDle8: { url: "https://get.isjobs.xyz/Database-23-24" },
+  rec537qFEUTcnLYU3: { url: "https://get.isjobs.xyz/Database-23-24" },
+  receHDtR9FK5wVTNg: { url: "https://get.isjobs.xyz/Database-23-24" },
+  rec74Du6QnhBEFBNF: { url: "https://get.isjobs.xyz/Database-23-24" },
+  recGclI77HNaL7IxJ: { url: "https://get.isjobs.xyz/Database-24-25" },
+  recixEGuNhWOBy6hd: { url: "https://get.isjobs.xyz/Database-24-25" },
+  rechvUgwnvxI80gul: { url: "https://get.isjobs.xyz/Database-24-25" },
+  recoGIrnwEDvOUvHe: { url: "https://get.isjobs.xyz/Database-25-26" },
+  recYR6pRq7pXqd0xF: { url: "https://get.isjobs.xyz/Database-25-26" },
+  recYmHbq2etZwd1pW: { url: "https://get.isjobs.xyz/Database-25-26" },
+  recX7BUNvLr3au7xB: { url: "https://get.isjobs.xyz/Database-24-25" },
+};
 
 const archiveRow = (recordId, fields = {}) => ({
   createdTime: "2024-02-03T04:05:06.000Z",
@@ -54,6 +84,28 @@ describe("Airtable history source configuration", () => {
       { slug: "2024", label: "2024-25", sharedViewUrl: "https://airtable.com/embed/appAGmoafes6vPLqp/shrlqLhTiOYy9BUTF?viewControls=on" },
       { slug: "2025", label: "2025-26", sharedViewUrl: "https://airtable.com/embed/apppdcyC4WLog15Px/shrqLLVxUzDjYRjlT?viewControls=on" },
     ]);
+  });
+
+  it("loads every reviewed malformed-URL override exactly and normalizes a malformed source URL through its record override", () => {
+    expect(reviewedOverrides).toEqual({ records: expectedRecordOverrides, institutions: {} });
+    for (const override of Object.values(expectedRecordOverrides)) {
+      if (override.url) expect(new URL(override.url).protocol).toMatch(/^https?:$/u);
+    }
+
+    const plan = normalizeHistorySnapshots({
+      snapshots: snapshots({
+        "2023": [archiveRow("recNV08GOUfXK7vX5", {
+          university: "Wrong University",
+          url: "Please contact the department for application instructions",
+        })],
+      }),
+      overrides: reviewedOverrides,
+    });
+
+    expect(plan.jobs.find((job) => job.recordIds.includes("recNV08GOUfXK7vX5"))).toMatchObject({
+      university: "Massachusetts Institute of Technology",
+      canonicalUrl: "https://get.isjobs.xyz/Database-23-24",
+    });
   });
 });
 
