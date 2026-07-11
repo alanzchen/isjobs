@@ -64,7 +64,7 @@ export async function submitJobAction(
     } else {
       const result = await createJobSubmission({
         actor: { id: user.id, role: user.role },
-        existingJobs: await getExistingJobIdentities(),
+        existingJobs: await getExistingJobIdentities(parsed.data.seasonId || null),
         input: parsed.data,
       });
       await insertJobSubmission(result);

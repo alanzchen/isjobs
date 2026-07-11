@@ -309,9 +309,9 @@ export async function getPublishedJobBySlug(slug: string): Promise<PublicJobReco
   return rows[0] ? toPublicJobRecord(mapJob(rows[0])) : undefined;
 }
 
-export async function getExistingJobIdentities(): Promise<JobIdentity[]> {
+export async function getExistingJobIdentities(seasonId: string | null): Promise<JobIdentity[]> {
   const jobs = hasDatabaseUrl()
-    ? await listAllJobIdentitiesFromDb()
+    ? await listJobIdentitiesForSeasonFromDb(seasonId)
     : shouldUseSampleData()
       ? sampleJobs
       : [];
@@ -987,7 +987,7 @@ async function addAuditLogWith(
   `;
 }
 
-async function listAllJobIdentitiesFromDb(): Promise<JobRecord[]> {
+async function listJobIdentitiesForSeasonFromDb(seasonId: string | null): Promise<JobRecord[]> {
   const sql = getSql();
   const rows = await sql`
     select
@@ -999,8 +999,8 @@ async function listAllJobIdentitiesFromDb(): Promise<JobRecord[]> {
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
-    where status in ('pending', 'published')
-    limit 5000
+    where jobs.status in ('pending', 'published')
+      and jobs.season_id is not distinct from ${seasonId}
   `;
   return rows.map(mapJob);
 }

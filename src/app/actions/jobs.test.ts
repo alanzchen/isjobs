@@ -82,7 +82,7 @@ describe("submitJobAction", () => {
     vi.mocked(getExistingJobIdentities).mockResolvedValue([
       {
         id: "job_existing",
-        seasonId: null,
+        seasonId: "550e8400-e29b-41d4-a716-446655440020",
         positionName: "Assistant Professor",
         university: "Example University",
         schoolDepartment: "Information Systems",
@@ -98,6 +98,7 @@ describe("submitJobAction", () => {
       university: "Example University",
       type: ["Assistant Professor"],
     });
+    expect(getExistingJobIdentities).toHaveBeenCalledWith("550e8400-e29b-41d4-a716-446655440020");
   });
 
   it("hides unexpected persistence errors", async () => {

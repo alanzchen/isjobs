@@ -70,11 +70,11 @@ describe("db queries", () => {
     expect(call.values).toContain(25);
   });
 
-  it("selects and maps season IDs for existing job identities", async () => {
+  it("loads existing job identities only for the candidate season", async () => {
     db.rowQueue = [[makeJobRow({ season_id: "season_2026" })]];
     const { getExistingJobIdentities } = await import("@/lib/db/queries");
 
-    await expect(getExistingJobIdentities()).resolves.toEqual([
+    await expect(getExistingJobIdentities("season_2026")).resolves.toEqual([
       {
         id: "job_1",
         seasonId: "season_2026",
@@ -85,6 +85,9 @@ describe("db queries", () => {
       },
     ]);
 
+    expect(db.calls[0].query).toContain("jobs.season_id is not distinct from");
+    expect(db.calls[0].query).not.toContain("5000");
+    expect(db.calls[0].values).toContain("season_2026");
   });
 
   it("authorizes a season grant against the target job inside the moderation transaction", async () => {
