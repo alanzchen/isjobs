@@ -101,6 +101,7 @@ const testArchiveChildren = new Set();
 const testArchiveStagingPrefixes = new Set();
 let archiveRootExistedBeforeTest = false;
 let archiveBaseline = [];
+const testArchiveDates = Array.from({ length: 366 }, (_, index) => new Date(Date.UTC(2099, 11, 31 - index)).toISOString().slice(0, 10));
 const temporaryDirectory = async (prefix) => {
   const directory = await mkdtemp(join(tmpdir(), prefix));
   temporaryDirectories.push(directory);
@@ -115,7 +116,10 @@ const prepareArchiveRoot = async () => {
   return archiveRoot;
 };
 
-const archiveChild = (name) => {
+const archiveChild = (requestedName) => {
+  const name = requestedName ?? testArchiveDates.find((candidate) => !archiveBaseline.includes(candidate) && !testArchiveChildren.has(candidate));
+  if (!name) throw new Error("No calendar-valid test archive date is available");
+  if (archiveBaseline.includes(name)) throw new Error(`${name} is already present in the archive baseline`);
   testArchiveChildren.add(name);
   testArchiveStagingPrefixes.add(`.${name}-`);
   return join(archiveRoot, name);
@@ -134,7 +138,7 @@ const cleanupTestArchiveChildren = async () => {
   const stats = await lstat(archiveRoot).catch(() => null);
   if (!stats) return;
   const entries = await readdir(archiveRoot);
-  await Promise.all(entries.filter((name) => testArchiveChildren.has(name) || [...testArchiveStagingPrefixes].some((prefix) => name.startsWith(prefix)))
+  await Promise.all(entries.filter((name) => !archiveBaseline.includes(name) && (testArchiveChildren.has(name) || [...testArchiveStagingPrefixes].some((prefix) => name.startsWith(prefix))))
     .map((name) => rm(join(archiveRoot, name), { recursive: true, force: true })));
   const remaining = await archiveEntries();
   for (const name of archiveBaseline) expect(remaining).toContain(name);
@@ -245,7 +249,7 @@ describe("public Airtable shared-view acquisition", () => {
 
   it("writes a complete private checksummed archive and self-checksummed manifest", async () => {
     await prepareArchiveRoot();
-    const outputDirectory = archiveChild("2099-12-30");
+    const outputDirectory = archiveChild();
     const snapshots = completeArchive();
     const acquiredAt = "2026-07-10T12:00:00.000Z";
 
@@ -276,15 +280,27 @@ describe("public Airtable shared-view acquisition", () => {
     preservedOperatorMarkers.push(marker);
 
     await writeSnapshotArchive({
-      outputDirectory: archiveChild("2099-12-26"),
+      outputDirectory: archiveChild(),
       snapshots: completeArchive(),
       acquiredAt: "2026-07-10T12:00:00.000Z",
     });
   });
 
+  it("never registers or removes a baseline child that collides with a test date", async () => {
+    await prepareArchiveRoot();
+    const prospectiveChild = "2099-12-30";
+    const marker = join(archiveRoot, prospectiveChild, "operator.txt");
+    await mkdir(dirname(marker), { recursive: true });
+    await writeFile(marker, "operator snapshot");
+    archiveBaseline = await archiveEntries();
+    preservedOperatorMarkers.push(marker);
+
+    expect(() => archiveChild(prospectiveChild)).toThrow("already present in the archive baseline");
+  });
+
   it("rejects raw Airtable data and malformed values before serializing a snapshot", async () => {
     await prepareArchiveRoot();
-    const outputDirectory = archiveChild("2099-12-29");
+    const outputDirectory = archiveChild();
     const invalidRows = [
       { ...sanitizedRow("recRawCreator"), "Created By": "operator@example.test" },
       { ...sanitizedRow("recRawTable"), cellValuesByColumnId: { colCreator: { email: "operator@example.test" } } },
@@ -304,7 +320,7 @@ describe("public Airtable shared-view acquisition", () => {
 
   it("prevalidates the complete archive before writing and confines output to one date child", async () => {
     await prepareArchiveRoot();
-    const outputDirectory = archiveChild("2099-12-28");
+    const outputDirectory = archiveChild();
     const invalidArchive = [...completeArchive(), archiveSnapshot("2022", 43)];
 
     await expect(writeSnapshotArchive({ outputDirectory, snapshots: invalidArchive, acquiredAt: "2026-07-10T12:00:00.000Z" })).rejects.toThrow("Duplicate history snapshot: 2022");
@@ -314,7 +330,7 @@ describe("public Airtable shared-view acquisition", () => {
     await expect(writeSnapshotArchive({ outputDirectory: join(archiveRoot, "2026-02-30"), snapshots: completeArchive(), acquiredAt: "2026-07-10T12:00:00.000Z" })).rejects.toThrow("exactly one YYYY-MM-DD child");
     await expect(writeSnapshotArchive({ outputDirectory: join(tmpdir(), "2026-07-10"), snapshots: completeArchive(), acquiredAt: "2026-07-10T12:00:00.000Z" })).rejects.toThrow("exactly one YYYY-MM-DD child");
     const outside = await temporaryDirectory("isjobs-airtable-history-outside-");
-    const symlinkOutput = archiveChild("2026-07-11");
+    const symlinkOutput = archiveChild();
     await symlink(outside, symlinkOutput);
     await expect(writeSnapshotArchive({ outputDirectory: symlinkOutput, snapshots: completeArchive(), acquiredAt: "2026-07-10T12:00:00.000Z" })).rejects.toThrow("must not be a symlink");
     expect(await readdir(outside)).toEqual([]);
@@ -337,7 +353,7 @@ describe("public Airtable shared-view acquisition", () => {
   it("keeps the production archive root fixed when callers supply an ignored override", async () => {
     await prepareArchiveRoot();
     const ignoredArchiveRoot = await temporaryDirectory("isjobs-airtable-history-root-");
-    const outputDirectory = archiveChild("2099-12-27");
+    const outputDirectory = archiveChild();
     let fetchCalls = 0;
     const fetchImpl = async () => {
       fetchCalls += 1;
