@@ -82,3 +82,25 @@ Acquire the public historical Airtable views into a private local archive before
 ```bash
 npm run history:snapshot -- --output /home/ubuntu/sys_admin/archive/isjobs-airtable-import/2026-07-10
 ```
+
+Import only a verified archive. The default command is an offline dry-run: it verifies the canonical manifest hash, all four expected snapshot files, source metadata, row counts, and reviewed overrides without opening a database connection.
+
+```bash
+npm run history:import -- --snapshot-dir /home/ubuntu/sys_admin/archive/isjobs-airtable-import/2026-07-10
+```
+
+Use `--inspect` to compare the verified plan with a database before applying it. This requires `DATABASE_URL`, but makes no import writes.
+
+```bash
+DATABASE_URL='postgres://user:password@host:5432/isjobs' \
+  npm run history:import -- --snapshot-dir /home/ubuntu/sys_admin/archive/isjobs-airtable-import/2026-07-10 --inspect
+```
+
+Apply is intentionally guarded. It requires `DATABASE_URL`, `ALLOW_ISJOBS_HISTORY_IMPORT=IMPORT_VERIFIED_AIRTABLE_HISTORY`, and a lowercase 64-character SHA-256 value that exactly equals the verified archive manifest's `manifestSha256`. The CLI validates every filesystem and confirmation gate before opening the database client.
+
+```bash
+DATABASE_URL='postgres://user:password@host:5432/isjobs' \
+ALLOW_ISJOBS_HISTORY_IMPORT=IMPORT_VERIFIED_AIRTABLE_HISTORY \
+  npm run history:import -- --snapshot-dir /home/ubuntu/sys_admin/archive/isjobs-airtable-import/2026-07-10 \
+  --apply --manifest-sha256 '<manifestSha256-from-verified-manifest.json>'
+```
