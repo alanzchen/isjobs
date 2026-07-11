@@ -110,6 +110,15 @@ async function verifyFilterStaging() {
     page.getByRole("button", { name: "Show results" }).click(),
   ]);
   assert.equal(new URL(page.url()).searchParams.has("page"), false);
+  const status = page.getByRole("status");
+  await status.waitFor({ state: "visible" });
+  assert.equal((await status.textContent())?.trim(), "No openings match your filters.");
+  const clearFilters = page.getByRole("link", { name: "Clear all filters" });
+  assert.equal(await clearFilters.getAttribute("href"), seasonHref);
+  await page.screenshot({
+    path: path.join(outputDir, "mobile-empty-results.png"),
+    animations: "disabled",
+  });
   await context.close();
 }
 

@@ -5,7 +5,19 @@ import HomePage from "@/app/page";
 import type { SeasonRecord } from "@/lib/db/types";
 
 vi.mock("@/components/job-table", () => ({
-  JobTable: () => <div data-testid="job-table" />,
+  JobTable: ({
+    caption,
+    emptyState,
+  }: {
+    caption?: string;
+    emptyState?: { title: string };
+  }) => (
+    <div
+      data-testid="job-table"
+      data-caption={caption}
+      data-empty-title={emptyState?.title}
+    />
+  ),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -43,5 +55,10 @@ describe("HomePage", () => {
         name: "2025 Job Market database and private application tracking.",
       }),
     ).not.toBeInTheDocument();
+    expect(screen.getByTestId("job-table")).toHaveAttribute("data-caption", "Recent openings");
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-empty-title",
+      "No current-season openings yet.",
+    );
   });
 });

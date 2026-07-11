@@ -16,11 +16,19 @@ import type { PublicUser } from "@/lib/db/types";
 import type { PublicJobRecord } from "@/lib/public-records";
 import { cn, formatDate, titleize } from "@/lib/utils";
 
+export type JobTableEmptyState = {
+  title: string;
+  guidance?: string;
+  action?: { label: string; href: string };
+};
+
 type JobTableProps = {
   jobs: PublicJobRecord[];
   currentUser?: PublicUser;
   trackedApplications?: Array<{ jobId: string; applicationId: string }>;
   showTrackerAction?: boolean;
+  caption?: string;
+  emptyState?: JobTableEmptyState;
 };
 
 export function JobTable({
@@ -28,10 +36,28 @@ export function JobTable({
   currentUser,
   trackedApplications = [],
   showTrackerAction = true,
+  caption = "Job openings",
+  emptyState = { title: "No jobs available." },
 }: JobTableProps) {
   const trackedApplicationByJobId = new Map(
     trackedApplications.map((application) => [application.jobId, application.applicationId]),
   );
+
+  if (jobs.length === 0) {
+    return (
+      <div className="rounded-md border bg-card px-4 py-10 text-center">
+        <h2 className="text-base font-semibold">{emptyState.title}</h2>
+        {emptyState.guidance ? (
+          <p className="mt-1 text-sm text-muted-foreground">{emptyState.guidance}</p>
+        ) : null}
+        {emptyState.action ? (
+          <Button asChild variant="outline" size="sm" className="mt-4">
+            <Link href={emptyState.action.href}>{emptyState.action.label}</Link>
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="overflow-hidden rounded-md border bg-card">
@@ -41,12 +67,14 @@ export function JobTable({
           return (
             <article key={job.id} data-testid={`mobile-job-card-${job.id}`} className="grid gap-3 p-3">
               <div className="min-w-0">
-                <Link
-                  href={`/jobs/${job.slug}`}
-                  className="line-clamp-2 text-sm font-semibold leading-5 text-foreground hover:underline"
-                >
-                  {job.positionName}
-                </Link>
+                <h3>
+                  <Link
+                    href={`/jobs/${job.slug}`}
+                    className="line-clamp-2 text-sm font-semibold leading-5 text-foreground hover:underline"
+                  >
+                    {job.positionName}
+                  </Link>
+                </h3>
                 <p className="mt-1 text-sm font-medium leading-5">{job.university}</p>
                 <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
                   {job.schoolDepartment || "Department not specified"}
@@ -88,15 +116,11 @@ export function JobTable({
             </article>
           );
         })}
-        {jobs.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-            No jobs match the current filters.
-          </div>
-        ) : null}
       </div>
 
       <div data-testid="desktop-job-table" className="hidden overflow-x-auto xl:block">
         <Table className="min-w-[1120px] table-fixed">
+          <caption className="sr-only">{caption}</caption>
           <colgroup>
             <col className={showTrackerAction ? "w-[29%]" : "w-[31%]"} />
             <col className={showTrackerAction ? "w-[31%]" : "w-[36%]"} />
@@ -163,16 +187,6 @@ export function JobTable({
                 </TableRow>
               );
             })}
-            {jobs.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={showTrackerAction ? 6 : 5}
-                  className="py-10 text-center text-muted-foreground"
-                >
-                  No jobs match the current filters.
-                </TableCell>
-              </TableRow>
-            ) : null}
           </TableBody>
         </Table>
       </div>
@@ -211,7 +225,7 @@ function TrackerAction({
       <Button asChild variant="outline" size="sm" className={buttonClassName}>
         <Link href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}>
           <LogIn className="h-4 w-4" />
-          Sign in
+          Sign in to track
         </Link>
       </Button>
     );

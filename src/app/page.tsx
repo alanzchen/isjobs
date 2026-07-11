@@ -82,6 +82,8 @@ export default async function HomePage() {
             jobs={latestJobs}
             currentUser={currentUser}
             trackedApplications={trackedApplications}
+            caption="Recent openings"
+            emptyState={{ title: "No current-season openings yet." }}
           />
         </div>
         <aside className="border-t pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">

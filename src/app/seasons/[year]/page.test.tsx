@@ -12,8 +12,25 @@ vi.mock("@/components/job-filters", () => ({
 }));
 
 vi.mock("@/components/job-table", () => ({
-  JobTable: ({ jobs: visibleJobs }: { jobs: PublicJobRecord[] }) => (
-    <div data-testid="job-table" data-job-count={visibleJobs.length} />
+  JobTable: ({
+    jobs: visibleJobs,
+    caption,
+    emptyState,
+  }: {
+    jobs: PublicJobRecord[];
+    caption?: string;
+    emptyState?: {
+      title: string;
+      action?: { label: string; href: string };
+    };
+  }) => (
+    <div
+      data-testid="job-table"
+      data-job-count={visibleJobs.length}
+      data-caption={caption}
+      data-empty-title={emptyState?.title}
+      data-empty-action-href={emptyState?.action?.href}
+    />
   ),
 }));
 
@@ -111,22 +128,25 @@ describe("SeasonPage", () => {
     render(
       await SeasonPage({
         params: Promise.resolve({ year: "2026" }),
-        searchParams: Promise.resolve({
-          q: "assistant",
-          type: "Assistant Professor",
-          region: "North America",
-          page: "2",
-        }),
+        searchParams: Promise.resolve({ page: "2" }),
       }),
     );
 
     const filters = {
-      q: "assistant",
-      types: ["Assistant Professor"],
-      regions: ["North America"],
+      q: "",
+      types: [],
+      regions: [],
     };
-    expect(screen.getByText("Showing 51–100 of 620 public openings for this season.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Showing 51–100 of 620 public openings for this season.",
+    );
+    expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("status")).toHaveAttribute("aria-atomic", "true");
     expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "50");
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-caption",
+      "2026 Job Market openings",
+    );
     expect(queries.listPublishedJobsPageForSeason).toHaveBeenCalledWith("2026", filters, 2);
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-base-path", "/seasons/2026");
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-filters", JSON.stringify(filters));
@@ -135,7 +155,25 @@ describe("SeasonPage", () => {
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-page-size", "50");
   });
 
-  it("renders a zero-result summary on page 1", async () => {
+  it("renders a filtered result summary", async () => {
+    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({
+      jobs: jobs.slice(0, 50),
+      totalCount: 124,
+    });
+
+    render(
+      await SeasonPage({
+        params: Promise.resolve({ year: "2026" }),
+        searchParams: Promise.resolve({ q: "assistant" }),
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Showing 1–50 of 124 openings matching your filters.",
+    );
+  });
+
+  it("renders an unfiltered zero-result summary on page 1", async () => {
     vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 0 });
 
     render(
@@ -145,8 +183,33 @@ describe("SeasonPage", () => {
       }),
     );
 
-    expect(screen.getByText("0 public openings for this season.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("No public openings for this season.");
     expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "0");
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-empty-title",
+      "No public openings for this season.",
+    );
+  });
+
+  it("renders a filtered zero-result summary with a clear action", async () => {
+    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 0 });
+
+    render(
+      await SeasonPage({
+        params: Promise.resolve({ year: "2026" }),
+        searchParams: Promise.resolve({ region: "Europe" }),
+      }),
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("No openings match your filters.");
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-empty-title",
+      "No openings match your filters.",
+    );
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-empty-action-href",
+      "/seasons/2026",
+    );
   });
 
   it("returns not found for an out-of-range page", async () => {

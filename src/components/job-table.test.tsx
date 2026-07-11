@@ -80,11 +80,17 @@ describe("JobTable", () => {
       />,
     );
 
-    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Job openings" })).toBeInTheDocument();
     expect(screen.getByTestId("mobile-job-list")).toHaveClass("xl:hidden");
     expect(screen.getByTestId("desktop-job-table")).toHaveClass("hidden", "xl:block");
 
     const firstCard = screen.getByTestId("mobile-job-card-job_1");
+    expect(
+      within(firstCard).getByRole("heading", {
+        level: 3,
+        name: "Assistant Professor in Information Systems",
+      }),
+    ).toBeInTheDocument();
     expect(within(firstCard).getByRole("link", { name: "Assistant Professor in Information Systems" })).toHaveAttribute(
       "href",
       "/jobs/assistant-professor-information-systems",
@@ -105,9 +111,39 @@ describe("JobTable", () => {
     expect(within(secondCard).getByRole("button", { name: "Track" })).toBeInTheDocument();
   });
 
-  it("shows a mobile empty state when no jobs match", () => {
-    render(<JobTable jobs={[]} currentUser={user} />);
+  it("renders one actionable empty state without responsive table branches", () => {
+    render(
+      <JobTable
+        jobs={[]}
+        caption="2026 Job Market openings"
+        emptyState={{
+          title: "No openings match your filters.",
+          guidance: "Try removing one or more filters to broaden your search.",
+          action: { label: "Clear all filters", href: "/seasons/2026" },
+        }}
+      />,
+    );
 
-    expect(screen.getByTestId("mobile-job-list")).toHaveTextContent("No jobs match the current filters.");
+    expect(screen.getAllByText("No openings match your filters.")).toHaveLength(1);
+    expect(screen.getByText("Try removing one or more filters to broaden your search.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Clear all filters" })).toHaveAttribute(
+      "href",
+      "/seasons/2026",
+    );
+    expect(screen.queryByTestId("mobile-job-list")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("desktop-job-table")).not.toBeInTheDocument();
+  });
+
+  it("names the unauthenticated tracker link by its action", () => {
+    render(<JobTable jobs={jobs} />);
+
+    expect(
+      within(screen.getByTestId("mobile-job-card-job_1")).getByRole("link", {
+        name: "Sign in to track",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "/sign-in?returnTo=%2Fjobs%2Fassistant-professor-information-systems",
+    );
   });
 });

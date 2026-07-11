@@ -74,6 +74,21 @@ export default async function SeasonPage({
   const basePath = `/seasons/${season.slug}`;
   const firstResult = jobs.length > 0 ? (page - 1) * publicJobsPageSize + 1 : 0;
   const lastResult = firstResult + jobs.length - 1;
+  const hasActiveFilters = Boolean(filters.q || filters.types.length || filters.regions.length);
+  const resultSummary = jobs.length === 0
+    ? hasActiveFilters
+      ? "No openings match your filters."
+      : "No public openings for this season."
+    : hasActiveFilters
+      ? `Showing ${firstResult}–${lastResult} of ${totalCount} openings matching your filters.`
+      : `Showing ${firstResult}–${lastResult} of ${totalCount} public openings for this season.`;
+  const emptyState = hasActiveFilters
+    ? {
+        title: "No openings match your filters.",
+        guidance: "Try removing one or more filters to broaden your search.",
+        action: { label: "Clear all filters", href: basePath },
+      }
+    : { title: "No public openings for this season." };
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
@@ -82,10 +97,13 @@ export default async function SeasonPage({
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold sm:text-3xl">{season.name}</h1>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {jobs.length === 0
-              ? "0 public openings for this season."
-              : `Showing ${firstResult}–${lastResult} of ${totalCount} public openings for this season.`}
+          <p
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="mt-1 text-sm text-muted-foreground"
+          >
+            {resultSummary}
           </p>
           <MaintainerLine seasonName={season.name} maintainers={season.maintainers} />
           {season.description ? (
@@ -122,7 +140,13 @@ export default async function SeasonPage({
         basePath={basePath}
       />
       <div className="mt-4">
-        <JobTable jobs={jobs} currentUser={currentUser} trackedApplications={trackedApplications} />
+        <JobTable
+          jobs={jobs}
+          currentUser={currentUser}
+          trackedApplications={trackedApplications}
+          caption={`${season.name} openings`}
+          emptyState={emptyState}
+        />
         <JobPagination
           basePath={basePath}
           filters={filters}
