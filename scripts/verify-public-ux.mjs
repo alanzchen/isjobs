@@ -13,10 +13,12 @@ assert.ok(browserExecutablePath, "BROWSER_EXECUTABLE_PATH is required");
 const outputDir = path.resolve("tmp/public-ux-verification");
 await mkdir(outputDir, { recursive: true });
 const browser = await chromium.launch({ executablePath: browserExecutablePath, headless: true });
-const identifiedConsoleErrorPatterns = [
-  /eval\(\) is not supported in this environment/i,
-  /hydrated but some attributes of the server[- ]rendered HTML didn't match/i,
-  /hydration (?:failed|mismatch)/i,
+const allowedBrowserErrors = [
+  {
+    source: "console",
+    message: "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    locationPathname: "/favicon.ico",
+  },
 ];
 
 try {
@@ -24,6 +26,7 @@ try {
   await verifyDesktopNavigationAndHistory();
   await verifyHashNavigation();
   await verifyFilterStaging();
+  await verifyNoJavaScriptFilters();
   console.log(`Public UX verification passed; screenshots saved in ${outputDir}`);
 } finally {
   await browser.close();
@@ -31,7 +34,7 @@ try {
 
 async function verifyMobileNavigation() {
   const context = await browser.newContext({ viewport: { width: 430, height: 932 } });
-  const { page, identifiedConsoleErrors } = await createVerifiedPage(context);
+  const { page, browserErrors } = await createVerifiedPage(context);
   await visit(page, "/");
   const seasonHref = await page.getByRole("link", { name: /Browse current season/i }).getAttribute("href");
   assert.ok(seasonHref);
@@ -50,17 +53,22 @@ async function verifyMobileNavigation() {
   const header = await page.locator("header").boundingBox();
   const main = await page.locator("main").boundingBox();
   assert.ok(header && Math.abs(header.y) < 1);
-  assert.ok(main && main.y >= header.height - 1);
-  await captureScreenshot(page, "mobile-season.png", identifiedConsoleErrors);
+  assert.ok(
+    main && Math.abs(main.y - (header.y + header.height)) <= 1,
+    "Mobile main content must begin at the measured header bottom",
+  );
+  await captureScreenshot(page, "mobile-season.png", browserErrors);
   await context.close();
 }
 
 async function verifyDesktopNavigationAndHistory() {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  const { page, identifiedConsoleErrors } = await createVerifiedPage(context);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 600 } });
+  const { page, browserErrors } = await createVerifiedPage(context);
   await visit(page, "/");
   await page.evaluate(() => window.scrollTo(0, 240));
+  await page.waitForFunction(() => window.scrollY > 0);
   const previousScrollY = await page.evaluate(() => window.scrollY);
+  assert.ok(previousScrollY > 0, "Desktop history verification requires a real source scroll position");
   const viewAll = page.getByRole("link", { name: "View all" });
   const seasonHref = await viewAll.getAttribute("href");
   assert.ok(seasonHref);
@@ -110,17 +118,21 @@ async function verifyDesktopNavigationAndHistory() {
       "Every desktop tracker action must remain fully within the table viewport",
     );
   }
-  await captureScreenshot(page, "desktop-season.png", identifiedConsoleErrors);
+  await captureScreenshot(page, "desktop-season.png", browserErrors);
   await page.goBack({ waitUntil: "networkidle" });
   await settle(page);
+  await page.waitForFunction(
+    (expectedScrollY) => Math.abs(window.scrollY - expectedScrollY) <= 1,
+    previousScrollY,
+  );
   assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - previousScrollY) <= 1);
-  await assertNoNextIssues(page, identifiedConsoleErrors);
+  await assertNoNextIssues(page, browserErrors);
   await context.close();
 }
 
 async function verifyHashNavigation() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  const { page, identifiedConsoleErrors } = await createVerifiedPage(context);
+  const { page, browserErrors } = await createVerifiedPage(context);
   await visit(page, "/");
   const seasonHref = await page.getByRole("link", { name: "View all" }).getAttribute("href");
   assert.ok(seasonHref);
@@ -133,15 +145,20 @@ async function verifyHashNavigation() {
     page.getByRole("link", { name: /season maintainers/i }).click(),
   ]);
   await settle(page);
+  const header = await page.locator("header").boundingBox();
   const target = await page.locator("#maintainers").boundingBox();
-  assert.ok(target && target.y >= 57, "Hash target must remain below the header");
-  await assertNoNextIssues(page, identifiedConsoleErrors);
+  assert.ok(header && target);
+  assert.ok(
+    target.y >= header.y + header.height - 1,
+    "Hash target must remain below the current measured header bottom",
+  );
+  await assertNoNextIssues(page, browserErrors);
   await context.close();
 }
 
 async function verifyFilterStaging() {
   const context = await browser.newContext({ viewport: { width: 430, height: 932 } });
-  const { page, identifiedConsoleErrors } = await createVerifiedPage(context);
+  const { page, browserErrors } = await createVerifiedPage(context);
   await visit(page, "/");
   const seasonHref = await page.getByRole("link", { name: /Browse current season/i }).getAttribute("href");
   assert.ok(seasonHref);
@@ -153,7 +170,7 @@ async function verifyFilterStaging() {
   await checkbox.click();
   assert.equal(page.url(), urlBefore);
   assert.equal(await checkbox.evaluate((element) => document.activeElement === element), true);
-  await captureScreenshot(page, "mobile-filters.png", identifiedConsoleErrors);
+  await captureScreenshot(page, "mobile-filters.png", browserErrors);
   await page.getByRole("searchbox", { name: "Search jobs" }).fill("zzzz-unmatched");
   await Promise.all([
     page.waitForURL((url) => url.searchParams.get("q") === "zzzz-unmatched"),
@@ -165,39 +182,91 @@ async function verifyFilterStaging() {
   assert.equal((await status.textContent())?.trim(), "No openings match your filters.");
   const clearFilters = page.getByRole("link", { name: "Clear all filters" });
   assert.equal(await clearFilters.getAttribute("href"), seasonHref);
-  await captureScreenshot(page, "mobile-empty-results.png", identifiedConsoleErrors);
+  await captureScreenshot(page, "mobile-empty-results.png", browserErrors);
+  await context.close();
+}
+
+async function verifyNoJavaScriptFilters() {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: { width: 1440, height: 900 },
+  });
+  const { page, browserErrors } = await createVerifiedPage(context);
+  await page.goto(new URL("/", appUrl).toString(), { waitUntil: "networkidle" });
+  const currentSeasonLink = page
+    .getByRole("navigation", { name: "Desktop" })
+    .locator('a[href^="/seasons/"]')
+    .first();
+  const seasonHref = await currentSeasonLink.getAttribute("href");
+  assert.ok(seasonHref);
+  await Promise.all([
+    page.waitForURL((url) => url.pathname === seasonHref),
+    currentSeasonLink.click(),
+  ]);
+  await page.waitForLoadState("networkidle");
+  const search = page.getByRole("searchbox", { name: "Search jobs", includeHidden: true });
+  assert.equal(
+    await search.isVisible(),
+    true,
+    "The server-rendered GET filter form must be visible without JavaScript",
+  );
+  assert.equal(await page.locator("#job-filter-disclosure").isVisible(), false);
+  await search.fill("Minnesota");
+  await Promise.all([
+    page.waitForURL((url) => url.searchParams.get("q") === "Minnesota"),
+    page.getByRole("button", { name: "Show results" }).click(),
+  ]);
+  const filteredUrl = new URL(page.url());
+  assert.equal(filteredUrl.searchParams.get("q"), "Minnesota");
+  assert.equal(filteredUrl.searchParams.has("page"), false);
+  const expectedStatus = "Showing 1–1 of 1 openings matching your filters.";
+  const status = page.getByRole("status").filter({ hasText: expectedStatus });
+  await status.waitFor({ state: "visible" });
+  assert.equal((await status.textContent())?.trim(), expectedStatus);
+  await assertNoNextIssues(page, browserErrors);
   await context.close();
 }
 
 async function createVerifiedPage(context) {
   const page = await context.newPage();
-  const identifiedConsoleErrors = [];
+  const browserErrors = [];
+  page.on("pageerror", (error) => {
+    browserErrors.push({
+      source: "pageerror",
+      message: error.message,
+      stack: error.stack ?? "",
+      locationUrl: "",
+    });
+  });
   page.on("console", (message) => {
-    if (
-      message.type() === "error" &&
-      identifiedConsoleErrorPatterns.some((pattern) => pattern.test(message.text()))
-    ) {
-      identifiedConsoleErrors.push(message.text());
+    if (message.type() === "error") {
+      browserErrors.push({
+        source: "console",
+        message: message.text(),
+        stack: "",
+        locationUrl: message.location().url,
+      });
     }
   });
-  return { page, identifiedConsoleErrors };
+  return { page, browserErrors };
 }
 
-async function captureScreenshot(page, fileName, identifiedConsoleErrors) {
-  await assertNoNextIssues(page, identifiedConsoleErrors);
+async function captureScreenshot(page, fileName, browserErrors) {
+  await assertNoNextIssues(page, browserErrors);
   await page.screenshot({
     path: path.join(outputDir, fileName),
     animations: "disabled",
     caret: "initial",
   });
-  await assertNoNextIssues(page, identifiedConsoleErrors);
+  await assertNoNextIssues(page, browserErrors);
 }
 
-async function assertNoNextIssues(page, identifiedConsoleErrors) {
+async function assertNoNextIssues(page, browserErrors) {
+  const unexpectedBrowserErrors = browserErrors.filter((error) => !isAllowedBrowserError(error));
   assert.deepEqual(
-    identifiedConsoleErrors,
+    unexpectedBrowserErrors,
     [],
-    `React/Next runtime errors must be absent:\n${identifiedConsoleErrors.join("\n")}`,
+    `Unexpected browser errors must be absent:\n${unexpectedBrowserErrors.map(formatBrowserError).join("\n")}`,
   );
   const visibleIssueBadges = page.locator(
     'nextjs-portal [data-next-badge][data-error="true"]:visible',
@@ -208,6 +277,29 @@ async function assertNoNextIssues(page, identifiedConsoleErrors) {
     0,
     `Next dev overlay issues must be absent: ${issueCounts.join(", ")}`,
   );
+}
+
+function isAllowedBrowserError(error) {
+  return allowedBrowserErrors.some((allowedError) => {
+    if (error.source !== allowedError.source || error.message !== allowedError.message) {
+      return false;
+    }
+    try {
+      const location = new URL(error.locationUrl);
+      return (
+        location.origin === appUrl.origin &&
+        location.pathname === allowedError.locationPathname &&
+        location.search === "" &&
+        location.hash === ""
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
+function formatBrowserError(error) {
+  return [error.source, error.locationUrl, error.message, error.stack].filter(Boolean).join(" | ");
 }
 
 async function visit(page, pathname) {

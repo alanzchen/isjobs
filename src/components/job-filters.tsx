@@ -38,12 +38,21 @@ export function JobFilters({
   };
   const activeCount = filters.types.length + filters.regions.length + (filters.q.trim() ? 1 : 0);
   const defaultName = generateJobFilterName(filters);
+  const appliedFilterHref = buildJobFilterHref(filters, basePath);
 
   return (
     <section className="rounded-md border bg-card">
+      <noscript>
+        <style>{`
+          #job-filter-disclosure { display: none !important; }
+          #job-filter-panel[hidden] { display: block !important; }
+          body > [hidden]:has(#job-filter-panel) { display: contents !important; }
+        `}</style>
+      </noscript>
       <div className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Button
+            id="job-filter-disclosure"
             type="button"
             variant="outline"
             className="shrink-0"
@@ -83,7 +92,7 @@ export function JobFilters({
       <SavedFilters filters={savedFilters} basePath={basePath} />
 
       <div id="job-filter-panel" hidden={!open} className="border-t">
-        <form action={basePath} method="get" className="grid gap-3 px-3 py-3">
+        <form key={appliedFilterHref} action={basePath} method="get" className="grid gap-3 px-3 py-3">
           <div className="grid gap-2 lg:grid-cols-[1fr_auto] lg:items-start">
             <div className="relative">
               <label htmlFor="job-search" className="sr-only">Search jobs</label>

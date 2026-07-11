@@ -51,6 +51,41 @@ describe("JobFilters", () => {
     expect(screen.getByRole("button", { name: "Show results" })).toBeInTheDocument();
   });
 
+  it("resets staged controls when applied URL filters change", () => {
+    const { rerender } = render(
+      <JobFilters
+        basePath="/seasons/2025"
+        q="systems"
+        types={["Assistant Professor"]}
+        regions={["Europe"]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), {
+      target: { value: "stale draft" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Assistant Professor" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Associate Professor" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Europe" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Asia" }));
+
+    rerender(
+      <JobFilters
+        basePath="/seasons/2025"
+        q="analytics"
+        types={["Teaching Faculty"]}
+        regions={["North America"]}
+      />,
+    );
+
+    const form = screen.getByRole("searchbox", { name: "Search jobs" }).closest("form");
+    expect(Array.from(new FormData(form!).entries())).toEqual([
+      ["q", "analytics"],
+      ["type", "Teaching Faculty"],
+      ["region", "North America"],
+    ]);
+  });
+
   it("preserves the season base path in saved-filter mutations", () => {
     const { container } = render(
       <JobFilters
