@@ -23,6 +23,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    appNewScrollHandler: true,
+  },
   async headers() {
     return [
       {

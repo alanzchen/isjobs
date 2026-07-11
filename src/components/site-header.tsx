@@ -39,7 +39,7 @@ export function SiteHeader({
             activeClassName="bg-accent text-foreground"
             exact
           >
-            Past Seasons
+            Seasons
           </ActiveLink>
           {user ? (
             <>

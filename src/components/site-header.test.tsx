@@ -33,14 +33,25 @@ describe("SiteHeader", () => {
       "href",
       "/seasons/2025",
     );
-    expect(within(menu).getByRole("link", { name: "Past Seasons" })).toHaveAttribute("href", "/seasons");
+    expect(within(menu).getByRole("link", { name: "Seasons" })).toHaveAttribute("href", "/seasons");
     expect(within(menu).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
     await waitFor(() => {
       expect(within(menu).getByRole("button", { name: "Close menu" })).toHaveFocus();
     });
     expect(screen.queryByRole("button", { name: "Close menu backdrop" })).not.toBeInTheDocument();
 
-    fireEvent.click(within(menu).getByRole("button", { name: "Close menu" }));
+    const seasonLink = within(menu).getByRole("link", { name: "2025 Jobs" });
+    seasonLink.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(seasonLink);
+    expect(screen.queryByRole("dialog", { name: "Site menu" })).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    const reopenedMenu = screen.getByRole("dialog", { name: "Site menu" });
+    await waitFor(() => {
+      expect(within(reopenedMenu).getByRole("button", { name: "Close menu" })).toHaveFocus();
+    });
+    fireEvent.click(within(reopenedMenu).getByRole("button", { name: "Close menu" }));
 
     expect(screen.queryByRole("dialog", { name: "Site menu" })).not.toBeInTheDocument();
     await waitFor(() => expect(trigger).toHaveFocus());
@@ -52,7 +63,7 @@ describe("SiteHeader", () => {
 
     expect(
       within(screen.getByRole("navigation", { name: "Desktop" })).getByRole("link", {
-        name: "Past Seasons",
+        name: "Seasons",
       }),
     ).toHaveAttribute("href", "/seasons");
   });
@@ -78,15 +89,15 @@ describe("SiteHeader", () => {
       "aria-current",
       "page",
     );
-    expect(within(desktopNav).getByRole("link", { name: "Past Seasons" })).not.toHaveAttribute("aria-current");
+    expect(within(desktopNav).getByRole("link", { name: "Seasons" })).not.toHaveAttribute("aria-current");
   });
 
-  it("marks Past Seasons active only on the season archive page", () => {
+  it("marks Seasons active only on the season archive page", () => {
     navigationState.pathname = "/seasons";
     render(<SiteHeader currentSeasonSlug="2025" />);
 
     const desktopNav = screen.getByRole("navigation", { name: "Desktop" });
-    expect(within(desktopNav).getByRole("link", { name: "Past Seasons" })).toHaveAttribute(
+    expect(within(desktopNav).getByRole("link", { name: "Seasons" })).toHaveAttribute(
       "aria-current",
       "page",
     );

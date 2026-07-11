@@ -15,6 +15,7 @@
     "db:migrations:check": "node scripts/migrate.mjs --check",
     "db:seed": "node --env-file=.env.local scripts/seed.mjs",
     "screenshots": "node --env-file=.env.local scripts/capture-screenshots.mjs",
+    "verify:ux": "node scripts/verify-public-ux.mjs",
     "test": "vitest run",
     "test:integration:db": "RUN_DB_INTEGRATION=1 vitest run src/lib/db/queries.integration.test.ts",
     "test:watch": "vitest",

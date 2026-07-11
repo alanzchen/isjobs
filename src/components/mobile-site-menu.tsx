@@ -67,7 +67,7 @@ export function MobileSiteMenu({
               {currentJobsLabel}
             </MobileNavLink>
             <MobileNavLink href="/seasons" exact onNavigate={() => setOpen(false)}>
-              Past Seasons
+              Seasons
             </MobileNavLink>
             {user ? (
               <MobileNavLink href="/dashboard" onNavigate={() => setOpen(false)}>
