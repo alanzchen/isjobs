@@ -180,10 +180,13 @@ const printReport = (stdout, report) => {
   stdout(`${JSON.stringify(report, null, 2)}\n`);
 };
 
-export const runHistoryImportCli = async ({ args, env = process.env, createSql = postgres, stdout = (value) => process.stdout.write(value) } = {}) => {
+export const runHistoryImportCli = async ({ args, env = process.env, createSql = postgres, stdout = (value) => process.stdout.write(value), overrides } = {}) => {
   if (typeof stdout !== "function") throw new Error("stdout must be a function");
   const options = parseHistoryImportArgs(args ?? process.argv.slice(2));
-  const plan = await loadHistoryImportPlan({ snapshotDirectory: options.snapshotDirectory, overrides: await reviewedOverrides() });
+  const plan = await loadHistoryImportPlan({
+    snapshotDirectory: options.snapshotDirectory,
+    overrides: overrides ?? await reviewedOverrides(),
+  });
   if (options.mode === "dry-run") {
     const report = dryRunReport(plan);
     printReport(stdout, report);

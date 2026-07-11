@@ -37,7 +37,45 @@ const expectedRecordOverrides = {
   recYR6pRq7pXqd0xF: { url: "https://get.isjobs.xyz/Database-25-26" },
   recYmHbq2etZwd1pW: { url: "https://get.isjobs.xyz/Database-25-26" },
   recX7BUNvLr3au7xB: { url: "https://get.isjobs.xyz/Database-24-25" },
+  rec5gt1UNXgGh3QaP: { region: "Middle East" },
+  recqWqBn2z4TEQ40i: { region: "Middle East" },
+  recaEBA8drXVr6T8p: { region: "Oceania" },
+  recbFhlFc0PYACWON: { region: "Oceania" },
+  recJ8rdpaNrvpqucj: { region: "Middle East" },
+  recjvUVR9f6oikwOY: { region: "Middle East" },
+  recy8CL8tghKSL2J3: { region: "Middle East" },
+  recsqC5cI0teZhXlV: { region: "Middle East" },
+  recy5SiF84YCYjXKZ: { region: "Oceania" },
+  recRu2wVqUjECriXs: { region: "Oceania" },
+  rec03h8emOi310sw0: { university: "Carnegie Mellon University in Qatar", region: "Middle East" },
+  recuvtEPizXZXR2nN: { region: "Europe" },
+  recyzbUWNU1MISO5L: { region: "Oceania" },
+  rec7G8evmdR8uk4qf: { region: "Oceania" },
+  rec47BDWbCZ7HDkcQ: { region: "Oceania" },
+  rec48RiwTv6kPjj9Q: { region: "Asia" },
+  recfebyL9s8gzDPa1: { region: "Middle East" },
+  recg2QkykCBZ9degW: { region: "Middle East" },
+  reccjXg2ZBeMMNij4: { region: "Middle East" },
+  recp307U2MO6btvbf: { region: "Middle East" },
+  recspUbK83lyhgvE4: { region: "Oceania" },
+  recNeOucJWXgVxy3V: { region: "Oceania" },
+  recjuWt8zGLcw2rRZ: { region: "Middle East" },
+  recVao0atqdNXObiR: { region: "Africa" },
+  recsdJL3hAilQyW96: { region: "Europe" },
+  rechRDPm71hqlkOw6: { region: "Europe" },
+  recRfCkLm8DIgs9yh: { region: "North America" },
+  recUfpMqeO9RxbyhM: {
+    position: "Assistant / Associate / Full Professors in Business, Economics, Social Sciences, Humanities, Arts Management, and Wine & Spirits Business",
+  },
+  rec20de8tK72oxfP7: {
+    position: "Postdoctoral Scholar Pool – Information Systems & Analytics",
+  },
 };
+
+const reviewedRecordOverrides = (...recordIds) => ({
+  records: Object.fromEntries(recordIds.map((recordId) => [recordId, reviewedOverrides.records[recordId]])),
+  institutions: {},
+});
 
 const archiveRow = (recordId, fields = {}) => ({
   createdTime: "2024-02-03T04:05:06.000Z",
@@ -86,7 +124,7 @@ describe("Airtable history source configuration", () => {
     ]);
   });
 
-  it("loads every reviewed malformed-URL override exactly and normalizes a malformed source URL through its record override", () => {
+  it("loads every reviewed source correction exactly and applies URL, institution, region, and position overrides", () => {
     expect(reviewedOverrides).toEqual({ records: expectedRecordOverrides, institutions: {} });
     for (const override of Object.values(expectedRecordOverrides)) {
       if (override.url) expect(new URL(override.url).protocol).toMatch(/^https?:$/u);
@@ -99,17 +137,58 @@ describe("Airtable history source configuration", () => {
           url: "Please contact the department for application instructions",
         })],
       }),
-      overrides: reviewedOverrides,
+      overrides: reviewedRecordOverrides("recNV08GOUfXK7vX5"),
     });
 
     expect(plan.jobs.find((job) => job.recordIds.includes("recNV08GOUfXK7vX5"))).toMatchObject({
       university: "Massachusetts Institute of Technology",
       canonicalUrl: "https://get.isjobs.xyz/Database-23-24",
     });
+
+    const corrected = normalizeHistorySnapshots({
+      snapshots: snapshots({
+        "2023": [
+          archiveRow("rec03h8emOi310sw0", {
+            university: "Carnegie Mellon University",
+            region: "Asia",
+            url: "http://apply.interfolio.com/133719",
+          }),
+          archiveRow("recM52rfInVz9llgw", {
+            university: "Carnegie Mellon University in Qatar",
+            region: "Middle East",
+            url: "https://jobs.example.edu/cmuq",
+          }),
+        ],
+        "2024": [archiveRow("rec20de8tK72oxfP7", {
+          position: "Postdoctoral Scholar Pool - Information Systems & Analytics with an overlong parenthetical source description",
+          university: "Texas State University",
+          url: "https://jobs.example.edu/texas-state-postdoc",
+        })],
+      }),
+      overrides: reviewedRecordOverrides("rec03h8emOi310sw0", "rec20de8tK72oxfP7"),
+    });
+
+    expect(corrected.jobs.find((job) => job.recordIds.includes("rec03h8emOi310sw0"))).toMatchObject({
+      university: "Carnegie Mellon University in Qatar",
+      region: "Middle East",
+    });
+    expect(corrected.universities.find((university) => university.name === "Carnegie Mellon University in Qatar")).toMatchObject({
+      region: "Middle East",
+    });
+    expect(corrected.jobs.find((job) => job.recordIds.includes("rec20de8tK72oxfP7"))).toMatchObject({
+      position: "Postdoctoral Scholar Pool – Information Systems & Analytics",
+    });
   });
 });
 
 describe("Airtable history normalization", () => {
+  it("rejects record overrides that do not match a captured Airtable record", () => {
+    expect(() => normalizeHistorySnapshots({
+      snapshots: snapshots(),
+      overrides: { records: { recMissing: { region: "Europe" } }, institutions: {} },
+    })).toThrow("record override recMissing does not match a snapshot record");
+  });
+
   it("normalizes institution whitespace and retains distinct source spellings as aliases", () => {
     expect(normalizeInstitutionName("  Santa   Clara University ")).toBe("Santa Clara University");
 

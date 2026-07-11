@@ -284,6 +284,9 @@ describe("transactional Airtable history database adapter", () => {
     expect(aliasReconcile).toContain("lower(aliases.alias) in(select name from expected)");
     expect(aliasReconcile).toContain("select * from expected except select * from actual");
     expect(aliasReconcile).not.toContain("select * from actual except select * from expected");
+    const reconcile = database.events.find(({ marker }) => marker === "reconcile").query;
+    expect(reconcile).not.toMatch(/\), select kind,detail/u);
+    expect(reconcile).toMatch(/\) select kind,detail/u);
     for (const marker of ["aliases", "jobs", "reconcile_job_fields", "reconcile_alias_fields"]) {
       expect(database.events.find((event) => event.marker === marker).query)
         .toContain("union select current.id,current.name from university_aliases aliases");
@@ -299,6 +302,26 @@ describe("transactional Airtable history database adapter", () => {
       "recDuplicateA", "recDuplicateB",
     ]));
     expect(provenance.every((row) => Object.keys(row.rawRow).sort().join(",") === "createdTime,deadline,position,recordId,region,school,schoolDepartment,startDate,tenureTrack,type,university,url")).toBe(true);
+  });
+
+  it("binds serialized JSON as text before PostgreSQL parses it as jsonb", async () => {
+    const applyDatabase = recordingSql(defaultResponses());
+    await applyHistoryImport({
+      sql: applyDatabase.sql,
+      plan: databasePlan(),
+      expectedManifestSha256: manifestSha256,
+      confirmation: "IMPORT_VERIFIED_AIRTABLE_HISTORY",
+    });
+    const inspectDatabase = recordingSql(defaultResponses());
+    await inspectHistoryImport({ sql: inspectDatabase.sql, plan: databasePlan() });
+
+    const serializedJsonQueries = [...applyDatabase.events, ...inspectDatabase.events]
+      .filter(({ parameters }) => typeof parameters?.[0] === "string" && /^[\[{]/u.test(parameters[0]));
+    expect(serializedJsonQueries.length).toBeGreaterThan(0);
+    for (const { query } of serializedJsonQueries) {
+      expect(query).not.toMatch(/\$1::jsonb/u);
+      expect(query).toContain("$1::text::jsonb");
+    }
   });
 
   it("reports a second apply as an idempotent insert no-op", async () => {

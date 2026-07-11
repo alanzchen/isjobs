@@ -33,6 +33,7 @@ const knownRegions = new Set([
   "Africa",
   "Asia",
   "Europe",
+  "Middle East",
   "North America",
   "Oceania",
   "South America",
@@ -171,6 +172,9 @@ export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}
     assertSanitizedArchiveRow(row);
     return { ...row, season: snapshot.slug };
   }));
+  const snapshotRecordIds = new Set(allRows.map((row) => row.recordId));
+  const unmatchedRecordOverride = Object.keys(records).sort(compareText).find((recordId) => !snapshotRecordIds.has(recordId));
+  if (unmatchedRecordOverride) throw new Error(`record override ${unmatchedRecordOverride} does not match a snapshot record`);
 
   for (const row of allRows) {
     const { recordId, season, createdTime, ...fields } = row;
@@ -183,19 +187,19 @@ export const normalizeHistorySnapshots = ({ snapshots, overrides = { records: {}
     const selectedInstitution = recordOverride.university ?? fieldInstitution;
     const overriddenInstitution = institutions[institutionKey(selectedInstitution)] ?? selectedInstitution;
     const university = required(overriddenInstitution, recordId, "University");
+    const region = normalizedRegion(recordOverride.region ?? fields.region, recordId);
     const key = institutionKey(university);
     const existingUniversity = universitiesByKey.get(key);
     if (!existingUniversity) {
-      universitiesByKey.set(key, { name: university, key, region: normalizedRegion(fields.region, recordId) });
-    } else if (existingUniversity.region !== normalizedRegion(fields.region, recordId)) {
+      universitiesByKey.set(key, { name: university, key, region });
+    } else if (existingUniversity.region !== region) {
       throw new Error(`${recordId}: ${university} has conflicting regions`);
     }
-    const position = required(fields.position, recordId, "Position");
+    const position = required(recordOverride.position ?? fields.position, recordId, "Position");
     const sourceTypes = fields.type;
     if (!sourceTypes.length || sourceTypes.some((type) => !cleanText(type))) required("", recordId, "Type");
     const types = mapJobTypes(sourceTypes);
     const tenureTrack = normalizedTenureTrack(fields.tenureTrack, recordId);
-    const region = normalizedRegion(fields.region, recordId);
     const deadline = normalizeDate(fields.deadline, recordId, "Deadline");
     const canonicalUrl = canonicalizeUrl(recordOverride.url ?? fields.url, recordId);
     const createdAt = normalizeDate(createdTime, recordId, "createdTime", { required: true });

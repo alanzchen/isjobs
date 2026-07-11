@@ -44,6 +44,8 @@ const canonicalJson = (value) => {
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const temporaryDirectories = [];
+const noOverrides = Object.freeze({ records: Object.freeze({}), institutions: Object.freeze({}) });
+const runTestHistoryImportCli = (options) => runHistoryImportCli({ ...options, overrides: noOverrides });
 
 const unsignedManifest = (manifest) => {
   const unsigned = { ...manifest };
@@ -127,7 +129,7 @@ describe("Airtable history import manifest and CLI", () => {
     let databaseCalls = 0;
     const output = [];
 
-    const report = await runHistoryImportCli({
+    const report = await runTestHistoryImportCli({
       args: ["--snapshot-dir", directory],
       env: {},
       createSql: () => {
@@ -140,6 +142,15 @@ describe("Airtable history import manifest and CLI", () => {
     expect(report).toMatchObject({ mode: "dry-run", manifestSha256: manifest.manifestSha256, sourceRecordCount: 1858, unresolvedCount: 0 });
     expect(databaseCalls).toBe(0);
     expect(output).toEqual([`${JSON.stringify(report, null, 2)}\n`]);
+  });
+
+  it("loads reviewed overrides by default and rejects snapshots that do not contain their records", async () => {
+    const { directory } = await writeArchive();
+    await expect(runHistoryImportCli({
+      args: ["--snapshot-dir", directory],
+      env: {},
+      stdout: () => {},
+    })).rejects.toThrow("record override");
   });
 
   it("rejects unknown, duplicate, and conflicting CLI arguments", () => {
@@ -171,13 +182,13 @@ describe("Airtable history import manifest and CLI", () => {
 
   it("requires DATABASE_URL for apply and inspection but not offline dry-run", async () => {
     const { directory, manifest } = await writeArchive();
-    await expect(runHistoryImportCli({
+    await expect(runTestHistoryImportCli({
       args: ["--snapshot-dir", directory, "--apply", "--manifest-sha256", manifest.manifestSha256],
       env: { ALLOW_ISJOBS_HISTORY_IMPORT: "IMPORT_VERIFIED_AIRTABLE_HISTORY" },
       createSql: () => { throw new Error("must validate before creating sql"); },
       stdout: () => {},
     })).rejects.toThrow("DATABASE_URL is required");
-    await expect(runHistoryImportCli({
+    await expect(runTestHistoryImportCli({
       args: ["--snapshot-dir", directory, "--inspect"],
       env: {},
       createSql: () => { throw new Error("must validate before creating sql"); },
@@ -327,7 +338,7 @@ describe("Airtable history import manifest and CLI", () => {
       [{ DATABASE_URL: "postgres://example.invalid/isjobs" }, manifest.manifestSha256, "ALLOW_ISJOBS_HISTORY_IMPORT"],
       [{ DATABASE_URL: "postgres://example.invalid/isjobs", ALLOW_ISJOBS_HISTORY_IMPORT: "IMPORT_VERIFIED_AIRTABLE_HISTORY" }, "f".repeat(64), "Manifest SHA-256 does not match"],
     ]) {
-      await expect(runHistoryImportCli({
+      await expect(runTestHistoryImportCli({
         args: ["--snapshot-dir", directory, "--apply", "--manifest-sha256", hash],
         env,
         createSql,
@@ -348,7 +359,7 @@ describe("Airtable history import manifest and CLI", () => {
       [["--snapshot-dir", directory, "--inspect"], { DATABASE_URL: "postgres://example.invalid/isjobs" }],
       [["--snapshot-dir", directory, "--apply", "--manifest-sha256", manifest.manifestSha256], { DATABASE_URL: "postgres://example.invalid/isjobs", ALLOW_ISJOBS_HISTORY_IMPORT: "IMPORT_VERIFIED_AIRTABLE_HISTORY" }],
     ]) {
-      await expect(runHistoryImportCli({ args, env, createSql, stdout: null })).rejects.toThrow("stdout must be a function");
+      await expect(runTestHistoryImportCli({ args, env, createSql, stdout: null })).rejects.toThrow("stdout must be a function");
     }
     expect(databaseCalls).toBe(0);
   });
@@ -383,7 +394,7 @@ describe("Airtable history import manifest and CLI", () => {
       end: async () => { ended += 1; },
     };
 
-    const report = await runHistoryImportCli({
+    const report = await runTestHistoryImportCli({
       args: ["--snapshot-dir", directory, "--inspect"],
       env: { DATABASE_URL: "postgres://example.invalid/isjobs" },
       createSql: () => sql,
@@ -407,7 +418,7 @@ describe("Airtable history import manifest and CLI", () => {
       end: async () => { ended += 1; },
     };
 
-    await expect(runHistoryImportCli({
+    await expect(runTestHistoryImportCli({
       args: ["--snapshot-dir", directory, "--apply", "--manifest-sha256", manifest.manifestSha256],
       env: { DATABASE_URL: "postgres://example.invalid/isjobs", ALLOW_ISJOBS_HISTORY_IMPORT: "IMPORT_VERIFIED_AIRTABLE_HISTORY" },
       createSql: () => sql,
