@@ -183,7 +183,7 @@ export async function listPublishedJobsPageForSeason(
       )
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-    order by jobs.deadline nulls last, jobs.created_at desc
+    order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
     limit ${publicJobsPageSize}
     offset ${offset}
   `;

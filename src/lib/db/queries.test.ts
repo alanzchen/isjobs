@@ -89,6 +89,9 @@ describe("db queries", () => {
 
     const call = db.calls[0];
     expect(call.query).toContain("count(*) over()");
+    expect(call.query).toContain(
+      "order by jobs.deadline nulls last, jobs.created_at desc, jobs.id",
+    );
     expect(call.query).toContain("limit");
     expect(call.query).toContain("offset");
     expect(call.values.slice(-2)).toEqual([50, 50]);
