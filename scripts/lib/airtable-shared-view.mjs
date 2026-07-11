@@ -26,7 +26,7 @@ const responseJson = async (response, context) => {
 };
 
 const parseBootstrap = (html) => {
-  const urlMatch = html.match(/urlWithParams\s*=\s*("(?:[^"\\]|\\.)*")/u);
+  const urlMatch = html.match(/urlWithParams\s*(?:=|:)\s*("(?:[^"\\]|\\.)*")/u);
   const headersMatch = html.match(/var\s+headers\s*=\s*(\{.*?\})\s*;/su);
   if (!urlMatch || !headersMatch) throw new Error("Shared-view bootstrap metadata is missing");
   let url;

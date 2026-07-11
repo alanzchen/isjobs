@@ -100,6 +100,7 @@ const completeArchive = () => [
 ];
 
 const embedHtml = "<script>var urlWithParams = \"https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData\"; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
+const embedHtmlWithColonProperty = "<script>var bootstrap = { urlWithParams: \"https:\\u002F\\u002Fairtable.example\\u002Fv0.3\\u002Fview\\u002FshrSynthetic\\u002FreadSharedViewData\" }; var headers = {\"x-airtable-application-id\":\"appSynthetic\",\"x-airtable-accept-msgpack\":\"true\",\"x-custom\":\"synthetic\"};</script>";
 
 const response = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -176,11 +177,11 @@ afterEach(async () => {
 });
 
 describe("public Airtable shared-view acquisition", () => {
-  it("decodes bootstrap metadata, sanitizes headers, and emits approved fields", async () => {
+  it("decodes live colon-form bootstrap metadata, sanitizes headers, and emits approved fields", async () => {
     const calls = [];
     const fetchImpl = async (url, options = {}) => {
       calls.push({ url, options });
-      return calls.length === 1 ? new Response(embedHtml) : response(payload());
+      return calls.length === 1 ? new Response(embedHtmlWithColonProperty) : response(payload());
     };
 
     const snapshot = await readPublicSharedView(source, { fetchImpl });
