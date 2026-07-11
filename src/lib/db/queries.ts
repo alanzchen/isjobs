@@ -45,6 +45,8 @@ export type JobFilters = PublicJobFilters & { limit?: number };
 
 const defaultPublicJobLimit = 500;
 export const maximumPublicJobLimit = 1000;
+export const publicJobsPageSize = 50;
+export type PublishedJobsPage = { jobs: PublicJobRecord[]; totalCount: number };
 
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
 type ModerationAction = "approve" | "archive" | "reject";
@@ -138,6 +140,57 @@ export async function listPublishedJobsForSeason(
   filters: Omit<JobFilters, "seasonSlug"> = {},
 ): Promise<PublicJobRecord[]> {
   return listPublishedJobs({ ...filters, seasonSlug });
+}
+
+export async function listPublishedJobsPageForSeason(
+  seasonSlug: string,
+  filters: Omit<JobFilters, "seasonSlug" | "limit">,
+  page: number,
+): Promise<PublishedJobsPage> {
+  const offset = (page - 1) * publicJobsPageSize;
+  if (shouldUseSampleData()) {
+    const matchingJobs = filterPublishedJobs(sampleJobs, { ...filters, seasonSlug });
+    return {
+      jobs: matchingJobs.slice(offset, offset + publicJobsPageSize).map(toPublicJobRecord),
+      totalCount: matchingJobs.length,
+    };
+  }
+
+  const sql = getSql();
+  const normalizedSeasonSlug = seasonSlug.trim() || null;
+  const query = filters.q?.trim() || null;
+  const types = filters.types ?? [];
+  const regions = filters.regions ?? [];
+  const rows = await sql`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region,
+      count(*) over()::integer as total_count
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where jobs.status = 'published'
+      and (${normalizedSeasonSlug}::text is null or seasons.slug = ${normalizedSeasonSlug})
+      and (
+        ${query}::text is null
+        or to_tsvector(
+          'english',
+          jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+        ) @@ websearch_to_tsquery('english', ${query})
+      )
+      and (${types.length} = 0 or jobs.job_types && ${types}::text[])
+      and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
+    order by jobs.deadline nulls last, jobs.created_at desc
+    limit ${publicJobsPageSize}
+    offset ${offset}
+  `;
+  return {
+    jobs: rows.map(mapJob).map(toPublicJobRecord),
+    totalCount: Number(rows[0]?.total_count ?? 0),
+  };
 }
 
 export async function listUniversityOptions(query = ""): Promise<UniversityOption[]> {

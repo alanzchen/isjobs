@@ -11,11 +11,12 @@ const db = vi.hoisted(() => ({
   beginCalls: 0,
   calls: [] as Array<{ query: string; values: unknown[]; transaction: boolean }>,
   rowQueue: [] as Array<Array<Record<string, unknown>>>,
+  useSampleData: false,
 }));
 
 vi.mock("@/lib/db/client", () => ({
   hasDatabaseUrl: () => true,
-  shouldUseSampleData: () => false,
+  shouldUseSampleData: () => db.useSampleData,
   getSql: () => {
     const makeSql = (transaction: boolean): MockSql => {
       const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -37,6 +38,7 @@ describe("db queries", () => {
     db.beginCalls = 0;
     db.calls = [];
     db.rowQueue = [];
+    db.useSampleData = false;
   });
 
   it("qualifies and publication-scopes the public job slug lookup", async () => {
@@ -71,6 +73,35 @@ describe("db queries", () => {
     expect(call.query).toContain("coalesce(universities.region, jobs.region) = any");
     expect(call.query).toContain("limit");
     expect(call.values).toContain(25);
+  });
+
+  it("pages a filtered season query and returns the total match count", async () => {
+    db.rowQueue = [[makeJobRow({ total_count: 620 })]];
+    const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
+
+    await expect(
+      listPublishedJobsPageForSeason(
+        "2023",
+        { q: "information systems", types: ["Assistant Professor"], regions: ["Europe"] },
+        2,
+      ),
+    ).resolves.toMatchObject({ totalCount: 620, jobs: [{ id: "job_1" }] });
+
+    const call = db.calls[0];
+    expect(call.query).toContain("count(*) over()");
+    expect(call.query).toContain("limit");
+    expect(call.query).toContain("offset");
+    expect(call.values.slice(-2)).toEqual([50, 50]);
+  });
+
+  it("counts filtered sample jobs before slicing without querying SQL", async () => {
+    db.useSampleData = true;
+    const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
+
+    await expect(
+      listPublishedJobsPageForSeason("2026", { regions: ["Europe"] }, 1),
+    ).resolves.toMatchObject({ totalCount: 1, jobs: [{ id: "sample_3" }] });
+    expect(db.calls).toEqual([]);
   });
 
   it("loads existing job identities only for the candidate season", async () => {
