@@ -52,7 +52,12 @@ describe("JobDetailPage", () => {
     const updatedAt = screen.getByText("Jul 9, 2026");
     expect(updatedAt).toHaveAttribute("datetime", job.updatedAt);
     expect(updatedAt.parentElement).toHaveTextContent("Updated Jul 9, 2026");
-    expect(screen.getByRole("link", { name: "Original posting" })).toHaveAttribute("href", job.url);
+    expect(
+      screen.getByRole("link", { name: /Open posting \(opens in a new tab\)/i }),
+    ).toHaveAttribute("href", job.url);
+    expect(
+      screen.getByRole("link", { name: /Original posting \(opens in a new tab\)/i }),
+    ).toHaveAttribute("href", job.url);
     expect(screen.getByRole("link", { name: /season maintainers/i })).toHaveAttribute(
       "href",
       "/seasons/2026#maintainers",

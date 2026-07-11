@@ -19,7 +19,7 @@
     --destructive: 0 67% 43%;
     --destructive-foreground: 0 0% 100%;
     --border: 214 18% 84%;
-    --input: 214 18% 84%;
+    --input: 214 18% 58%;
     --ring: 214 54% 36%;
     --radius: 0.45rem;
   }
@@ -40,7 +40,7 @@
     --destructive: 0 62% 48%;
     --destructive-foreground: 0 0% 100%;
     --border: 218 12% 25%;
-    --input: 218 12% 25%;
+    --input: 218 12% 44%;
     --ring: 205 66% 62%;
   }
 

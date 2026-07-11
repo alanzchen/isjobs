@@ -60,8 +60,14 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
               signedIn={Boolean(currentUser)}
             />
             <Button asChild variant="outline" className="w-full sm:w-auto">
-              <a href={job.url} target="_blank" rel="noreferrer">
-                Open posting <ExternalLink className="h-4 w-4" />
+              <a
+                href={job.url}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Open posting (opens in a new tab)"
+              >
+                Open posting<span className="sr-only"> (opens in a new tab)</span>{" "}
+                <ExternalLink className="h-4 w-4" />
               </a>
             </Button>
           </div>
@@ -89,9 +95,10 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
               href={job.url}
               target="_blank"
               rel="noreferrer"
+              aria-label="Original posting (opens in a new tab)"
               className="font-medium text-primary hover:underline"
             >
-              Original posting
+              Original posting<span className="sr-only"> (opens in a new tab)</span>
             </a>
             . Updated{" "}
             <time dateTime={job.updatedAt}>{formatTimestamp(job.updatedAt)}</time>.

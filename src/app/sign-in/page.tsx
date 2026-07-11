@@ -19,7 +19,8 @@ export default async function SignInPage({
       <div className="rounded-md border bg-card p-4 sm:p-6">
         <h1 className="text-2xl font-semibold">Sign in</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Manage submissions and your private tracker, then return to the page you were viewing.
+          Sign in to save jobs and manage your private application tracker. You’ll return to the
+          page you were viewing.
         </p>
         <AuthForm mode="sign-in" action={signInAction} returnTo={returnTo} />
       </div>
