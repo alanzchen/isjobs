@@ -149,6 +149,7 @@ const defaultResponses = ({ inserted = 1, accounting = {} } = {}) => ({
     multiply_mapped_records: 0,
     ...accounting,
   }]],
+  alias_collision: [[]],
   reconcile: [[]],
 });
 
@@ -392,6 +393,22 @@ describe("transactional Airtable history database adapter", () => {
       expect(database.rolledBack).toBe(true);
       expect(database.committed).toBe(false);
     }
+  });
+
+  it("rolls back before alias writes when a desired alias matches another university", async () => {
+    const collision = defaultResponses();
+    collision.alias_collision = [[{ alias: "EXAMPLE UNIVERSITY 2024", intended_university_id: "university-a", matched_university_id: "university-b" }]];
+    const database = recordingSql(collision);
+    await expect(applyHistoryImport({
+      sql: database.sql,
+      plan: databasePlan(),
+      expectedManifestSha256: manifestSha256,
+      confirmation: "IMPORT_VERIFIED_AIRTABLE_HISTORY",
+    })).rejects.toThrow("Desired alias conflicts");
+    expect(database.events.map(({ marker }) => marker)).toContain("alias_collision");
+    expect(database.events.map(({ marker }) => marker)).not.toContain("aliases");
+    expect(database.rolledBack).toBe(true);
+    expect(database.committed).toBe(false);
   });
 
   it("rejects missing or duplicate snapshot rows as an accounting failure", async () => {
