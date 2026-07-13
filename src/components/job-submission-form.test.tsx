@@ -96,10 +96,14 @@ describe("JobSubmissionForm", () => {
     expect(screen.getByLabelText(/Posting URL/)).toHaveAttribute("maxlength", "2048");
   });
 
-  it("allows the native date input to shrink within the mobile form grid", () => {
+  it("avoids iOS WebKit's padded full-width date input overflow", () => {
     render(<JobSubmissionForm />);
 
-    expect(screen.getByLabelText(/Deadline/)).toHaveClass("min-w-0");
+    const deadline = screen.getByLabelText(/Deadline/);
+
+    expect(deadline).toHaveClass("min-w-0", "p-0");
+    expect(deadline).not.toHaveClass("px-3", "py-1");
+    expect(deadline.parentElement).toHaveClass("h-9", "overflow-hidden", "px-3", "py-1");
   });
 
   it("uses the accessible async university combobox instead of a native datalist", () => {

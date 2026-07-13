@@ -160,14 +160,17 @@ export function JobSubmissionForm({
         </Field>
 
         <Field label="Deadline" htmlFor="deadline" error={fieldErrors.deadline}>
-          <Input
-            id="deadline"
-            name="deadline"
-            type="date"
-            defaultValue={values.deadline}
-            aria-invalid={Boolean(fieldErrors.deadline)}
-            aria-describedby={fieldErrors.deadline ? "deadline-error" : undefined}
-          />
+          <div className="flex h-9 min-w-0 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring">
+            <Input
+              id="deadline"
+              name="deadline"
+              type="date"
+              defaultValue={values.deadline}
+              className="h-full rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
+              aria-invalid={Boolean(fieldErrors.deadline)}
+              aria-describedby={fieldErrors.deadline ? "deadline-error" : undefined}
+            />
+          </div>
         </Field>
 
         <Field label="Region" htmlFor="region" required error={fieldErrors.region}>
