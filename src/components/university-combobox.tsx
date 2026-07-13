@@ -208,7 +208,7 @@ export function UniversityCombobox({
                   >
                     <p className="font-medium leading-5">{university.name}</p>
                     <p className="text-xs leading-5 text-muted-foreground">
-                      {universityLocation(university)} · {university.region}
+                      {universityMetadata(university)}
                     </p>
                     {university.matchedAlias ? (
                       <p className="text-xs leading-5 text-muted-foreground">
@@ -254,8 +254,9 @@ function filterOptions(options: UniversityOption[], query: string): UniversityOp
   ].some((value) => normalizeUniversitySearchText(value).includes(normalizedQuery)));
 }
 
-function universityLocation(university: UniversityOption): string {
-  return [university.city, university.stateProvince, university.country]
+function universityMetadata(university: UniversityOption): string {
+  const location = [university.city, university.stateProvince, university.country]
     .filter(Boolean)
     .join(", ");
+  return [location, university.region].filter(Boolean).join(" · ");
 }

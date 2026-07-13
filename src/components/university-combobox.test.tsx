@@ -81,6 +81,29 @@ describe("UniversityCombobox", () => {
     expect(within(option).getByText("Matched alias: UMN")).toBeVisible();
   });
 
+  it("renders the region without a leading separator when location data is absent", () => {
+    const locationlessUniversity: UniversityOption = {
+      ...minnesota,
+      id: "university_locationless",
+      name: "Locationless University",
+      city: "",
+      stateProvince: "",
+      country: "",
+      matchedAlias: undefined,
+    };
+    render(
+      <UniversityCombobox
+        name="university"
+        initialOptions={[locationlessUniversity]}
+      />,
+    );
+
+    fireEvent.focus(screen.getByRole("combobox"));
+    const option = screen.getByRole("option", { name: /Locationless University/i });
+    expect(option).toHaveTextContent("North America");
+    expect(option).not.toHaveTextContent("· North America");
+  });
+
   it("selects an option with the pointer", () => {
     render(<UniversityCombobox name="university" initialOptions={[minnesota]} />);
 
