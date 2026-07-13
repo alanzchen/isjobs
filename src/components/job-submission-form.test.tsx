@@ -96,6 +96,12 @@ describe("JobSubmissionForm", () => {
     expect(screen.getByLabelText(/Posting URL/)).toHaveAttribute("maxlength", "2048");
   });
 
+  it("allows the native date input to shrink within the mobile form grid", () => {
+    render(<JobSubmissionForm />);
+
+    expect(screen.getByLabelText(/Deadline/)).toHaveClass("min-w-0");
+  });
+
   it("uses the accessible async university combobox instead of a native datalist", () => {
     const { container } = render(<JobSubmissionForm universities={universityOptions} />);
 
