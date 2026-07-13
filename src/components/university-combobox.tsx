@@ -185,41 +185,44 @@ export function UniversityCombobox({
             </p>
           ) : null}
 
-          {results.length ? (
-            <div id={listboxId} role="listbox" aria-label="University suggestions" className="py-1">
-              {results.map((university, index) => {
-                const optionId = `${listboxId}-option-${index}`;
-                const isActive = index === activeIndex;
-                return (
-                  <div
-                    id={optionId}
-                    key={university.id}
-                    role="option"
-                    aria-selected={isActive}
-                    className={cn(
-                      "cursor-pointer px-3 py-2 text-sm",
-                      isActive ? "bg-accent text-accent-foreground" : "hover:bg-accent/60",
-                    )}
-                    onPointerDown={(event) => {
-                      event.preventDefault();
-                      selectOption(university);
-                    }}
-                    onMouseEnter={() => setActiveIndex(index)}
-                  >
-                    <p className="font-medium leading-5">{university.name}</p>
+          <div
+            id={listboxId}
+            role="listbox"
+            aria-label="University suggestions"
+            className={results.length ? "py-1" : undefined}
+          >
+            {results.map((university, index) => {
+              const optionId = `${listboxId}-option-${index}`;
+              const isActive = index === activeIndex;
+              return (
+                <div
+                  id={optionId}
+                  key={university.id}
+                  role="option"
+                  aria-selected={isActive}
+                  className={cn(
+                    "cursor-pointer px-3 py-2 text-sm",
+                    isActive ? "bg-accent text-accent-foreground" : "hover:bg-accent/60",
+                  )}
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    selectOption(university);
+                  }}
+                  onMouseEnter={() => setActiveIndex(index)}
+                >
+                  <p className="font-medium leading-5">{university.name}</p>
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    {universityMetadata(university)}
+                  </p>
+                  {university.matchedAlias ? (
                     <p className="text-xs leading-5 text-muted-foreground">
-                      {universityMetadata(university)}
+                      Matched alias: {university.matchedAlias}
                     </p>
-                    {university.matchedAlias ? (
-                      <p className="text-xs leading-5 text-muted-foreground">
-                        Matched alias: {university.matchedAlias}
-                      </p>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
 
           {!isLoading && !searchError && results.length === 0 ? (
             <p role="status" className="px-3 py-2 text-sm text-muted-foreground">

@@ -72,6 +72,10 @@ describe("UniversityCombobox", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "minn" } });
     await act(() => vi.advanceTimersByTimeAsync(250));
     expect(screen.getByRole("status")).toHaveTextContent("Searching universities");
+    expect(screen.getByRole("combobox")).toHaveAttribute(
+      "aria-controls",
+      screen.getByRole("listbox").id,
+    );
 
     await act(async () => request.resolve(responseWith([minnesota])));
 
