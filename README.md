@@ -63,11 +63,12 @@ The seed command never prints the password. Screenshot capture is also restricte
 ## Core Routes
 
 - `/jobs` public searchable database
+- `/jobs/new` public job submission with optional sign-in recognition
 - `/api/jobs` public JSON export
 - `/api/jobs.csv` public CSV export
 - `/api/health` database readiness check
 - `/dashboard` signed-in control panel
-- `/dashboard/jobs/new` job submission
+- `/dashboard/jobs/new` signed-in submission and private-tracker entry
 - `/dashboard/tracker` private tracker
 - `/moderation/jobs` moderator queue
 

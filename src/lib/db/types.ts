@@ -82,6 +82,7 @@ export type JobRecord = {
   seasonName: string;
   submittedBy: string | null;
   submitterAnonymous: boolean;
+  submitterName?: string;
   approvedBy: string | null;
   approvedAt: string | null;
   createdAt: string;

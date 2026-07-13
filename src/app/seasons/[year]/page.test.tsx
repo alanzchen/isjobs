@@ -122,6 +122,10 @@ describe("SeasonPage", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "2026 Job Market" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Archive" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Submit a job" })).toHaveAttribute(
+      "href",
+      "/jobs/new",
+    );
   });
 
   it("renders page 2 with its visible range, filters, and pagination props", async () => {

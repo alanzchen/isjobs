@@ -51,6 +51,11 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
             <h1 className="text-2xl font-semibold sm:text-3xl">{job.positionName}</h1>
             <p className="mt-2 text-lg text-muted-foreground">{job.university}</p>
             <p className="mt-1 text-sm text-muted-foreground">{job.schoolDepartment}</p>
+            {job.submitterName ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Contributed by <span className="font-medium text-foreground">{job.submitterName}</span>
+              </p>
+            ) : null}
           </div>
           <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
             <JobTrackerButton

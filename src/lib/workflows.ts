@@ -22,7 +22,7 @@ export type JobSubmissionResult = Omit<JobSubmissionInput, "seasonId" | "univers
   seasonId: string | null;
   universityId: string | null;
   status: JobStatus;
-  submittedBy: string;
+  submittedBy: string | null;
   submitterAnonymous: boolean;
   auditAction: "job.submitted" | "job.published.direct";
 };
@@ -37,10 +37,12 @@ export async function createJobSubmission({
   actor,
   input,
   existingJobs,
+  publishImmediately = false,
 }: {
-  actor: Actor;
+  actor?: Actor;
   input: unknown;
   existingJobs: JobIdentity[];
+  publishImmediately?: boolean;
 }): Promise<JobSubmissionResult> {
   const parsed = jobSubmissionSchema.parse(input);
   const duplicate = detectDuplicateJob(existingJobs, {
@@ -56,7 +58,8 @@ export async function createJobSubmission({
   }
 
   const id = makeId("job");
-  const status: JobStatus = canPublishJobDirectly(actor.role) ? "published" : "pending";
+  const status: JobStatus =
+    publishImmediately || !actor || canPublishJobDirectly(actor.role) ? "published" : "pending";
   return {
     ...parsed,
     id,
@@ -64,8 +67,8 @@ export async function createJobSubmission({
     seasonId: parsed.seasonId || null,
     universityId: parsed.universityId || null,
     status,
-    submittedBy: actor.id,
-    submitterAnonymous: parsed.submitterAnonymous,
+    submittedBy: actor?.id ?? null,
+    submitterAnonymous: actor ? parsed.submitterAnonymous : true,
     auditAction: status === "published" ? "job.published.direct" : "job.submitted",
   };
 }

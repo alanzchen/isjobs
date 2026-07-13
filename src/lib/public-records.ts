@@ -15,6 +15,7 @@ export type PublicJobRecord = {
   region: Region;
   seasonSlug: string;
   seasonName: string;
+  submitterName?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -53,6 +54,9 @@ export function toPublicJobRecord(job: JobRecord): PublicJobRecord {
     region: job.region,
     seasonSlug: job.seasonSlug,
     seasonName: job.seasonName,
+    ...(!job.submitterAnonymous && job.submitterName
+      ? { submitterName: job.submitterName }
+      : {}),
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };

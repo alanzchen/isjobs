@@ -127,7 +127,7 @@ export default async function SeasonPage({
             </a>
           </Button>
           <Button asChild size="sm" className="col-span-2 w-full sm:col-auto sm:w-auto">
-            <Link href="/dashboard/jobs/new">Submit a job</Link>
+            <Link href="/jobs/new">Submit a job</Link>
           </Button>
         </div>
       </div>

@@ -26,6 +26,30 @@ const errorState: JobSubmissionActionState = {
 };
 
 describe("JobSubmissionForm", () => {
+  it("shows immediate public mode and sign-in-gated private tracking to guests", () => {
+    render(<JobSubmissionForm publicSubmission signedIn={false} />);
+
+    expect(screen.getByDisplayValue("public_immediate")).toHaveAttribute(
+      "name",
+      "submissionMode",
+    );
+    expect(screen.getByLabelText(/Keep private/)).toBeDisabled();
+    expect(screen.queryByLabelText(/Submit anonymously/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Sign in to receive public credit/i }),
+    ).toHaveAttribute("href", "/sign-in?returnTo=%2Fjobs%2Fnew");
+    expect(screen.getByText(/add this contribution to your submission history/i)).toBeInTheDocument();
+    expect(screen.queryByText(/for moderation/i)).not.toBeInTheDocument();
+  });
+
+  it("enables recognition, anonymity, and private tracking for signed-in public users", () => {
+    render(<JobSubmissionForm publicSubmission signedIn />);
+
+    expect(screen.getByLabelText(/Keep private/)).toBeEnabled();
+    expect(screen.getByLabelText(/Submit anonymously/)).toBeInTheDocument();
+    expect(screen.getByText("Public submissions appear immediately.")).toBeInTheDocument();
+  });
+
   it("renders recoverable field errors and preserves safe values", () => {
     render(<JobSubmissionForm initialState={errorState} />);
 

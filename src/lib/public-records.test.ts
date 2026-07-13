@@ -30,6 +30,25 @@ describe("public record boundaries", () => {
     expect(result).not.toHaveProperty("status");
   });
 
+  it("allowlists a display name for credited contributions", () => {
+    const result = toPublicJobRecord(
+      makeJob({ submitterAnonymous: false, submitterName: "Ada Lovelace" }),
+    );
+
+    expect(result.submitterName).toBe("Ada Lovelace");
+    expect(result).not.toHaveProperty("submittedBy");
+    expect(result).not.toHaveProperty("email");
+    expect(result).not.toHaveProperty("role");
+  });
+
+  it("omits public credit for anonymous contributions", () => {
+    const result = toPublicJobRecord(
+      makeJob({ submitterAnonymous: true, submitterName: "Ada Lovelace" }),
+    );
+
+    expect(result).not.toHaveProperty("submitterName");
+  });
+
   it("allowlists public season and maintainer display fields", () => {
     const result = toPublicSeasonRecord(makeSeason());
 
@@ -46,7 +65,7 @@ describe("public record boundaries", () => {
   });
 });
 
-function makeJob(): JobRecord {
+function makeJob(overrides: Partial<JobRecord> = {}): JobRecord {
   return {
     id: "job_1",
     slug: "assistant-professor-job-1",
@@ -71,6 +90,7 @@ function makeJob(): JobRecord {
     approvedAt: "2026-05-01T00:00:00.000Z",
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-02T00:00:00.000Z",
+    ...overrides,
   };
 }
 

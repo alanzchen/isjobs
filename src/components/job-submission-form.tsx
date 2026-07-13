@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -20,10 +21,14 @@ export function JobSubmissionForm({
   defaultPrivate = false,
   universities = [],
   initialState,
+  publicSubmission = false,
+  signedIn = true,
 }: {
   defaultPrivate?: boolean;
   universities?: UniversityOption[];
   initialState?: JobSubmissionActionState;
+  publicSubmission?: boolean;
+  signedIn?: boolean;
 }) {
   const startingState = initialState ?? {
     ...initialJobSubmissionActionState,
@@ -37,6 +42,9 @@ export function JobSubmissionForm({
 
   return (
     <form action={formAction} className="grid gap-5 rounded-md border bg-card p-4 sm:p-5">
+      {publicSubmission ? (
+        <input type="hidden" name="submissionMode" value="public_immediate" />
+      ) : null}
       {state.message ? (
         <div role="alert" aria-live="polite" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           {state.message}
@@ -81,8 +89,9 @@ export function JobSubmissionForm({
             ))}
           </datalist>
           <p id="university-guidance" className="text-xs leading-5 text-muted-foreground">
-            Existing universities infer location and region automatically. New institutions can be submitted
-            with a region for moderation.
+            {publicSubmission
+              ? "Existing universities infer location and region automatically. For a new institution, select its region."
+              : "Existing universities infer location and region automatically. New institutions can be submitted with a region for moderation."}
           </p>
         </Field>
 
@@ -192,29 +201,51 @@ export function JobSubmissionForm({
           <div>
             <h2 className="text-sm font-semibold">Submission options</h2>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              These choices change attribution and visibility independently.
+              {publicSubmission
+                ? "Public submissions appear immediately unless you save one privately."
+                : "These choices change attribution and visibility independently."}
             </p>
           </div>
+          {publicSubmission && !signedIn ? (
+            <p className="rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs leading-5 text-muted-foreground">
+              <Link
+                href="/sign-in?returnTo=%2Fjobs%2Fnew"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Sign in to receive public credit
+              </Link>{" "}
+              and add this contribution to your submission history.
+            </p>
+          ) : null}
           <div className="grid gap-2 sm:grid-cols-2">
-            <OptionCheckbox
-              id="submitterAnonymous"
-              name="submitterAnonymous"
-              title="Submit anonymously"
-              description="Public records omit your account identifiers; moderators can still review attribution."
-              defaultChecked={values.submitterAnonymous}
-            />
+            {!publicSubmission || signedIn ? (
+              <OptionCheckbox
+                id="submitterAnonymous"
+                name="submitterAnonymous"
+                title="Submit anonymously"
+                description="Hide your name publicly while keeping this contribution in your submission history."
+                defaultChecked={values.submitterAnonymous}
+              />
+            ) : null}
             <OptionCheckbox
               id="keepPrivate"
               name="keepPrivate"
               title="Keep private"
-              description="Save only to your tracker; skip public listing and moderation."
+              description={
+                signedIn
+                  ? "Save only to your tracker; skip the public listing."
+                  : "Requires sign in to save only to your private tracker."
+              }
               defaultChecked={values.keepPrivate}
+              disabled={!signedIn}
             />
           </div>
         </fieldset>
         <div className="flex flex-col gap-3 border-t px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
           <p className="text-xs leading-5 text-muted-foreground">
-            Regular accounts submit to review; trusted submitters publish immediately.
+            {publicSubmission
+              ? "Public submissions appear immediately."
+              : "Regular accounts submit to review; trusted submitters publish immediately."}
           </p>
           <SubmissionButton />
         </div>
@@ -238,12 +269,14 @@ function OptionCheckbox({
   title,
   description,
   defaultChecked,
+  disabled = false,
 }: {
   id: string;
   name: string;
   title: string;
   description: string;
   defaultChecked?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <label htmlFor={id} className="flex min-w-0 items-start gap-2 rounded-md bg-background px-3 py-2">
@@ -253,6 +286,7 @@ function OptionCheckbox({
         name={name}
         value="true"
         defaultChecked={defaultChecked}
+        disabled={disabled}
         className="mt-0.5 h-4 w-4 shrink-0"
       />
       <span className="min-w-0">

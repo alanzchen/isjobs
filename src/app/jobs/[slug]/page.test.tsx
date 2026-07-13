@@ -34,6 +34,7 @@ const job: PublicJobRecord = {
   seasonName: "2026 Job Market",
   createdAt: "2026-07-01T12:00:00.000Z",
   updatedAt: "2026-07-09T15:30:00.000Z",
+  submitterName: "Ada Lovelace",
 };
 
 vi.mock("@/lib/db/queries", () => ({
@@ -62,6 +63,9 @@ describe("JobDetailPage", () => {
       "href",
       "/seasons/2026#maintainers",
     );
+    expect(
+      screen.getByText((_, element) => element?.textContent === "Contributed by Ada Lovelace"),
+    ).toBeInTheDocument();
   });
 
   it("provides listing-specific metadata", async () => {

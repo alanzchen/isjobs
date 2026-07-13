@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import type { ModerationActionState } from "@/lib/action-states";
-import { requireModerator, requireUser } from "@/lib/auth";
+import { getCurrentUser, requireModerator, requireUser } from "@/lib/auth";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
@@ -27,7 +27,8 @@ export async function submitJobAction(
   _previousState: JobSubmissionActionState,
   formData: FormData,
 ): Promise<JobSubmissionActionState> {
-  const user = await requireUser();
+  const publishImmediately = formData.get("submissionMode") === "public_immediate";
+  const user = publishImmediately ? await getCurrentUser() : await requireUser();
   const [currentSeason, university] = await Promise.all([
     getCurrentSeason(),
     findUniversityByNameOrAlias(String(formData.get("university") ?? "")),
@@ -51,11 +52,20 @@ export async function submitJobAction(
     };
   }
 
+  if (values.keepPrivate && !user) {
+    return {
+      status: "error",
+      message: "Sign in to save this job privately.",
+      fieldErrors: {},
+      values,
+    };
+  }
+
   let destination: string;
   try {
     if (values.keepPrivate) {
       const application = createPrivateJobApplicationDraft({
-        actor: { id: user.id, role: user.role },
+        actor: { id: user!.id, role: user!.role },
         input: parsed.data,
       });
       const savedApplication = await insertApplication(application);
@@ -63,9 +73,10 @@ export async function submitJobAction(
       destination = `/dashboard/tracker/${savedApplication.id}`;
     } else {
       const result = await createJobSubmission({
-        actor: { id: user.id, role: user.role },
+        actor: user ? { id: user.id, role: user.role } : undefined,
         existingJobs: await getExistingJobIdentities(parsed.data.seasonId || null),
         input: parsed.data,
+        publishImmediately,
       });
       await insertJobSubmission(result);
       revalidatePath("/");

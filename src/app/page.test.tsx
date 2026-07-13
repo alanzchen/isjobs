@@ -60,5 +60,9 @@ describe("HomePage", () => {
       "data-empty-title",
       "No current-season openings yet.",
     );
+    expect(screen.getByRole("link", { name: "Submit a job" })).toHaveAttribute(
+      "href",
+      "/jobs/new",
+    );
   });
 });

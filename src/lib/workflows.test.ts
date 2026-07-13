@@ -8,6 +8,52 @@ import {
 } from "@/lib/workflows";
 
 describe("job submission workflow", () => {
+  it("publishes guest submissions immediately without an owner", async () => {
+    const result = await createJobSubmission({
+      actor: undefined,
+      publishImmediately: true,
+      input: {
+        positionName: "Assistant Professor in Information Systems",
+        university: "Example University",
+        schoolDepartment: "School of Business",
+        url: "https://example.edu/jobs/guest",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-10-01",
+        region: "North America",
+      },
+      existingJobs: [],
+    });
+
+    expect(result.status).toBe("published");
+    expect(result.submittedBy).toBeNull();
+    expect(result.submitterAnonymous).toBe(true);
+    expect(result.auditAction).toBe("job.published.direct");
+  });
+
+  it("publishes signed-in member submissions immediately when requested", async () => {
+    const result = await createJobSubmission({
+      actor: { id: "user_1", role: "member" },
+      publishImmediately: true,
+      input: {
+        positionName: "Assistant Professor in Information Systems",
+        university: "Example University",
+        schoolDepartment: "School of Business",
+        url: "https://example.edu/jobs/member-public",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-10-01",
+        region: "North America",
+      },
+      existingJobs: [],
+    });
+
+    expect(result.status).toBe("published");
+    expect(result.submittedBy).toBe("user_1");
+    expect(result.submitterAnonymous).toBe(false);
+    expect(result.auditAction).toBe("job.published.direct");
+  });
+
   it("keeps regular member submissions pending", async () => {
     const result = await createJobSubmission({
       actor: { id: "user_1", role: "member" },

@@ -106,10 +106,12 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       seasons.slug as season_slug,
       seasons.name as season_name,
       universities.name as university_name,
-      universities.region as university_region
+      universities.region as university_region,
+      case when jobs.submitter_anonymous then null else submitters.name end as submitter_name
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
+    left join users as submitters on submitters.id = jobs.submitted_by
     where jobs.status = 'published'
       and (${seasonSlug}::text is null or seasons.slug = ${seasonSlug})
       and (
@@ -168,10 +170,12 @@ export async function listPublishedJobsPageForSeason(
       seasons.name as season_name,
       universities.name as university_name,
       universities.region as university_region,
+      case when jobs.submitter_anonymous then null else submitters.name end as submitter_name,
       count(*) over()::integer as total_count
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
+    left join users as submitters on submitters.id = jobs.submitted_by
     where jobs.status = 'published'
       and (${normalizedSeasonSlug}::text is null or seasons.slug = ${normalizedSeasonSlug})
       and (
@@ -352,10 +356,12 @@ export async function getPublishedJobBySlug(slug: string): Promise<PublicJobReco
       seasons.slug as season_slug,
       seasons.name as season_name,
       universities.name as university_name,
-      universities.region as university_region
+      universities.region as university_region,
+      case when jobs.submitter_anonymous then null else submitters.name end as submitter_name
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
+    left join users as submitters on submitters.id = jobs.submitted_by
     where jobs.slug = ${slug}
       and jobs.status = 'published'
     limit 1
@@ -1173,6 +1179,7 @@ function mapJob(row: Record<string, unknown>): JobRecord {
     seasonName: String(row.season_name ?? "Unassigned season"),
     submittedBy: row.submitted_by ? String(row.submitted_by) : null,
     submitterAnonymous: Boolean(row.submitter_anonymous ?? false),
+    ...(row.submitter_name ? { submitterName: String(row.submitter_name) } : {}),
     approvedBy: row.approved_by ? String(row.approved_by) : null,
     approvedAt: row.approved_at ? asIso(row.approved_at) : null,
     createdAt: asIso(row.created_at),

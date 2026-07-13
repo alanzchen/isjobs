@@ -51,6 +51,9 @@ describe("db queries", () => {
     expect(db.calls[0].values).toEqual(["assistant-professor-information-systems"]);
     expect(db.calls[0].query).toContain("where jobs.slug =");
     expect(db.calls[0].query).toContain("jobs.status = 'published'");
+    expect(db.calls[0].query).toContain("left join users as submitters");
+    expect(db.calls[0].query).toContain("jobs.submitter_anonymous");
+    expect(db.calls[0].query).toContain("submitter_name");
     expect(db.calls[0].query).not.toContain("where slug =");
   });
 
@@ -147,6 +150,31 @@ describe("db queries", () => {
     expect(db.calls[1].query).toContain("jobs.season_id is not distinct from");
     expect(db.calls[2].query).toContain("insert into jobs");
     expect(db.calls[3].query).toContain("insert into audit_log");
+  });
+
+  it("persists and audits a guest submission with a null actor", async () => {
+    db.rowQueue = [
+      [],
+      [],
+      [makeJobRow({ id: "job_guest", status: "published", submitter_anonymous: true })],
+      [],
+    ];
+    const { insertJobSubmission } = await import("@/lib/db/queries");
+
+    await insertJobSubmission(
+      makeJobSubmission({
+        status: "published",
+        submittedBy: null,
+        submitterAnonymous: true,
+        auditAction: "job.published.direct",
+      }),
+    );
+
+    const insertCall = db.calls.find((call) => call.query.includes("insert into jobs"));
+    const auditCall = db.calls.find((call) => call.query.includes("insert into audit_log"));
+    expect(insertCall?.values).toContain(null);
+    expect(auditCall?.values[0]).toBeNull();
+    expect(auditCall?.values[1]).toBe("job.published.direct");
   });
 
   it("rejects a duplicate found by the locked recheck without inserting or auditing", async () => {

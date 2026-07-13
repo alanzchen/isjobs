@@ -6,7 +6,7 @@ import {
   submitJobAction,
 } from "@/app/actions/jobs";
 import { initialModerationActionState } from "@/lib/action-states";
-import { requireModerator, requireUser } from "@/lib/auth";
+import { getCurrentUser, requireModerator, requireUser } from "@/lib/auth";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
@@ -19,7 +19,11 @@ import { initialJobSubmissionActionState } from "@/lib/job-submission-state";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ requireModerator: vi.fn(), requireUser: vi.fn() }));
+vi.mock("@/lib/auth", () => ({
+  getCurrentUser: vi.fn(),
+  requireModerator: vi.fn(),
+  requireUser: vi.fn(),
+}));
 vi.mock("@/lib/db/queries", () => ({
   findUniversityByNameOrAlias: vi.fn(),
   getCurrentSeason: vi.fn(),
@@ -33,6 +37,14 @@ describe("submitJobAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(requireUser).mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440010",
+      name: "Test User",
+      email: "test@example.edu",
+      role: "member",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+    vi.mocked(getCurrentUser).mockResolvedValue({
       id: "550e8400-e29b-41d4-a716-446655440010",
       name: "Test User",
       email: "test@example.edu",
@@ -122,6 +134,72 @@ describe("submitJobAction", () => {
     expect(insertApplication).not.toHaveBeenCalled();
   });
 
+  it("publishes a guest submission immediately without an owner", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(undefined);
+    vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
+
+    await submitJobAction(initialJobSubmissionActionState, publicJobFormData());
+
+    expect(requireUser).not.toHaveBeenCalled();
+    expect(insertJobSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "published",
+        submittedBy: null,
+        submitterAnonymous: true,
+      }),
+    );
+    expect(redirect).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/jobs\/assistant-professor-example-university-/),
+    );
+  });
+
+  it("publishes a signed-in public submission immediately with ownership", async () => {
+    vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
+
+    await submitJobAction(initialJobSubmissionActionState, publicJobFormData());
+
+    expect(insertJobSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "published",
+        submittedBy: "550e8400-e29b-41d4-a716-446655440010",
+        submitterAnonymous: false,
+      }),
+    );
+    expect(redirect).toHaveBeenCalledWith(expect.stringMatching(/^\/jobs\//));
+  });
+
+  it("rejects a forged guest private-tracker submission", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(undefined);
+    const formData = publicJobFormData();
+    formData.set("keepPrivate", "true");
+
+    const state = await submitJobAction(initialJobSubmissionActionState, formData);
+
+    expect(state).toMatchObject({
+      status: "error",
+      message: "Sign in to save this job privately.",
+    });
+    expect(insertApplication).not.toHaveBeenCalled();
+    expect(insertJobSubmission).not.toHaveBeenCalled();
+  });
+
+  it("creates only a tracker entry for a signed-in private submission", async () => {
+    vi.mocked(insertApplication).mockResolvedValue({ id: "application_private" } as never);
+    const formData = publicJobFormData();
+    formData.set("keepPrivate", "true");
+
+    await submitJobAction(initialJobSubmissionActionState, formData);
+
+    expect(insertApplication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "550e8400-e29b-41d4-a716-446655440010",
+        externalTitle: "Assistant Professor",
+      }),
+    );
+    expect(insertJobSubmission).not.toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith("/dashboard/tracker/application_private");
+  });
+
   it("does not convert Next's redirect signal into a persistence error", async () => {
     vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
     vi.mocked(redirect).mockImplementationOnce(() => {
@@ -203,6 +281,12 @@ function validJobFormData(): FormData {
     deadline: "2026-10-01",
     region: "North America",
   });
+}
+
+function publicJobFormData(): FormData {
+  const formData = validJobFormData();
+  formData.set("submissionMode", "public_immediate");
+  return formData;
 }
 
 function makeFormData(values: Record<string, string | string[]>): FormData {

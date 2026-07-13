@@ -55,7 +55,7 @@ export default async function HomePage() {
               </Link>
             </Button>
             <Button asChild variant="outline" className="w-full sm:w-auto">
-              <Link href="/dashboard/jobs/new">Submit a job</Link>
+              <Link href="/jobs/new">Submit a job</Link>
             </Button>
             <Button asChild variant="ghost" className="w-full sm:w-auto">
               <Link href="/seasons">
