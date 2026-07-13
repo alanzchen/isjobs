@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LockKeyhole } from "lucide-react";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -65,7 +66,7 @@ export function JobSubmissionForm({
         />
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field label="University" htmlFor="university" required error={fieldErrors.university}>
           <Input
             id="university"
@@ -206,18 +207,25 @@ export function JobSubmissionForm({
                 : "These choices change attribution and visibility independently."}
             </p>
           </div>
-          {publicSubmission && !signedIn ? (
-            <p className="rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs leading-5 text-muted-foreground">
-              <Link
-                href="/sign-in?returnTo=%2Fjobs%2Fnew"
-                className="font-medium text-primary underline-offset-4 hover:underline"
-              >
-                Sign in to receive public credit
-              </Link>{" "}
-              and add this contribution to your submission history.
-            </p>
-          ) : null}
           <div className="grid gap-2 sm:grid-cols-2">
+            {publicSubmission && !signedIn ? (
+              <SubmissionOptionCard fullWidth>
+                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium leading-5">Get recognition</h3>
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      Receive public credit and add this contribution to your submission history.
+                    </p>
+                  </div>
+                  <Link
+                    href="/sign-in?returnTo=%2Fjobs%2Fnew"
+                    className="shrink-0 self-start rounded-md border bg-background px-3 py-1.5 text-sm font-medium text-primary shadow-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:self-auto"
+                  >
+                    Sign in
+                  </Link>
+                </div>
+              </SubmissionOptionCard>
+            ) : null}
             {!publicSubmission || signedIn ? (
               <OptionCheckbox
                 id="submitterAnonymous"
@@ -234,19 +242,24 @@ export function JobSubmissionForm({
               description={
                 signedIn
                   ? "Save only to your tracker; skip the public listing."
-                  : "Requires sign in to save only to your private tracker."
+                  : "Sign in required to save only to your private tracker."
               }
               defaultChecked={values.keepPrivate}
               disabled={!signedIn}
+              fullWidth={publicSubmission && !signedIn}
             />
           </div>
         </fieldset>
-        <div className="flex flex-col gap-3 border-t px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-          <p className="text-xs leading-5 text-muted-foreground">
-            {publicSubmission
-              ? "Public submissions appear immediately."
-              : "Regular accounts submit to review; trusted submitters publish immediately."}
-          </p>
+        <div
+          className={`flex flex-col gap-3 border-t px-3 py-3 sm:flex-row sm:items-center sm:px-4 ${
+            publicSubmission ? "sm:justify-end" : "sm:justify-between"
+          }`}
+        >
+          {!publicSubmission ? (
+            <p className="text-xs leading-5 text-muted-foreground">
+              Regular accounts submit to review; trusted submitters publish immediately.
+            </p>
+          ) : null}
           <SubmissionButton />
         </div>
       </div>
@@ -263,6 +276,26 @@ function SubmissionButton() {
   );
 }
 
+function SubmissionOptionCard({
+  children,
+  disabled = false,
+  fullWidth = false,
+}: {
+  children: React.ReactNode;
+  disabled?: boolean;
+  fullWidth?: boolean;
+}) {
+  return (
+    <div
+      className={`min-w-0 rounded-md border bg-background px-3 py-3 ${
+        disabled ? "border-dashed bg-muted/30" : ""
+      } ${fullWidth ? "sm:col-span-2" : ""}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 function OptionCheckbox({
   id,
   name,
@@ -270,6 +303,7 @@ function OptionCheckbox({
   description,
   defaultChecked,
   disabled = false,
+  fullWidth = false,
 }: {
   id: string;
   name: string;
@@ -277,22 +311,37 @@ function OptionCheckbox({
   description: string;
   defaultChecked?: boolean;
   disabled?: boolean;
+  fullWidth?: boolean;
 }) {
   return (
-    <label htmlFor={id} className="flex min-w-0 items-start gap-2 rounded-md bg-background px-3 py-2">
-      <input
-        id={id}
-        type="checkbox"
-        name={name}
-        value="true"
-        defaultChecked={defaultChecked}
-        disabled={disabled}
-        className="mt-0.5 h-4 w-4 shrink-0"
-      />
-      <span className="min-w-0">
-        <span className="block text-sm font-medium leading-5">{title}</span>
-        <span className="block text-xs leading-5 text-muted-foreground">{description}</span>
-      </span>
+    <label
+      htmlFor={id}
+      className={`min-w-0 ${disabled ? "cursor-not-allowed" : "cursor-pointer"} ${
+        fullWidth ? "sm:col-span-2" : ""
+      }`}
+    >
+      <SubmissionOptionCard disabled={disabled}>
+        <span className="flex min-w-0 items-start gap-2">
+          <input
+            id={id}
+            type="checkbox"
+            name={name}
+            value="true"
+            defaultChecked={defaultChecked}
+            disabled={disabled}
+            className="mt-0.5 h-4 w-4 shrink-0"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-sm font-medium leading-5">
+              {title}
+              {disabled ? (
+                <LockKeyhole aria-hidden="true" className="h-3.5 w-3.5" />
+              ) : null}
+            </span>
+            <span className="block text-xs leading-5 text-muted-foreground">{description}</span>
+          </span>
+        </span>
+      </SubmissionOptionCard>
     </label>
   );
 }

@@ -33,12 +33,16 @@ describe("JobSubmissionForm", () => {
       "name",
       "submissionMode",
     );
+    expect(screen.getByRole("heading", { name: "Get recognition" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in?returnTo=%2Fjobs%2Fnew",
+    );
+    expect(screen.getByText(/public credit and add this contribution/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Keep private/)).toBeDisabled();
+    expect(screen.getByText(/Sign in required/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Submit anonymously/)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /Sign in to receive public credit/i }),
-    ).toHaveAttribute("href", "/sign-in?returnTo=%2Fjobs%2Fnew");
-    expect(screen.getByText(/add this contribution to your submission history/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Sign in to receive public credit/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/for moderation/i)).not.toBeInTheDocument();
   });
 
@@ -47,7 +51,17 @@ describe("JobSubmissionForm", () => {
 
     expect(screen.getByLabelText(/Keep private/)).toBeEnabled();
     expect(screen.getByLabelText(/Submit anonymously/)).toBeInTheDocument();
-    expect(screen.getByText("Public submissions appear immediately.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Public submissions appear immediately unless you save one privately."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Public submissions appear immediately.")).not.toBeInTheDocument();
+  });
+
+  it("top-aligns institution fields when university guidance wraps", () => {
+    render(<JobSubmissionForm publicSubmission signedIn={false} />);
+
+    const institutionRow = screen.getByLabelText(/University/).parentElement?.parentElement;
+    expect(institutionRow).toHaveClass("items-start");
   });
 
   it("renders recoverable field errors and preserves safe values", () => {
@@ -59,6 +73,9 @@ describe("JobSubmissionForm", () => {
     expect(screen.getByRole("group", { name: "Type" })).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Assistant Professor")).toBeChecked();
     expect(screen.getByLabelText(/Submit anonymously/)).toBeChecked();
+    expect(
+      screen.getByText("Regular accounts submit to review; trusted submitters publish immediately."),
+    ).toBeInTheDocument();
   });
 
   it("aligns basic browser constraints with the server schema", () => {
