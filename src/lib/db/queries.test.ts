@@ -110,6 +110,29 @@ describe("db queries", () => {
     expect(db.calls).toEqual([]);
   });
 
+  it("orders university autocomplete by deterministic search relevance", async () => {
+    db.rowQueue = [[makeUniversityRow({ matched_alias: "UMN" })]];
+    const { listUniversityOptions } = await import("@/lib/db/queries");
+
+    await expect(listUniversityOptions("Minn")).resolves.toEqual([
+      expect.objectContaining({
+        id: "university_1",
+        name: "University of Minnesota",
+        matchedAlias: "UMN",
+      }),
+    ]);
+
+    const call = db.calls[0];
+    expect(call.query).toContain("left join lateral");
+    expect(call.query).toContain("case");
+    expect(call.query).toContain("lower(universities.name)");
+    expect(call.query).toContain("order by match_rank, lower(universities.name)");
+    expect(call.query).toContain("limit 20");
+    expect(call.values).toContain("Minn");
+    expect(call.values).toContain("Minn%");
+    expect(call.values).toContain("%Minn%");
+  });
+
   it("loads existing job identities only for the candidate season", async () => {
     db.rowQueue = [[makeJobRow({ season_id: "season_2026" })]];
     const { getExistingJobIdentities } = await import("@/lib/db/queries");
@@ -344,6 +367,23 @@ function makeJobSubmission(overrides: Partial<JobSubmissionResult> = {}): JobSub
     submittedBy: "user_1",
     submitterAnonymous: false,
     auditAction: "job.submitted",
+    ...overrides,
+  };
+}
+
+function makeUniversityRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "university_1",
+    name: "University of Minnesota",
+    slug: "university-of-minnesota",
+    website: "https://umn.edu",
+    city: "Minneapolis",
+    state_province: "Minnesota",
+    country: "United States",
+    region: "North America",
+    created_at: "2026-05-01T00:00:00.000Z",
+    updated_at: "2026-05-01T00:00:00.000Z",
+    matched_alias: null,
     ...overrides,
   };
 }

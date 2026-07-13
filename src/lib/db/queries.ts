@@ -208,22 +208,43 @@ export async function listUniversityOptions(query = ""): Promise<UniversityOptio
 
   const sql = getSql();
   const normalizedQuery = query.trim();
+  const prefixPattern = normalizedQuery ? `${normalizedQuery}%` : "%";
   const pattern = normalizedQuery ? `%${normalizedQuery}%` : "%";
   const rows = await sql`
-    select distinct on (universities.id)
+    select
       universities.*,
-      case when lower(university_aliases.alias) like lower(${pattern})
-        then university_aliases.alias
-        else null
-      end as matched_alias
+      matched_alias.alias as matched_alias,
+      case
+        when ${normalizedQuery}::text = '' then 5
+        when lower(universities.name) = lower(${normalizedQuery}) then 0
+        when lower(universities.name) like lower(${prefixPattern}) then 1
+        when lower(universities.name) like lower(${pattern}) then 2
+        when matched_alias.alias is not null then 3
+        else 4
+      end as match_rank
     from universities
-    left join university_aliases on university_aliases.university_id = universities.id
-    where lower(universities.name) like lower(${pattern})
+    left join lateral (
+      select university_aliases.alias
+      from university_aliases
+      where university_aliases.university_id = universities.id
+        and ${normalizedQuery}::text <> ''
+        and lower(university_aliases.alias) like lower(${pattern})
+      order by
+        case
+          when lower(university_aliases.alias) = lower(${normalizedQuery}) then 0
+          when lower(university_aliases.alias) like lower(${prefixPattern}) then 1
+          else 2
+        end,
+        lower(university_aliases.alias)
+      limit 1
+    ) as matched_alias on true
+    where ${normalizedQuery}::text = ''
+      or lower(universities.name) like lower(${pattern})
       or lower(universities.city) like lower(${pattern})
       or lower(universities.state_province) like lower(${pattern})
       or lower(universities.country) like lower(${pattern})
-      or lower(university_aliases.alias) like lower(${pattern})
-    order by universities.id, universities.name
+      or matched_alias.alias is not null
+    order by match_rank, lower(universities.name)
     limit 20
   `;
   return rows.map((row) => {

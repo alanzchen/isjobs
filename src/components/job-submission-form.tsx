@@ -6,6 +6,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { submitJobAction } from "@/app/actions/jobs";
+import { UniversityCombobox } from "@/components/university-combobox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,10 +69,10 @@ export function JobSubmissionForm({
 
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field label="University" htmlFor="university" required error={fieldErrors.university}>
-          <Input
+          <UniversityCombobox
             id="university"
             name="university"
-            list="university-options"
+            initialOptions={universities}
             placeholder="University of Minnesota"
             defaultValue={values.university}
             minLength={2}
@@ -80,15 +81,6 @@ export function JobSubmissionForm({
             aria-invalid={Boolean(fieldErrors.university)}
             aria-describedby={`university-guidance${fieldErrors.university ? " university-error" : ""}`}
           />
-          <datalist id="university-options">
-            {universities.map((university) => (
-              <option
-                key={university.id}
-                value={university.name}
-                label={`${university.city}, ${university.country} - ${university.region}`}
-              />
-            ))}
-          </datalist>
           <p id="university-guidance" className="text-xs leading-5 text-muted-foreground">
             {publicSubmission
               ? "Existing universities infer location and region automatically. For a new institution, select its region."

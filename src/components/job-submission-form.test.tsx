@@ -3,6 +3,16 @@ import { describe, expect, it } from "vitest";
 
 import { JobSubmissionForm } from "@/components/job-submission-form";
 import type { JobSubmissionActionState } from "@/lib/job-submission-state";
+import type { UniversityOption } from "@/lib/universities";
+
+const universityOptions: UniversityOption[] = [{
+  id: "university_1",
+  name: "University of Minnesota",
+  city: "Minneapolis",
+  stateProvince: "Minnesota",
+  country: "United States",
+  region: "North America",
+}];
 
 const errorState: JobSubmissionActionState = {
   status: "error",
@@ -60,7 +70,7 @@ describe("JobSubmissionForm", () => {
   it("top-aligns institution fields when university guidance wraps", () => {
     render(<JobSubmissionForm publicSubmission signedIn={false} />);
 
-    const institutionRow = screen.getByLabelText(/University/).parentElement?.parentElement;
+    const institutionRow = screen.getByLabelText(/University/).closest(".grid.items-start");
     expect(institutionRow).toHaveClass("items-start");
   });
 
@@ -84,5 +94,18 @@ describe("JobSubmissionForm", () => {
     expect(screen.getByLabelText(/Position name/)).toHaveAttribute("minlength", "3");
     expect(screen.getByLabelText(/University/)).toHaveAttribute("minlength", "2");
     expect(screen.getByLabelText(/Posting URL/)).toHaveAttribute("maxlength", "2048");
+  });
+
+  it("uses the accessible async university combobox instead of a native datalist", () => {
+    const { container } = render(<JobSubmissionForm universities={universityOptions} />);
+
+    const university = screen.getByRole("combobox", { name: /University/ });
+    expect(university).toHaveAttribute("name", "university");
+    expect(university).toHaveAttribute("aria-autocomplete", "list");
+    expect(university).toBeRequired();
+    expect(university).toHaveAttribute("minlength", "2");
+    expect(university).toHaveAttribute("maxlength", "200");
+    expect(university).toHaveAttribute("aria-describedby", "university-guidance");
+    expect(container.querySelector("datalist")).not.toBeInTheDocument();
   });
 });
