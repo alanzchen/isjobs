@@ -7,6 +7,7 @@ import postgres from "postgres";
 import { createMigrationManifest, verifyAppliedMigrations } from "./lib/migrations.mjs";
 
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const migrationCompatibilityFrontier = "0005";
 const baselinePath = path.join(projectRoot, "src", "lib", "db", "schema.sql");
 const migrationsDirectory = path.join(projectRoot, "src", "lib", "db", "migrations");
 const sources = [
@@ -31,6 +32,7 @@ try {
 }
 
 const manifest = createMigrationManifest(sources);
+verifyAppliedMigrations(manifest, [], migrationCompatibilityFrontier);
 if (process.argv.includes("--check")) {
   for (const migration of manifest) {
     console.log(`${migration.version} ${migration.name} ${migration.checksum}`);
@@ -64,6 +66,7 @@ try {
   const pending = verifyAppliedMigrations(
     manifest,
     appliedRows.map((row) => ({ version: String(row.version), checksum: String(row.checksum) })),
+    migrationCompatibilityFrontier,
   );
 
   for (const migration of pending) {

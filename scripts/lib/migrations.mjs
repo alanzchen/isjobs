@@ -29,13 +29,25 @@ export function createMigrationManifest(sources) {
   return manifest.sort((left, right) => left.version.localeCompare(right.version));
 }
 
-export function verifyAppliedMigrations(manifest, appliedMigrations) {
+export function verifyAppliedMigrations(manifest, appliedMigrations, compatibilityFrontier) {
   const manifestByVersion = new Map(manifest.map((migration) => [migration.version, migration]));
+  const latestKnownVersion = manifest.at(-1)?.version;
+  if (!/^\d{4}$/.test(compatibilityFrontier) || latestKnownVersion !== compatibilityFrontier) {
+    throw new Error(
+      `Migration compatibility frontier ${compatibilityFrontier} does not match latest migration ${latestKnownVersion ?? "none"}`,
+    );
+  }
   const appliedVersions = new Set();
 
   for (const applied of appliedMigrations) {
+    if (!/^\d{4}$/.test(applied.version)) {
+      throw new Error(`Applied migration version ${applied.version} is invalid`);
+    }
     const migration = manifestByVersion.get(applied.version);
     if (!migration) {
+      if (applied.version > compatibilityFrontier) {
+        continue;
+      }
       throw new Error(`Applied migration ${applied.version} is not present on disk`);
     }
     if (migration.checksum !== applied.checksum) {

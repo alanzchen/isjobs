@@ -35,6 +35,7 @@
 
 ## Task 5: Deployment verification
 
+- For an existing environment whose next release adds migration versions, first deploy a bridge-only commit that updates the migration verifier and compatibility frontier without including the new migration files. Confirm that bridge SHA is healthy in Coolify before deploying the feature commit with the new migrations.
 - Deploy `main` and wait for a terminal Coolify result.
 - Verify migration completion, container health, and a successful database query.
 - Verify the home page and `/api/health`, `/api/jobs`, and protected dashboard behavior.
@@ -44,4 +45,5 @@
 
 - Record resource UUIDs, non-secret environment keys, update/redeploy procedure, backup schedule, and diagnostic commands in `docs/services/ISJOBS_COOLIFY_SETUP.md` in the VM control plane.
 - Add a chronological deployment entry to `docs/history/AGENTS_COOLIFY_HISTORY.md`.
-- Roll back application code by redeploying the last known-good Git commit. Preserve the database volume; only apply forward migrations, and restore from a verified backup if data rollback is required.
+- Roll back application code by redeploying the last known-good Git commit. The migration verifier tolerates valid ledger versions newer than its explicit compatibility frontier so a backward-compatible schema can remain in place; it still rejects missing historical migrations, malformed versions, and checksum drift.
+- Preserve the database volume and only apply forward, backward-compatible migrations. Restore from a verified backup if the schema or data itself must be rolled back.

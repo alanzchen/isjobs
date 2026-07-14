@@ -73,14 +73,51 @@ create unique index if not exists import_batches_source_file_idx
     );
   });
 
-  it("detects changed and unknown applied migrations", () => {
+  it("detects changed and missing historical migrations", () => {
     const manifest = createMigrationManifest([{ filename: "0001_initial.sql", sql: "select 1;" }]);
 
     expect(() =>
-      verifyAppliedMigrations(manifest, [{ version: "0001", checksum: migrationChecksum("changed") }]),
+      verifyAppliedMigrations(
+        manifest,
+        [{ version: "0001", checksum: migrationChecksum("changed") }],
+        "0001",
+      ),
     ).toThrow("Checksum mismatch for migration 0001");
     expect(() =>
-      verifyAppliedMigrations(manifest, [{ version: "9999", checksum: migrationChecksum("unknown") }]),
-    ).toThrow("Applied migration 9999 is not present on disk");
+      verifyAppliedMigrations(
+        manifest,
+        [{ version: "0000", checksum: migrationChecksum("unknown") }],
+        "0001",
+      ),
+    ).toThrow("Applied migration 0000 is not present on disk");
+  });
+
+  it("allows rollback code to start when the database has newer forward migrations", () => {
+    const manifest = createMigrationManifest([{ filename: "0001_initial.sql", sql: "select 1;" }]);
+
+    expect(
+      verifyAppliedMigrations(manifest, [
+        { version: "0001", checksum: migrationChecksum("select 1;") },
+        { version: "0002", checksum: migrationChecksum("newer schema") },
+      ], "0001"),
+    ).toEqual([]);
+  });
+
+  it("rejects a missing compatibility frontier and malformed ledger versions", () => {
+    const manifest = createMigrationManifest([
+      { filename: "0001_initial.sql", sql: "select 1;" },
+      { filename: "0002_next.sql", sql: "select 2;" },
+    ]);
+
+    expect(() => verifyAppliedMigrations(manifest, [], "0001")).toThrow(
+      "Migration compatibility frontier 0001 does not match latest migration 0002",
+    );
+    expect(() =>
+      verifyAppliedMigrations(
+        manifest,
+        [{ version: "corrupt", checksum: migrationChecksum("unknown") }],
+        "0002",
+      ),
+    ).toThrow("Applied migration version corrupt is invalid");
   });
 });
