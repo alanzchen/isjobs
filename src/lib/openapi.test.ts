@@ -16,6 +16,7 @@ vi.mock("@/lib/app-url", () => ({
 
 type OpenApiOperation = {
   operationId: string;
+  description?: string;
   security?: Array<Record<string, string[]>>;
   requestBody?: unknown;
   responses: Record<string, unknown>;
@@ -122,6 +123,15 @@ describe("OpenAPI document", () => {
       { oauth2: ["tracker:write"] },
       { bearerToken: [] },
     ]);
+  });
+
+  it("documents immediate publication for authenticated job submissions", () => {
+    const paths = getOpenApiDocument().paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation>
+    >;
+
+    expect(paths["/api/v1/jobs"].post.description).toContain("published immediately");
   });
 
   it("documents stable authentication, authorization, ownership, and validation errors", () => {

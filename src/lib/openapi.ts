@@ -83,12 +83,12 @@ export function getOpenApiDocument() {
           operationId: "submitJob",
           summary: "Submit a job",
           description:
-            "Submits a job as the authenticated user. Publication or moderation status is determined by server policy and the user's role.",
+            "Submits a job as the authenticated user. Valid submissions are published immediately.",
           tags: ["Jobs"],
           security: bearerSecurity(["jobs:write"]),
           requestBody: jsonRequest(schemaRef("JobSubmissionRequest")),
           responses: {
-            "201": jsonResponse("Job submitted.", schemaRef("JobSubmissionResponse")),
+            "201": jsonResponse("Job published.", schemaRef("JobSubmissionResponse")),
             ...jsonBodyErrorResponses(),
             "409": responseRef("DuplicateJob"),
             ...securedErrorResponses({ notFound: true }),

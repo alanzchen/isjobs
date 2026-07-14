@@ -94,6 +94,9 @@ describe("IS Jobs MCP server", () => {
         offset: expect.objectContaining({ default: 0, maximum: 10000 }),
       },
     });
+    expect(tools.tools.find((tool) => tool.name === "submit_job")?.description).toContain(
+      "published immediately",
+    );
 
     const resources = await client.listResources();
     expect(resources.resources).toEqual([
@@ -104,6 +107,9 @@ describe("IS Jobs MCP server", () => {
       uri: "isjobs://api/overview",
       mimeType: "text/markdown",
       text: expect.stringContaining("https://isjobs.test/mcp"),
+    });
+    expect(overview.contents[0]).toMatchObject({
+      text: expect.stringContaining("Job submissions are published immediately"),
     });
   });
 

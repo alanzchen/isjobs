@@ -121,7 +121,7 @@ including its access and refresh tokens. Send a token as `Authorization: Bearer 
 scopes are:
 
 - `jobs:read` — search and read published jobs without job-submission or private-tracker access
-- `jobs:write` — submit jobs; publication remains controlled by the account role and moderation policy
+- `jobs:write` — submit jobs for immediate public publication
 - `tracker:read` — list applications and timeline events owned by the account
 - `tracker:write` — create, update, delete, and append events to owned tracker applications
 

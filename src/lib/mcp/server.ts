@@ -119,7 +119,8 @@ export function createMcpServer(
     "submit_job",
     {
       title: "Submit a job",
-      description: "Submit an IS job for publication using the authenticated account.",
+      description:
+        "Submit an IS job with the authenticated account; valid submissions are published immediately.",
       inputSchema: jobSubmissionSchema,
       annotations: createAnnotations,
     },
@@ -406,6 +407,7 @@ OpenAPI document: ${baseUrl}/openapi.json
 
 Use \`search_jobs\` to search the published database and \`get_job\` to read one published record.
 Results include canonical HTTPS permalinks that open the corresponding IS Jobs pages.
+Job submissions are published immediately after validation and duplicate checks.
 
 All MCP requests require a bearer token. Job search and reads require \`jobs:read\`; job submission requires
 \`jobs:write\`; tracker reads require
