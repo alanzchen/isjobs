@@ -136,7 +136,7 @@ describe("REST API browser CORS", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("access-control-allow-origin")).toBe(allowedOrigin);
     expect(response.headers.get("vary")).toContain("Origin");
-    expect(listApiJobs).toHaveBeenCalledOnce();
+    expect(listApiJobs).toHaveBeenCalledWith({ limit: 50, offset: 0 });
   });
 
   it("adds the configured Origin to tracker bearer-auth errors", async () => {

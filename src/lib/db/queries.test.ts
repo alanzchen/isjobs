@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JobSubmissionResult } from "@/lib/workflows";
@@ -67,15 +70,23 @@ describe("db queries", () => {
       types: ["Assistant Professor"],
       regions: ["North America"],
       limit: 25,
+      offset: 75,
     });
 
     const call = db.calls[0];
     expect(call.query).toContain("seasons.slug =");
     expect(call.query).toContain("to_tsvector");
+    for (let index = 1; index <= 6; index += 1) {
+      expect(call.query).toContain(`coalesce(jobs.job_types[${index}], '')`);
+    }
+    expect(call.query).not.toContain("array_to_string");
+    expect(extractRuntimeSearchExpression(call.query)).not.toContain("seasons.name");
     expect(call.query).toContain("jobs.job_types &&");
     expect(call.query).toContain("coalesce(universities.region, jobs.region) = any");
     expect(call.query).toContain("limit");
-    expect(call.values).toContain(25);
+    expect(call.query).toContain("order by jobs.deadline nulls last, jobs.created_at desc, jobs.id");
+    expect(call.query).toContain("offset");
+    expect(call.values.slice(-2)).toEqual([25, 75]);
   });
 
   it("pages a filtered season query and returns the total match count", async () => {
@@ -92,12 +103,54 @@ describe("db queries", () => {
 
     const call = db.calls[0];
     expect(call.query).toContain("count(*) over()");
+    for (let index = 1; index <= 6; index += 1) {
+      expect(call.query).toContain(`coalesce(jobs.job_types[${index}], '')`);
+    }
+    expect(call.query).not.toContain("array_to_string");
+    expect(extractRuntimeSearchExpression(call.query)).not.toContain("seasons.name");
     expect(call.query).toContain(
       "order by jobs.deadline nulls last, jobs.created_at desc, jobs.id",
     );
     expect(call.query).toContain("limit");
     expect(call.query).toContain("offset");
     expect(call.values.slice(-2)).toEqual([50, 50]);
+  });
+
+  it("keeps the runtime full-text expression identical to the GIN index expression", async () => {
+    db.rowQueue = [[]];
+    const { listPublishedJobs } = await import("@/lib/db/queries");
+    await listPublishedJobs({ q: "teaching faculty" });
+
+    const migration = await readFile(
+      path.join(
+        process.cwd(),
+        "src/lib/db/migrations/0007_jobs_search_index.sql",
+      ),
+      "utf8",
+    );
+    const runtimeExpression = normalizeSearchExpression(
+      extractRuntimeSearchExpression(db.calls[0].query).replaceAll("jobs.", ""),
+    );
+    const indexedExpression = normalizeSearchExpression(
+      extractIndexedSearchExpression(migration),
+    );
+
+    expect(runtimeExpression).toBe(indexedExpression);
+  });
+
+  it("preserves published-job read access for credentials issued before jobs:read", async () => {
+    const migration = await readFile(
+      path.join(process.cwd(), "src/lib/db/migrations/0006_api_read_scope.sql"),
+      "utf8",
+    );
+
+    for (const table of [
+      "api_tokens",
+      "oauth_authorization_codes",
+      "oauth_refresh_tokens",
+    ]) {
+      expect(migration).toContain(`update ${table}\nset scopes = array_append(scopes, 'jobs:read')`);
+    }
   });
 
   it("counts filtered sample jobs before slicing without querying SQL", async () => {
@@ -438,6 +491,36 @@ describe("db queries", () => {
     expect(db.calls[2].query).toContain("insert into audit_log");
   });
 
+  it("selects and maps linked-job status for every owner-scoped application read", async () => {
+    const linkedApplication = makeApplicationRow({
+      job_id: "job_1",
+      job_slug: "assistant-professor-job-1",
+      job_position_name: "Assistant Professor",
+      job_university: "Example University",
+      job_region: "North America",
+      job_status: "archived",
+    });
+    db.rowQueue = [[linkedApplication], [linkedApplication], [linkedApplication]];
+    const {
+      getApplicationForPublicJob,
+      getApplicationForUser,
+      listApplicationsForUser,
+    } = await import("@/lib/db/queries");
+
+    const byPublicJob = await getApplicationForPublicJob("user_1", "job_1");
+    const [fromList] = await listApplicationsForUser("user_1");
+    const byId = await getApplicationForUser("app_1", "user_1");
+
+    expect(byPublicJob?.job).toMatchObject({ status: "archived" });
+    expect(fromList.job).toMatchObject({ status: "archived" });
+    expect(byId?.job).toMatchObject({ status: "archived" });
+    expect(db.calls).toHaveLength(3);
+    for (const call of db.calls) {
+      expect(call.query).toContain("jobs.status as job_status");
+      expect(call.query).toContain("applications.user_id =");
+    }
+  });
+
   it("checks tracker ownership before inserting an event", async () => {
     db.rowQueue = [
       [{ id: "app_1" }],
@@ -728,4 +811,26 @@ function makeAuthorizationCodeRow(overrides: Record<string, unknown> = {}) {
     created_at: "2026-07-14T00:00:00.000Z",
     ...overrides,
   };
+}
+
+function extractRuntimeSearchExpression(query: string): string {
+  const start = query.indexOf("to_tsvector(");
+  const end = query.indexOf(") @@ websearch_to_tsquery", start);
+  if (start < 0 || end < 0) {
+    throw new Error("Runtime full-text search expression was not found");
+  }
+  return query.slice(start, end + 1);
+}
+
+function extractIndexedSearchExpression(migration: string): string {
+  const start = migration.indexOf("to_tsvector(");
+  const end = migration.lastIndexOf("\n);");
+  if (start < 0 || end < 0) {
+    throw new Error("Indexed full-text search expression was not found");
+  }
+  return migration.slice(start, end).trim();
+}
+
+function normalizeSearchExpression(expression: string): string {
+  return expression.replace(/\s+/g, " ").trim();
 }

@@ -132,7 +132,7 @@ export type ApplicationRecord = {
   priority: ApplicationPriority;
   deadline: string;
   notes: string;
-  job?: Pick<JobRecord, "slug" | "positionName" | "university" | "region"> | null;
+  job?: Pick<JobRecord, "slug" | "positionName" | "university" | "region" | "status"> | null;
   createdAt: string;
   updatedAt: string;
 };

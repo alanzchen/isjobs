@@ -8,6 +8,10 @@ import { createMcpServer, requiredScopeForMcpTool } from "@/lib/mcp/server";
 
 export const dynamic = "force-dynamic";
 const maximumMcpBodyBytes = 256 * 1024;
+const maximumLegacyMcpBatchMessages = 10;
+const maximumLegacyMcpBatchSearchRows = 1000;
+const defaultMcpSearchLimit = 500;
+const resourceLinkProtocolVersions = new Set(["2025-06-18", "2025-11-25"]);
 
 export async function POST(request: Request): Promise<Response> {
   return handleMcpPost(request);
@@ -62,12 +66,18 @@ async function handleMcpPost(request: Request): Promise<Response> {
       enableJsonResponse: true,
       sessionIdGenerator: undefined,
     });
-    const server = createMcpServer(principal);
+    const server = createMcpServer(principal, {
+      includeResourceLinks: supportsMcpResourceLinks(request.headers.get("mcp-protocol-version")),
+    });
     await server.connect(transport);
     return withCors(request, await transport.handleRequest(request));
   } catch (error) {
     return withCors(request, apiErrorResponse(error, { resource: "mcp" }));
   }
+}
+
+export function supportsMcpResourceLinks(protocolVersion: string | null): boolean {
+  return protocolVersion !== null && resourceLinkProtocolVersions.has(protocolVersion);
 }
 
 async function assertRequestedToolScopes(
@@ -96,7 +106,26 @@ async function assertRequestedToolScopes(
     return;
   }
 
+  if (Array.isArray(payload)) {
+    const protocolVersion = request.headers.get("mcp-protocol-version");
+    if (supportsMcpResourceLinks(protocolVersion)) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        `JSON-RPC batching is not supported by MCP protocol ${protocolVersion}.`,
+      );
+    }
+    if (payload.length > maximumLegacyMcpBatchMessages) {
+      throw new ApiError(
+        413,
+        "payload_too_large",
+        `Legacy MCP batches may contain at most ${maximumLegacyMcpBatchMessages} messages.`,
+      );
+    }
+  }
+
   const messages = Array.isArray(payload) ? payload : [payload];
+  let requestedSearchRows = 0;
   for (const message of messages) {
     if (!isRecord(message) || message.method !== "tools/call" || !isRecord(message.params)) {
       continue;
@@ -104,6 +133,26 @@ async function assertRequestedToolScopes(
     const toolName = message.params.name;
     if (typeof toolName !== "string") {
       continue;
+    }
+    if (toolName === "search_jobs") {
+      const args = isRecord(message.params.arguments) ? message.params.arguments : undefined;
+      const requestedLimit = args?.limit;
+      requestedSearchRows +=
+        requestedLimit === undefined
+          ? defaultMcpSearchLimit
+          : typeof requestedLimit === "number" &&
+              Number.isInteger(requestedLimit) &&
+              requestedLimit >= 1 &&
+              requestedLimit <= 1000
+            ? requestedLimit
+            : 0;
+      if (requestedSearchRows > maximumLegacyMcpBatchSearchRows) {
+        throw new ApiError(
+          413,
+          "payload_too_large",
+          `An MCP request may search at most ${maximumLegacyMcpBatchSearchRows} job rows in aggregate.`,
+        );
+      }
     }
     const scope = requiredScopeForMcpTool(toolName);
     if (scope) {

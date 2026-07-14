@@ -44,7 +44,7 @@ export default async function TrackerDetailPage({
             <p className="mt-1 text-muted-foreground">{organization || "External opportunity"}</p>
           </div>
           <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
-            {application.job ? (
+            {application.job?.status === "published" ? (
               <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
                 <Link href={`/jobs/${application.job.slug}`}>
                   <Database className="h-4 w-4" />

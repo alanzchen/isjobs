@@ -48,7 +48,7 @@ export type ApplicationStatus = (typeof applicationStatuses)[number];
 export const applicationPriorities = ["low", "medium", "high"] as const;
 export type ApplicationPriority = (typeof applicationPriorities)[number];
 
-export const apiScopes = ["jobs:write", "tracker:read", "tracker:write"] as const;
+export const apiScopes = ["jobs:read", "jobs:write", "tracker:read", "tracker:write"] as const;
 export type ApiScope = (typeof apiScopes)[number];
 
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -167,8 +167,15 @@ export const apiJobFiltersSchema = z.object({
   types: z.array(z.enum(jobTypes)).max(jobTypes.length).optional(),
   regions: z.array(z.enum(regions)).max(regions.length).optional(),
   limit: z.number().int().min(1).max(1000).optional(),
+  offset: z.number().int().min(0).max(10000).optional(),
 });
 export type ApiJobFilters = z.infer<typeof apiJobFiltersSchema>;
+
+export const apiJobSlugSchema = z
+  .string()
+  .min(1, "Job slug is required")
+  .max(240)
+  .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/, "Job slug is invalid");
 
 export type JobIdentity = {
   id: string;
@@ -250,7 +257,7 @@ export function slugifyJob(job: Pick<JobIdentity, "id" | "positionName" | "unive
     .replace(/^-+|-+$/g, "")
     .slice(0, 96)
     .replace(/-+$/g, "");
-  return `${base}-${job.id}`;
+  return base ? `${base}-${job.id}` : job.id;
 }
 
 export function nextApplicationStatus(

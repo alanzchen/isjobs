@@ -9,6 +9,7 @@ vi.mock("@/lib/db/queries", () => ({
 
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { findApiTokenByHash } from "@/lib/db/queries";
+import type { ApiScope } from "@/lib/domain";
 
 describe("API bearer authentication", () => {
   beforeEach(() => {
@@ -95,7 +96,7 @@ function makeToken(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makePrincipal(scopes: Array<"jobs:write" | "tracker:read" | "tracker:write">) {
+function makePrincipal(scopes: ApiScope[]) {
   const token = makeToken();
   return {
     user: { ...token.user, role: token.user.role as "member" },

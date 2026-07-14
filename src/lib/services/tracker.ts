@@ -19,34 +19,48 @@ import {
   type TrackerApplicationPatch,
   type TrackerEventInput,
 } from "@/lib/domain";
+import {
+  getJobPermalink,
+  getTrackerApplicationPermalink,
+} from "@/lib/resource-links";
 import { createApplicationDraft } from "@/lib/workflows";
 
-export async function listTrackerApplications(userId: string): Promise<ApplicationRecord[]> {
-  return listApplicationsForUser(userId);
+export type TrackerApplicationRecord = ApplicationRecord & {
+  permalink: string;
+  jobPermalink: string | null;
+};
+
+export type TrackerApplicationEventRecord = ApplicationEventRecord & {
+  applicationPermalink: string;
+};
+
+export async function listTrackerApplications(userId: string): Promise<TrackerApplicationRecord[]> {
+  const applications = await listApplicationsForUser(userId);
+  return applications.map(decorateTrackerApplication);
 }
 
 export async function getTrackerApplication(
   userId: string,
   applicationId: string,
-): Promise<ApplicationRecord> {
+): Promise<TrackerApplicationRecord> {
   const application = await getApplicationForUser(applicationId, userId);
   if (!application) {
     throw notFoundError("Application");
   }
-  return application;
+  return decorateTrackerApplication(application);
 }
 
 export async function createTrackerApplication(
   actor: PublicUser,
   input: unknown,
-): Promise<ApplicationRecord> {
+): Promise<TrackerApplicationRecord> {
   try {
     const parsed = trackerApplicationCreateSchema.parse(input);
     const draft = createApplicationDraft({ actor: { id: actor.id, role: actor.role }, input: parsed });
     const saved = draft.jobId
       ? await ensureApplicationForPublicJob(draft, { rejectExisting: true })
       : await insertApplication(draft);
-    return (await getApplicationForUser(saved.id, actor.id)) ?? saved;
+    return decorateTrackerApplication((await getApplicationForUser(saved.id, actor.id)) ?? saved);
   } catch (error) {
     if (error instanceof ZodError) {
       throw validationApiError(error);
@@ -70,7 +84,7 @@ export async function updateTrackerApplication(
   actor: PublicUser,
   applicationId: string,
   input: unknown,
-): Promise<ApplicationRecord> {
+): Promise<TrackerApplicationRecord> {
   const parsed = trackerApplicationPatchSchema.safeParse(input);
   if (!parsed.success) {
     throw validationApiError(parsed.error);
@@ -89,33 +103,36 @@ export async function updateTrackerApplication(
   if (!updated) {
     throw notFoundError("Application");
   }
-  return (await getApplicationForUser(applicationId, actor.id)) ?? updated;
+  return decorateTrackerApplication(
+    (await getApplicationForUser(applicationId, actor.id)) ?? updated,
+  );
 }
 
 export async function deleteTrackerApplication(
   actor: PublicUser,
   applicationId: string,
-): Promise<ApplicationRecord> {
+): Promise<TrackerApplicationRecord> {
   const deleted = await deleteApplicationForUser(applicationId, actor.id);
   if (!deleted) {
     throw notFoundError("Application");
   }
-  return deleted;
+  return decorateTrackerApplication(deleted);
 }
 
 export async function listTrackerEvents(
   userId: string,
   applicationId: string,
-): Promise<ApplicationEventRecord[]> {
+): Promise<TrackerApplicationEventRecord[]> {
   await getTrackerApplication(userId, applicationId);
-  return listApplicationEvents(applicationId, userId);
+  const events = await listApplicationEvents(applicationId, userId);
+  return events.map(decorateTrackerEvent);
 }
 
 export async function createTrackerEvent(
   actor: PublicUser,
   applicationId: string,
   input: unknown,
-): Promise<ApplicationEventRecord> {
+): Promise<TrackerApplicationEventRecord> {
   const parsed = trackerEventSchema.safeParse(input);
   if (!parsed.success) {
     throw validationApiError(parsed.error);
@@ -128,7 +145,25 @@ export async function createTrackerEvent(
   if (!event) {
     throw notFoundError("Application");
   }
-  return event;
+  return decorateTrackerEvent(event);
+}
+
+function decorateTrackerApplication(application: ApplicationRecord): TrackerApplicationRecord {
+  return {
+    ...application,
+    permalink: getTrackerApplicationPermalink(application.id),
+    jobPermalink:
+      application.job?.status === "published"
+        ? getJobPermalink(application.job.slug)
+        : null,
+  };
+}
+
+function decorateTrackerEvent(event: ApplicationEventRecord): TrackerApplicationEventRecord {
+  return {
+    ...event,
+    applicationPermalink: getTrackerApplicationPermalink(event.applicationId),
+  };
 }
 
 function validateApplicationPatch(

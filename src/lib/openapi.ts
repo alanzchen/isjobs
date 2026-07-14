@@ -11,6 +11,7 @@ import {
 type JsonSchema = Record<string, unknown>;
 
 export const apiScopes = {
+  "jobs:read": "Search and read published jobs through authenticated MCP tools.",
   "jobs:write": "Submit jobs to the IS Jobs database.",
   "tracker:read": "Read the authenticated user's private application tracker.",
   "tracker:write": "Create, update, and delete entries in the authenticated user's private application tracker.",
@@ -22,9 +23,9 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.0.0",
+      version: "1.1.0",
       description:
-        "Submit Information Systems jobs and manage a private job-market application tracker. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
+        "Search and read the published Information Systems jobs database, submit jobs, and manage a private job-market application tracker. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
     servers: [{ url: getAppUrl(), description: "IS Jobs" }],
     tags: [
@@ -43,7 +44,7 @@ export function getOpenApiDocument() {
           tags: ["Jobs"],
           security: [],
           parameters: [
-            queryParameter("q", "Full-text query across position, university, department, and region.", {
+            queryParameter("q", "Full-text query across position, university, department, region, and job type.", {
               type: "string",
               maxLength: 200,
             }),
@@ -66,6 +67,12 @@ export function getOpenApiDocument() {
               maximum: 1000,
               default: 50,
             }),
+            queryParameter("offset", "Number of matching jobs to skip for pagination.", {
+              type: "integer",
+              minimum: 0,
+              maximum: 10000,
+              default: 0,
+            }),
           ],
           responses: {
             "200": jsonResponse("Published jobs.", schemaRef("JobListResponse")),
@@ -85,6 +92,21 @@ export function getOpenApiDocument() {
             ...jsonBodyErrorResponses(),
             "409": responseRef("DuplicateJob"),
             ...securedErrorResponses({ notFound: true }),
+          },
+        },
+      },
+      "/api/v1/jobs/{slug}": {
+        parameters: [jobSlugParameter()],
+        get: {
+          operationId: "getJob",
+          summary: "Get a published job",
+          description: "Returns one published job from the IS Jobs database by its stable slug.",
+          tags: ["Jobs"],
+          security: [],
+          responses: {
+            "200": jsonResponse("Published job.", schemaRef("JobResponse")),
+            "404": responseRef("NotFound"),
+            "422": responseRef("ValidationError"),
           },
         },
       },
@@ -309,6 +331,17 @@ export function getOpenApiDocument() {
           security: bearerSecurity([]),
           parameters: [
             {
+              name: "MCP-Protocol-Version",
+              in: "header",
+              required: false,
+              description:
+                "Negotiated MCP protocol version. Required on follow-up requests; current versions reject JSON-RPC batches.",
+              schema: {
+                type: "string",
+                enum: ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"],
+              },
+            },
+            {
               name: "Mcp-Session-Id",
               in: "header",
               required: false,
@@ -316,12 +349,12 @@ export function getOpenApiDocument() {
               schema: { type: "string" },
             },
           ],
-          requestBody: jsonRequest(schemaRef("JsonRpcRequest")),
+          requestBody: jsonRequest(schemaRef("McpRequest")),
           responses: {
             "200": {
               description: "MCP JSON-RPC response or server-sent event stream.",
               content: {
-                "application/json": { schema: schemaRef("JsonRpcResponse") },
+                "application/json": { schema: schemaRef("McpResponse") },
                 "text/event-stream": { schema: { type: "string" } },
               },
             },
@@ -496,6 +529,8 @@ export function getOpenApiDocument() {
             "status",
             "seasonSlug",
             "seasonName",
+            "permalink",
+            "seasonPermalink",
             "createdAt",
             "updatedAt",
           ],
@@ -506,7 +541,12 @@ export function getOpenApiDocument() {
             university: { type: "string", minLength: 2, maxLength: 200 },
             universityId: nullableUuid(),
             schoolDepartment: { type: "string", maxLength: 300 },
-            url: { type: "string", format: "uri", maxLength: 2048 },
+            url: {
+              type: "string",
+              format: "uri",
+              maxLength: 2048,
+              description: "Original employer posting URL.",
+            },
             type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
             tenureTrack: schemaRef("TenureTrack"),
             deadline: optionalDateResponse(),
@@ -514,6 +554,17 @@ export function getOpenApiDocument() {
             status: schemaRef("JobStatus"),
             seasonSlug: { type: "string" },
             seasonName: { type: "string" },
+            permalink: nullableUri(
+              "Stable IS Jobs page for this job. Null while a submitted job is not publicly visible.",
+            ),
+            seasonPermalink: nullableUri(
+              "Stable IS Jobs page for the job's season, or null when the job has no public season.",
+            ),
+            submissionPermalink: {
+              type: "string",
+              format: "uri",
+              description: "Authenticated dashboard page where the submitter can review the submission.",
+            },
             submitterName: { type: "string" },
             createdAt: { type: "string", format: "date-time" },
             updatedAt: { type: "string", format: "date-time" },
@@ -550,17 +601,33 @@ export function getOpenApiDocument() {
           type: "object",
           additionalProperties: false,
           required: ["job"],
+          properties: { job: schemaRef("SubmittedJob") },
+        },
+        SubmittedJob: {
+          allOf: [
+            schemaRef("Job"),
+            {
+              type: "object",
+              required: ["submissionPermalink"],
+            },
+          ],
+        },
+        JobResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["job"],
           properties: { job: schemaRef("Job") },
         },
         ApplicationJobSummary: {
           type: "object",
           additionalProperties: false,
-          required: ["slug", "positionName", "university", "region"],
+          required: ["slug", "positionName", "university", "region", "status"],
           properties: {
             slug: { type: "string" },
             positionName: { type: "string" },
             university: { type: "string" },
             region: schemaRef("Region"),
+            status: schemaRef("JobStatus"),
           },
         },
         Application: {
@@ -577,6 +644,8 @@ export function getOpenApiDocument() {
             "priority",
             "deadline",
             "notes",
+            "permalink",
+            "jobPermalink",
             "createdAt",
             "updatedAt",
           ],
@@ -591,6 +660,14 @@ export function getOpenApiDocument() {
             priority: schemaRef("ApplicationPriority"),
             deadline: optionalDateResponse(),
             notes: { type: "string", maxLength: 5000 },
+            permalink: {
+              type: "string",
+              format: "uri",
+              description: "Authenticated IS Jobs dashboard page for this tracker application.",
+            },
+            jobPermalink: nullableUri(
+              "Public IS Jobs page for a published linked job, or null for an external opportunity or non-public job.",
+            ),
             job: {
               oneOf: [schemaRef("ApplicationJobSummary"), { type: "null" }],
             },
@@ -657,7 +734,15 @@ export function getOpenApiDocument() {
         ApplicationEvent: {
           type: "object",
           additionalProperties: false,
-          required: ["id", "applicationId", "userId", "eventType", "body", "occurredAt"],
+          required: [
+            "id",
+            "applicationId",
+            "userId",
+            "eventType",
+            "body",
+            "occurredAt",
+            "applicationPermalink",
+          ],
           properties: {
             id: { type: "string", format: "uuid" },
             applicationId: { type: "string", format: "uuid" },
@@ -665,6 +750,11 @@ export function getOpenApiDocument() {
             eventType: { type: "string", pattern: "^[a-z][a-z0-9_-]*$", maxLength: 50 },
             body: { type: "string", maxLength: 5000 },
             occurredAt: { type: "string", format: "date-time" },
+            applicationPermalink: {
+              type: "string",
+              format: "uri",
+              description: "Authenticated IS Jobs dashboard page for the parent tracker application.",
+            },
           },
         },
         ApplicationEventCreateRequest: {
@@ -899,8 +989,32 @@ export function getOpenApiDocument() {
             params: { type: "object", additionalProperties: true },
           },
         },
+        McpRequest: {
+          oneOf: [
+            schemaRef("JsonRpcRequest"),
+            {
+              type: "array",
+              minItems: 1,
+              maxItems: 10,
+              description: "Legacy MCP protocol batches only; current protocol versions reject arrays.",
+              items: schemaRef("JsonRpcRequest"),
+            },
+          ],
+        },
         JsonRpcResponse: {
           oneOf: [schemaRef("JsonRpcSuccessResponse"), schemaRef("JsonRpcErrorResponse")],
+        },
+        McpResponse: {
+          oneOf: [
+            schemaRef("JsonRpcResponse"),
+            {
+              type: "array",
+              minItems: 1,
+              maxItems: 10,
+              description: "Legacy MCP batch response.",
+              items: schemaRef("JsonRpcResponse"),
+            },
+          ],
         },
         JsonRpcSuccessResponse: {
           type: "object",
@@ -1018,6 +1132,21 @@ function applicationIdParameter() {
   };
 }
 
+function jobSlugParameter() {
+  return {
+    name: "slug",
+    in: "path",
+    required: true,
+    description: "Stable job slug.",
+    schema: {
+      type: "string",
+      minLength: 1,
+      maxLength: 240,
+      pattern: "^[a-z0-9]+(?:[-_][a-z0-9]+)*$",
+    },
+  };
+}
+
 function apiTokenIdParameter() {
   return {
     name: "id",
@@ -1038,6 +1167,13 @@ function nullableUuid(): JsonSchema {
 
 function nullableDateTime(): JsonSchema {
   return { oneOf: [{ type: "string", format: "date-time" }, { type: "null" }] };
+}
+
+function nullableUri(description: string): JsonSchema {
+  return {
+    description,
+    oneOf: [{ type: "string", format: "uri" }, { type: "null" }],
+  };
 }
 
 function optionalDateInput(): JsonSchema {

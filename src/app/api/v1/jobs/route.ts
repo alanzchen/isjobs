@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     const types = [...params.getAll("type"), ...splitParameter(params.get("types"))];
     const regions = [...params.getAll("region"), ...splitParameter(params.get("regions"))];
     const limit = params.get("limit");
+    const offset = params.get("offset");
     const jobs = await listApiJobs({
       ...(params.get("q") ? { q: params.get("q") } : {}),
       ...(params.get("season") || params.get("seasonSlug")
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
       ...(types.length ? { types } : {}),
       ...(regions.length ? { regions } : {}),
       limit: limit ? Number(limit) : 50,
+      offset: offset ? Number(offset) : 0,
     });
     return withApiCors(request, apiJson({ jobs, count: jobs.length }));
   } catch (error) {

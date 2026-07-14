@@ -99,7 +99,8 @@ npm run test:passkey:browser
 - `/api/jobs` public JSON export
 - `/api/jobs.csv` public CSV export
 - `/api/health` database readiness check
-- `/api/v1/jobs` OpenAPI job discovery and authenticated submission
+- `/api/v1/jobs` OpenAPI job search and authenticated submission
+- `/api/v1/jobs/{slug}` public read access for one published database record
 - `/api/v1/tracker/applications` private tracker CRUD and event management
 - `/openapi.json` OpenAPI 3.1 contract
 - `/mcp` authenticated stateless Streamable HTTP MCP server
@@ -119,6 +120,7 @@ most one year. The same page lists OAuth grant families so a user can revoke a w
 including its access and refresh tokens. Send a token as `Authorization: Bearer <token>`. Available
 scopes are:
 
+- `jobs:read` — search and read published jobs without job-submission or private-tracker access
 - `jobs:write` — submit jobs; publication remains controlled by the account role and moderation policy
 - `tracker:read` — list applications and timeline events owned by the account
 - `tracker:write` — create, update, delete, and append events to owned tracker applications
@@ -128,6 +130,15 @@ authorization-code flow with mandatory S256 PKCE, audience-bound one-hour access
 30-day refresh tokens, token revocation, authorization-server metadata, and RFC 9728 protected
 resource metadata. The human approval step uses the existing passkey session; OAuth clients never
 receive passkey credentials.
+
+The read-only `search_jobs` and `get_job` MCP tools require only `jobs:read` and search or read
+published database records.
+`search_jobs` returns 500 records by default, accepts at most 1,000 per call, and supports `offset`
+pagination; the REST collection also supports `limit` and `offset`.
+Job results keep the original employer posting in `url` and return a separate canonical
+`permalink`; tracker applications and events likewise return authenticated dashboard permalinks.
+MCP clients using protocol version 2025-06-18 or newer also receive these HTTPS URLs as clickable
+`resource_link` content blocks; older clients retain the same URLs in structured JSON.
 
 The REST and MCP surfaces call the same service layer, so validation, duplicate-job checks, user
 ownership, and audit behavior are consistent. Run migrations before enabling either surface:

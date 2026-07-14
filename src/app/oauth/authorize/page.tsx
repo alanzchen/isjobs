@@ -111,6 +111,8 @@ function toSearchParams(parameters: Record<string, string | string[] | undefined
 
 function scopeDescription(scope: string): string {
   switch (scope) {
+    case "jobs:read":
+      return "Search and read published jobs.";
     case "jobs:write":
       return "Submit jobs using your account.";
     case "tracker:read":

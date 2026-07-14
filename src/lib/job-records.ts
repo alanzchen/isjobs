@@ -45,7 +45,7 @@ export function filterPublishedJobs(
     if (!query) {
       return true;
     }
-    return [job.positionName, job.university, job.schoolDepartment, job.region, job.type.join(" "), job.seasonName]
+    return [job.positionName, job.university, job.schoolDepartment, job.region, job.type.join(" ")]
       .join(" ")
       .toLowerCase()
       .includes(query);

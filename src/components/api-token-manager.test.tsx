@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiTokenManager, type ApiTokenSummary } from "@/components/api-token-manager";
+import {
+  ApiTokenManager,
+  apiTokenScopes,
+  type ApiTokenSummary,
+} from "@/components/api-token-manager";
 
 const navigation = vi.hoisted(() => ({ refresh: vi.fn() }));
 
@@ -36,7 +40,14 @@ describe("ApiTokenManager", () => {
   it("renders token metadata and the supported least-privilege controls", () => {
     render(<ApiTokenManager initialTokens={[existingToken]} />);
 
+    expect(apiTokenScopes).toEqual([
+      "jobs:read",
+      "jobs:write",
+      "tracker:read",
+      "tracker:write",
+    ]);
     expect(screen.getByRole("heading", { name: "Create API token", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /jobs:read/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /jobs:write/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /tracker:read/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /tracker:write/i })).not.toBeChecked();
@@ -60,7 +71,7 @@ describe("ApiTokenManager", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Token name" }), {
       target: { value: "  MCP client  " },
     });
-    fireEvent.click(screen.getByRole("checkbox", { name: /jobs:write/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /jobs:read/i }));
     fireEvent.click(screen.getByRole("checkbox", { name: /tracker:read/i }));
     fireEvent.change(screen.getByRole("combobox", { name: "Expires after" }), {
       target: { value: "365" },
@@ -75,7 +86,7 @@ describe("ApiTokenManager", () => {
         method: "POST",
         body: JSON.stringify({
           name: "MCP client",
-          scopes: ["jobs:write", "tracker:read"],
+          scopes: ["jobs:read", "tracker:read"],
           expiresInDays: 365,
         }),
       }),

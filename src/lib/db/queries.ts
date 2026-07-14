@@ -55,7 +55,7 @@ import {
 } from "@/lib/universities";
 import type { ApplicationDraft, JobSubmissionResult } from "@/lib/workflows";
 
-export type JobFilters = PublicJobFilters & { limit?: number };
+export type JobFilters = PublicJobFilters & { limit?: number; offset?: number };
 
 const defaultPublicJobLimit = 500;
 export const maximumPublicJobLimit = 1000;
@@ -110,8 +110,11 @@ export async function getCurrentSeason(date = new Date()): Promise<SeasonRecord 
 
 export async function listPublishedJobs(filters: JobFilters = {}): Promise<PublicJobRecord[]> {
   const limit = clampPublicJobLimit(filters.limit);
+  const offset = clampPublicJobOffset(filters.offset);
   if (shouldUseSampleData()) {
-    return filterPublishedJobs(sampleJobs, filters).slice(0, limit).map(toPublicJobRecord);
+    return filterPublishedJobs(sampleJobs, filters)
+      .slice(offset, offset + limit)
+      .map(toPublicJobRecord);
   }
 
   const sql = getSql();
@@ -138,12 +141,19 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
         or to_tsvector(
           'english',
           jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+            || ' ' || coalesce(jobs.job_types[1], '')
+            || ' ' || coalesce(jobs.job_types[2], '')
+            || ' ' || coalesce(jobs.job_types[3], '')
+            || ' ' || coalesce(jobs.job_types[4], '')
+            || ' ' || coalesce(jobs.job_types[5], '')
+            || ' ' || coalesce(jobs.job_types[6], '')
         ) @@ websearch_to_tsquery('english', ${query})
       )
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-    order by jobs.deadline nulls last, jobs.created_at desc
+    order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
     limit ${limit}
+    offset ${offset}
   `;
   return rows.map(mapJob).map(toPublicJobRecord);
 }
@@ -202,6 +212,12 @@ export async function listPublishedJobsPageForSeason(
         or to_tsvector(
           'english',
           jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+            || ' ' || coalesce(jobs.job_types[1], '')
+            || ' ' || coalesce(jobs.job_types[2], '')
+            || ' ' || coalesce(jobs.job_types[3], '')
+            || ' ' || coalesce(jobs.job_types[4], '')
+            || ' ' || coalesce(jobs.job_types[5], '')
+            || ' ' || coalesce(jobs.job_types[6], '')
         ) @@ websearch_to_tsquery('english', ${query})
       )
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
@@ -1431,7 +1447,8 @@ async function getApplicationForPublicJobWith(
       jobs.slug as job_slug,
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
-      coalesce(universities.region, jobs.region) as job_region
+      coalesce(universities.region, jobs.region) as job_region,
+      jobs.status as job_status
     from applications
     join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
@@ -1476,7 +1493,8 @@ export async function listApplicationsForUser(userId: string): Promise<Applicati
       jobs.slug as job_slug,
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
-      coalesce(universities.region, jobs.region) as job_region
+      coalesce(universities.region, jobs.region) as job_region,
+      jobs.status as job_status
     from applications
     left join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
@@ -1502,7 +1520,8 @@ export async function getApplicationForUser(
       jobs.slug as job_slug,
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
-      coalesce(universities.region, jobs.region) as job_region
+      coalesce(universities.region, jobs.region) as job_region,
+      jobs.status as job_status
     from applications
     left join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
@@ -1989,6 +2008,7 @@ function mapApplicationWithJob(row: Record<string, unknown>): ApplicationRecord 
         positionName: String(row.job_position_name),
         university: String(row.job_university),
         region: row.job_region as JobRecord["region"],
+        status: row.job_status as JobRecord["status"],
       }
     : null;
   return application;
@@ -2111,4 +2131,11 @@ function clampPublicJobLimit(value: number | undefined): number {
     return defaultPublicJobLimit;
   }
   return Math.min(maximumPublicJobLimit, Math.max(1, Math.trunc(value ?? defaultPublicJobLimit)));
+}
+
+function clampPublicJobOffset(value: number | undefined): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(10000, Math.max(0, Math.trunc(value ?? 0)));
 }
