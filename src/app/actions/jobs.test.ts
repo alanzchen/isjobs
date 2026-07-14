@@ -123,12 +123,20 @@ describe("submitJobAction", () => {
     consoleError.mockRestore();
   });
 
-  it("redirects a successful public submission", async () => {
+  it("publishes a signed-in dashboard submission and redirects publicly", async () => {
     vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
 
     await submitJobAction(initialJobSubmissionActionState, validJobFormData());
 
-    expect(redirect).toHaveBeenCalledWith("/dashboard/submissions");
+    expect(insertJobSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "published",
+        auditAction: "job.published.direct",
+      }),
+    );
+    expect(redirect).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/jobs\/assistant-professor-example-university-/),
+    );
     expect(insertApplication).not.toHaveBeenCalled();
   });
 

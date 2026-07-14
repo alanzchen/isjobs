@@ -5,7 +5,7 @@ import { listUniversityOptions } from "@/lib/db/queries";
 
 export const metadata: Metadata = {
   title: "Submit a job",
-  description: "Submit an Information Systems opening for moderation or track it privately.",
+  description: "Publish an Information Systems opening or save it privately.",
 };
 
 export default async function NewJobPage({
@@ -22,7 +22,8 @@ export default async function NewJobPage({
       <div>
         <h1 className="text-2xl font-semibold sm:text-3xl">Submit a job</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Add missing IS openings to the public database. Duplicate URLs are rejected before moderation.
+          Add a missing IS opening to the public database. Valid submissions are published immediately,
+          and duplicate URLs are rejected.
         </p>
       </div>
       <JobSubmissionForm defaultPrivate={defaultPrivate} universities={universities} />
