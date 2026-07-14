@@ -1,0 +1,1069 @@
+import { getAppUrl } from "@/lib/app-url";
+import {
+  applicationPriorities,
+  applicationStatuses,
+  jobStatuses,
+  jobTypes,
+  regions,
+  tenureTracks,
+} from "@/lib/domain";
+
+type JsonSchema = Record<string, unknown>;
+
+export const apiScopes = {
+  "jobs:write": "Submit jobs to the IS Jobs database.",
+  "tracker:read": "Read the authenticated user's private application tracker.",
+  "tracker:write": "Create, update, and delete entries in the authenticated user's private application tracker.",
+} as const;
+
+export function getOpenApiDocument() {
+  return {
+    openapi: "3.1.0",
+    jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
+    info: {
+      title: "IS Jobs API",
+      version: "1.0.0",
+      description:
+        "Submit Information Systems jobs and manage a private job-market application tracker. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
+    },
+    servers: [{ url: getAppUrl(), description: "IS Jobs" }],
+    tags: [
+      { name: "Jobs", description: "Public job discovery and submission." },
+      { name: "Tracker", description: "Private application tracker management." },
+      { name: "Tokens", description: "Personal API token and OAuth-connection management." },
+      { name: "OAuth", description: "OAuth client registration and token lifecycle." },
+      { name: "MCP", description: "Model Context Protocol Streamable HTTP transport." },
+    ],
+    paths: {
+      "/api/v1/jobs": {
+        get: {
+          operationId: "listJobs",
+          summary: "List published jobs",
+          description: "Returns published jobs. Results can be filtered by season, text, job type, and region.",
+          tags: ["Jobs"],
+          security: [],
+          parameters: [
+            queryParameter("q", "Full-text query across position, university, department, and region.", {
+              type: "string",
+              maxLength: 200,
+            }),
+            queryParameter("season", "Season slug, such as 2026.", {
+              type: "string",
+              minLength: 1,
+              maxLength: 32,
+            }),
+            queryParameter("type", "Job types to include. Repeat the parameter to select multiple values.", {
+              type: "array",
+              items: schemaRef("JobType"),
+            }),
+            queryParameter("region", "Regions to include. Repeat the parameter to select multiple values.", {
+              type: "array",
+              items: schemaRef("Region"),
+            }),
+            queryParameter("limit", "Maximum number of jobs to return.", {
+              type: "integer",
+              minimum: 1,
+              maximum: 1000,
+              default: 50,
+            }),
+          ],
+          responses: {
+            "200": jsonResponse("Published jobs.", schemaRef("JobListResponse")),
+            "422": responseRef("ValidationError"),
+          },
+        },
+        post: {
+          operationId: "submitJob",
+          summary: "Submit a job",
+          description:
+            "Submits a job as the authenticated user. Publication or moderation status is determined by server policy and the user's role.",
+          tags: ["Jobs"],
+          security: bearerSecurity(["jobs:write"]),
+          requestBody: jsonRequest(schemaRef("JobSubmissionRequest")),
+          responses: {
+            "201": jsonResponse("Job submitted.", schemaRef("JobSubmissionResponse")),
+            ...jsonBodyErrorResponses(),
+            "409": responseRef("DuplicateJob"),
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+      },
+      "/api/v1/tracker/applications": {
+        get: {
+          operationId: "listTrackerApplications",
+          summary: "List tracker applications",
+          description: "Lists application tracker entries owned by the authenticated user.",
+          tags: ["Tracker"],
+          security: bearerSecurity(["tracker:read"]),
+          parameters: [
+            queryParameter("status", "Application statuses to include. Repeat the parameter for multiple values.", {
+              type: "array",
+              items: schemaRef("ApplicationStatus"),
+            }),
+          ],
+          responses: {
+            "200": jsonResponse("Tracker applications.", schemaRef("ApplicationListResponse")),
+            ...securedErrorResponses(),
+          },
+        },
+        post: {
+          operationId: "createTrackerApplication",
+          summary: "Create a tracker application",
+          description: "Tracks either an existing public job or an external opportunity.",
+          tags: ["Tracker"],
+          security: bearerSecurity(["tracker:write"]),
+          requestBody: jsonRequest(schemaRef("ApplicationCreateRequest")),
+          responses: {
+            "201": jsonResponse("Tracker application created.", schemaRef("ApplicationResponse")),
+            ...jsonBodyErrorResponses(),
+            "409": responseRef("AlreadyTracked"),
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+      },
+      "/api/v1/tracker/applications/{id}": {
+        parameters: [applicationIdParameter()],
+        get: {
+          operationId: "getTrackerApplication",
+          summary: "Get a tracker application",
+          description: "Returns an application tracker entry owned by the authenticated user.",
+          tags: ["Tracker"],
+          security: bearerSecurity(["tracker:read"]),
+          responses: {
+            "200": jsonResponse("Tracker application.", schemaRef("ApplicationResponse")),
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+        patch: {
+          operationId: "updateTrackerApplication",
+          summary: "Update a tracker application",
+          description: "Updates mutable fields on an application tracker entry owned by the authenticated user.",
+          tags: ["Tracker"],
+          security: bearerSecurity(["tracker:write"]),
+          requestBody: jsonRequest(schemaRef("ApplicationUpdateRequest")),
+          responses: {
+            "200": jsonResponse("Tracker application updated.", schemaRef("ApplicationResponse")),
+            ...jsonBodyErrorResponses(),
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+        delete: {
+          operationId: "deleteTrackerApplication",
+          summary: "Delete a tracker application",
+          description: "Permanently deletes an application tracker entry and its timeline events.",
+          tags: ["Tracker"],
+          security: bearerSecurity(["tracker:write"]),
+          responses: {
+            "204": { description: "Tracker application deleted." },
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+      },
+      "/api/v1/tracker/applications/{id}/events": {
+        parameters: [applicationIdParameter()],
+        get: {
+          operationId: "listTrackerApplicationEvents",
+          summary: "List application events",
+          description: "Lists timeline events for an application tracker entry owned by the authenticated user.",
+          tags: ["Tracker"],
+          security: bearerSecurity(["tracker:read"]),
+          responses: {
+            "200": jsonResponse("Application timeline events.", schemaRef("ApplicationEventListResponse")),
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+        post: {
+          operationId: "createTrackerApplicationEvent",
+          summary: "Add an application event",
+          description: "Adds a note to the timeline of an application tracker entry owned by the authenticated user.",
+          tags: ["Tracker"],
+          security: bearerSecurity(["tracker:write"]),
+          requestBody: jsonRequest(schemaRef("ApplicationEventCreateRequest")),
+          responses: {
+            "201": jsonResponse("Application timeline event created.", schemaRef("ApplicationEventResponse")),
+            ...jsonBodyErrorResponses(),
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+      },
+      "/api/v1/tokens": {
+        get: {
+          operationId: "listApiTokens",
+          summary: "List API credentials and OAuth connections",
+          description: "Lists personal-token metadata and one entry per OAuth grant family. Raw token secrets are never returned.",
+          tags: ["Tokens"],
+          security: [{ sessionCookie: [] }],
+          responses: {
+            "200": jsonResponse("API access metadata.", schemaRef("ApiTokenListResponse")),
+            ...securedErrorResponses(),
+          },
+        },
+        post: {
+          operationId: "createApiToken",
+          summary: "Create a personal API token",
+          description: "Creates a scoped personal API token. The raw token is returned exactly once.",
+          tags: ["Tokens"],
+          security: [{ sessionCookie: [] }],
+          requestBody: jsonRequest(schemaRef("ApiTokenCreateRequest")),
+          responses: {
+            "201": jsonResponse("Personal API token created.", schemaRef("ApiTokenCreatedResponse")),
+            ...jsonBodyErrorResponses(),
+            ...securedErrorResponses(),
+          },
+        },
+      },
+      "/api/v1/tokens/{id}": {
+        parameters: [apiTokenIdParameter()],
+        delete: {
+          operationId: "deleteApiToken",
+          summary: "Revoke an API credential or OAuth connection",
+          description: "Revokes a personal token or the full OAuth refresh-token family owned by the authenticated user.",
+          tags: ["Tokens"],
+          security: [{ sessionCookie: [] }],
+          responses: {
+            "204": { description: "API access revoked." },
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+      },
+      "/oauth/authorize": {
+        get: {
+          operationId: "authorizeOAuthClient",
+          summary: "Authorize an OAuth client",
+          description: "Passkey-authenticated consent endpoint for authorization-code flow with mandatory S256 PKCE.",
+          tags: ["OAuth"],
+          security: [],
+          parameters: [
+            requiredQueryParameter("response_type", { type: "string", const: "code" }),
+            requiredQueryParameter("client_id", { type: "string" }),
+            requiredQueryParameter("redirect_uri", { type: "string", format: "uri" }),
+            requiredQueryParameter("scope", { type: "string" }),
+            queryParameter("state", "Opaque client state returned unchanged.", { type: "string", maxLength: 1024 }),
+            requiredQueryParameter("code_challenge", { type: "string", minLength: 43, maxLength: 43 }),
+            requiredQueryParameter("code_challenge_method", { type: "string", const: "S256" }),
+            requiredQueryParameter("resource", { type: "string", format: "uri" }),
+          ],
+          responses: {
+            "200": { description: "Consent page." },
+            "303": { description: "Redirect to sign-in or back to the registered client." },
+            "400": { description: "Invalid authorization request." },
+          },
+        },
+      },
+      "/oauth/token": {
+        post: {
+          operationId: "exchangeOAuthToken",
+          summary: "Exchange an OAuth grant",
+          description: "Exchanges a one-time authorization code with S256 verifier or rotates a refresh token.",
+          tags: ["OAuth"],
+          security: [],
+          requestBody: formRequest(schemaRef("OAuthTokenRequest")),
+          responses: {
+            "200": jsonResponse("OAuth token response.", schemaRef("OAuthTokenResponse")),
+            "400": jsonResponse("OAuth protocol error.", schemaRef("OAuthError")),
+            "401": jsonResponse("Invalid client.", schemaRef("OAuthError")),
+            "413": jsonResponse("OAuth request body is too large.", schemaRef("OAuthError")),
+            "429": jsonResponse("Token endpoint rate limit exceeded.", schemaRef("OAuthError")),
+          },
+        },
+      },
+      "/oauth/revoke": {
+        post: {
+          operationId: "revokeOAuthToken",
+          summary: "Revoke an OAuth token",
+          description: "Revokes an OAuth access or refresh token as defined by RFC 7009.",
+          tags: ["OAuth"],
+          security: [],
+          requestBody: formRequest(schemaRef("OAuthRevocationRequest")),
+          responses: {
+            "200": { description: "The token is revoked or was already inactive." },
+            "400": jsonResponse("OAuth protocol error.", schemaRef("OAuthError")),
+            "413": jsonResponse("OAuth request body is too large.", schemaRef("OAuthError")),
+            "429": jsonResponse("Revocation endpoint rate limit exceeded.", schemaRef("OAuthError")),
+          },
+        },
+      },
+      "/oauth/register": {
+        post: {
+          operationId: "registerOAuthClient",
+          summary: "Register an OAuth client",
+          description: "Dynamically registers an OAuth client for authorization-code flow with PKCE.",
+          tags: ["OAuth"],
+          security: [],
+          requestBody: jsonRequest(schemaRef("OAuthClientRegistrationRequest")),
+          responses: {
+            "201": jsonResponse("OAuth client registered.", schemaRef("OAuthClientRegistrationResponse")),
+            "400": jsonResponse("Invalid client metadata.", schemaRef("OAuthError")),
+            "413": jsonResponse("OAuth request body is too large.", schemaRef("OAuthError")),
+            "429": jsonResponse("Registration rate limit exceeded.", schemaRef("OAuthError")),
+          },
+        },
+      },
+      "/mcp": {
+        post: {
+          operationId: "handleMcpRequest",
+          summary: "Send an MCP request",
+          description:
+            "Handles a JSON-RPC 2.0 request using the MCP Streamable HTTP transport. Individual tools enforce their declared OAuth scopes.",
+          tags: ["MCP"],
+          security: bearerSecurity([]),
+          parameters: [
+            {
+              name: "Mcp-Session-Id",
+              in: "header",
+              required: false,
+              description: "Session identifier returned by a stateful MCP initialization response.",
+              schema: { type: "string" },
+            },
+          ],
+          requestBody: jsonRequest(schemaRef("JsonRpcRequest")),
+          responses: {
+            "200": {
+              description: "MCP JSON-RPC response or server-sent event stream.",
+              content: {
+                "application/json": { schema: schemaRef("JsonRpcResponse") },
+                "text/event-stream": { schema: { type: "string" } },
+              },
+            },
+            "202": { description: "MCP notification accepted." },
+            "400": jsonResponse("Malformed JSON or invalid MCP JSON-RPC request.", schemaRef("JsonRpcErrorResponse")),
+            "406": jsonResponse(
+              "The Accept header must allow both application/json and text/event-stream.",
+              schemaRef("JsonRpcErrorResponse"),
+            ),
+            "415": jsonResponse("Content-Type must be application/json.", schemaRef("JsonRpcErrorResponse")),
+            "413": responseRef("PayloadTooLarge"),
+            ...securedErrorResponses(),
+          },
+        },
+      },
+    },
+    components: {
+      securitySchemes: {
+        oauth2: {
+          type: "oauth2",
+          description: "OAuth 2.1 authorization-code flow with mandatory S256 PKCE.",
+          flows: {
+            authorizationCode: {
+              authorizationUrl: "/oauth/authorize",
+              tokenUrl: "/oauth/token",
+              refreshUrl: "/oauth/token",
+              scopes: apiScopes,
+            },
+          },
+        },
+        bearerToken: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "Opaque",
+          description: "A personal API token or OAuth access token.",
+        },
+        sessionCookie: {
+          type: "apiKey",
+          in: "cookie",
+          name: "isjobs_session",
+          description: "Passkey-authenticated browser session. Used to create tokens and revoke personal or OAuth access.",
+        },
+      },
+      responses: {
+        Unauthorized: {
+          description: "Authentication is missing, invalid, expired, or revoked.",
+          headers: {
+            "WWW-Authenticate": {
+              description: "Bearer challenge, including protected-resource metadata when applicable.",
+              schema: { type: "string" },
+            },
+          },
+          content: { "application/json": { schema: schemaRef("ErrorResponse") } },
+        },
+        Forbidden: {
+          description: "The credential is valid but lacks the required scope or permission.",
+          content: { "application/json": { schema: schemaRef("ErrorResponse") } },
+        },
+        NotFound: {
+          description: "The requested resource does not exist or is not visible to the authenticated user.",
+          content: { "application/json": { schema: schemaRef("ErrorResponse") } },
+        },
+        ValidationError: {
+          description: "The request did not satisfy the operation schema.",
+          content: { "application/json": { schema: schemaRef("ErrorResponse") } },
+        },
+        InvalidJson: {
+          description: "The request body does not contain valid JSON.",
+          content: { "application/json": { schema: schemaRef("ErrorResponse") } },
+        },
+        PayloadTooLarge: {
+          description: "The request body exceeds the operation's configured size limit.",
+          content: { "application/json": { schema: schemaRef("ErrorResponse") } },
+        },
+        UnsupportedJsonMediaType: {
+          description: "Content-Type must be application/json.",
+          content: { "application/json": { schema: schemaRef("ErrorResponse") } },
+        },
+        DuplicateJob: {
+          description: "A job with the submitted canonical URL already exists.",
+          content: { "application/json": { schema: schemaRef("DuplicateJobErrorResponse") } },
+        },
+        AlreadyTracked: {
+          description: "The public job is already present in the authenticated user's tracker.",
+          content: { "application/json": { schema: schemaRef("AlreadyTrackedErrorResponse") } },
+        },
+      },
+      schemas: {
+        ApiScope: stringEnum(Object.keys(apiScopes)),
+        JobType: stringEnum(jobTypes),
+        TenureTrack: stringEnum(tenureTracks),
+        Region: stringEnum(regions),
+        JobStatus: stringEnum(jobStatuses),
+        ApplicationStatus: stringEnum(applicationStatuses),
+        ApplicationPriority: stringEnum(applicationPriorities),
+        ErrorResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["error"],
+          properties: {
+            error: {
+              type: "object",
+              additionalProperties: false,
+              required: ["code", "message"],
+              properties: {
+                code: { type: "string" },
+                message: { type: "string" },
+                details: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    additionalProperties: false,
+                    required: ["message"],
+                    properties: {
+                      path: { type: "string" },
+                      message: { type: "string" },
+                    },
+                  },
+                },
+              },
+            },
+            requestId: { type: "string", format: "uuid" },
+          },
+        },
+        DuplicateJobErrorResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["error"],
+          properties: {
+            error: {
+              type: "object",
+              additionalProperties: false,
+              required: ["code", "message"],
+              properties: {
+                code: { type: "string", const: "duplicate_job" },
+                message: { type: "string" },
+              },
+            },
+          },
+        },
+        AlreadyTrackedErrorResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["error"],
+          properties: {
+            error: {
+              type: "object",
+              additionalProperties: false,
+              required: ["code", "message"],
+              properties: {
+                code: { type: "string", const: "already_tracked" },
+                message: { type: "string" },
+              },
+            },
+          },
+        },
+        Job: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "id",
+            "slug",
+            "positionName",
+            "university",
+            "universityId",
+            "schoolDepartment",
+            "url",
+            "type",
+            "tenureTrack",
+            "deadline",
+            "region",
+            "status",
+            "seasonSlug",
+            "seasonName",
+            "createdAt",
+            "updatedAt",
+          ],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            slug: { type: "string" },
+            positionName: { type: "string", minLength: 3, maxLength: 200 },
+            university: { type: "string", minLength: 2, maxLength: 200 },
+            universityId: nullableUuid(),
+            schoolDepartment: { type: "string", maxLength: 300 },
+            url: { type: "string", format: "uri", maxLength: 2048 },
+            type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
+            tenureTrack: schemaRef("TenureTrack"),
+            deadline: optionalDateResponse(),
+            region: schemaRef("Region"),
+            status: schemaRef("JobStatus"),
+            seasonSlug: { type: "string" },
+            seasonName: { type: "string" },
+            submitterName: { type: "string" },
+            createdAt: { type: "string", format: "date-time" },
+            updatedAt: { type: "string", format: "date-time" },
+          },
+        },
+        JobSubmissionRequest: {
+          type: "object",
+          additionalProperties: false,
+          required: ["positionName", "university", "url", "type", "tenureTrack", "region"],
+          properties: {
+            seasonId: { type: "string", format: "uuid" },
+            universityId: { type: "string", format: "uuid" },
+            positionName: { type: "string", minLength: 3, maxLength: 200 },
+            university: { type: "string", minLength: 2, maxLength: 200 },
+            schoolDepartment: { type: "string", maxLength: 300, default: "" },
+            url: { type: "string", format: "uri", maxLength: 2048, pattern: "^https?://" },
+            type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
+            tenureTrack: schemaRef("TenureTrack"),
+            deadline: optionalDateInput(),
+            region: schemaRef("Region"),
+            submitterAnonymous: { type: "boolean", default: false },
+          },
+        },
+        JobListResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["jobs", "count"],
+          properties: {
+            jobs: { type: "array", items: schemaRef("Job") },
+            count: { type: "integer", minimum: 0 },
+          },
+        },
+        JobSubmissionResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["job"],
+          properties: { job: schemaRef("Job") },
+        },
+        ApplicationJobSummary: {
+          type: "object",
+          additionalProperties: false,
+          required: ["slug", "positionName", "university", "region"],
+          properties: {
+            slug: { type: "string" },
+            positionName: { type: "string" },
+            university: { type: "string" },
+            region: schemaRef("Region"),
+          },
+        },
+        Application: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "id",
+            "userId",
+            "jobId",
+            "externalTitle",
+            "externalOrganization",
+            "externalUrl",
+            "status",
+            "priority",
+            "deadline",
+            "notes",
+            "createdAt",
+            "updatedAt",
+          ],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            userId: { type: "string", format: "uuid" },
+            jobId: nullableUuid(),
+            externalTitle: { type: "string", maxLength: 200 },
+            externalOrganization: { type: "string", maxLength: 200 },
+            externalUrl: optionalUriResponse(),
+            status: schemaRef("ApplicationStatus"),
+            priority: schemaRef("ApplicationPriority"),
+            deadline: optionalDateResponse(),
+            notes: { type: "string", maxLength: 5000 },
+            job: {
+              oneOf: [schemaRef("ApplicationJobSummary"), { type: "null" }],
+            },
+            createdAt: { type: "string", format: "date-time" },
+            updatedAt: { type: "string", format: "date-time" },
+          },
+        },
+        ApplicationCreateRequest: {
+          type: "object",
+          additionalProperties: false,
+          oneOf: [
+            {
+              required: ["jobId"],
+              not: {
+                anyOf: [
+                  { required: ["externalTitle"] },
+                  { required: ["externalOrganization"] },
+                  { required: ["externalUrl"] },
+                ],
+              },
+            },
+            { required: ["externalTitle"], not: { required: ["jobId"] } },
+          ],
+          properties: {
+            jobId: { type: "string", format: "uuid" },
+            externalTitle: { type: "string", minLength: 1, maxLength: 200 },
+            externalOrganization: { type: "string", maxLength: 200 },
+            externalUrl: optionalUriInput(),
+            status: { ...schemaRef("ApplicationStatus"), default: "saved" },
+            priority: { ...schemaRef("ApplicationPriority"), default: "medium" },
+            deadline: optionalDateInput(),
+            notes: { type: "string", maxLength: 5000, default: "" },
+          },
+        },
+        ApplicationUpdateRequest: {
+          type: "object",
+          additionalProperties: false,
+          minProperties: 1,
+          properties: {
+            externalTitle: { type: "string", minLength: 1, maxLength: 200 },
+            externalOrganization: { type: "string", maxLength: 200 },
+            externalUrl: optionalUriInput(),
+            status: schemaRef("ApplicationStatus"),
+            priority: schemaRef("ApplicationPriority"),
+            deadline: optionalDateInput(),
+            notes: { type: "string", maxLength: 5000 },
+          },
+        },
+        ApplicationListResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["applications", "count"],
+          properties: {
+            applications: { type: "array", items: schemaRef("Application") },
+            count: { type: "integer", minimum: 0 },
+          },
+        },
+        ApplicationResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["application"],
+          properties: { application: schemaRef("Application") },
+        },
+        ApplicationEvent: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "applicationId", "userId", "eventType", "body", "occurredAt"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            applicationId: { type: "string", format: "uuid" },
+            userId: { type: "string", format: "uuid" },
+            eventType: { type: "string", pattern: "^[a-z][a-z0-9_-]*$", maxLength: 50 },
+            body: { type: "string", maxLength: 5000 },
+            occurredAt: { type: "string", format: "date-time" },
+          },
+        },
+        ApplicationEventCreateRequest: {
+          type: "object",
+          additionalProperties: false,
+          required: ["body"],
+          properties: {
+            eventType: { type: "string", pattern: "^[a-z][a-z0-9_-]*$", maxLength: 50, default: "note" },
+            body: { type: "string", minLength: 1, maxLength: 5000 },
+            occurredAt: { type: "string", format: "date-time" },
+          },
+        },
+        ApplicationEventListResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["events", "count"],
+          properties: {
+            events: { type: "array", items: schemaRef("ApplicationEvent") },
+            count: { type: "integer", minimum: 0 },
+          },
+        },
+        ApplicationEventResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["event"],
+          properties: { event: schemaRef("ApplicationEvent") },
+        },
+        ApiTokenCredential: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "name", "tokenPrefix", "tokenKind", "scopes", "expiresAt", "lastUsedAt", "revokedAt", "createdAt"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            userId: { type: "string", format: "uuid" },
+            name: { type: "string", minLength: 1, maxLength: 100 },
+            tokenPrefix: { type: "string", description: "Non-secret prefix used to identify the credential." },
+            tokenKind: { type: "string", enum: ["personal", "oauth_access"] },
+            scopes: { type: "array", uniqueItems: true, items: schemaRef("ApiScope") },
+            oauthClientId: {
+              oneOf: [{ type: "string" }, { type: "null" }],
+            },
+            resource: {
+              oneOf: [{ type: "string", format: "uri" }, { type: "null" }],
+            },
+            expiresAt: { type: "string", format: "date-time" },
+            lastUsedAt: nullableDateTime(),
+            revokedAt: nullableDateTime(),
+            createdAt: { type: "string", format: "date-time" },
+          },
+        },
+        ApiTokenCreateRequest: {
+          type: "object",
+          additionalProperties: false,
+          required: ["name", "scopes"],
+          properties: {
+            name: { type: "string", minLength: 1, maxLength: 100 },
+            scopes: {
+              type: "array",
+              minItems: 1,
+              uniqueItems: true,
+              items: schemaRef("ApiScope"),
+            },
+            expiresInDays: { type: "integer", minimum: 1, maximum: 365, default: 90 },
+          },
+        },
+        ApiTokenListResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["tokens", "count"],
+          properties: {
+            tokens: { type: "array", items: schemaRef("ApiTokenCredential") },
+            count: { type: "integer", minimum: 0 },
+          },
+        },
+        ApiTokenCreatedResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["token", "credential"],
+          properties: {
+            token: {
+              type: "string",
+              minLength: 32,
+              description: "Raw bearer token. It is shown once and cannot be retrieved later.",
+            },
+            credential: schemaRef("ApiTokenCredential"),
+          },
+        },
+        OAuthRevocationRequest: {
+          type: "object",
+          additionalProperties: false,
+          required: ["token", "client_id"],
+          properties: {
+            token: { type: "string", minLength: 1 },
+            token_type_hint: { type: "string", enum: ["access_token", "refresh_token"] },
+            client_id: { type: "string" },
+          },
+        },
+        OAuthTokenRequest: {
+          oneOf: [
+            {
+              type: "object",
+              additionalProperties: false,
+              required: ["grant_type", "code", "client_id", "code_verifier"],
+              properties: {
+                grant_type: { type: "string", const: "authorization_code" },
+                code: { type: "string" },
+                client_id: { type: "string" },
+                redirect_uri: { type: "string", format: "uri" },
+                code_verifier: { type: "string", minLength: 43, maxLength: 128 },
+                resource: { type: "string", format: "uri" },
+              },
+            },
+            {
+              type: "object",
+              additionalProperties: false,
+              required: ["grant_type", "refresh_token", "client_id"],
+              properties: {
+                grant_type: { type: "string", const: "refresh_token" },
+                refresh_token: { type: "string" },
+                client_id: { type: "string" },
+                scope: { type: "string" },
+                resource: { type: "string", format: "uri" },
+              },
+            },
+          ],
+        },
+        OAuthTokenResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["access_token", "token_type", "expires_in", "refresh_token", "scope", "resource"],
+          properties: {
+            access_token: { type: "string" },
+            token_type: { type: "string", const: "Bearer" },
+            expires_in: { type: "integer", minimum: 1 },
+            refresh_token: { type: "string" },
+            scope: { type: "string" },
+            resource: { type: "string", format: "uri" },
+          },
+        },
+        OAuthError: {
+          type: "object",
+          additionalProperties: false,
+          required: ["error"],
+          properties: {
+            error: { type: "string" },
+            error_description: { type: "string" },
+            request_id: { type: "string", format: "uuid" },
+          },
+        },
+        OAuthClientRegistrationRequest: {
+          type: "object",
+          additionalProperties: true,
+          required: ["redirect_uris"],
+          properties: {
+            client_name: { type: "string", minLength: 1, maxLength: 100 },
+            scope: { type: "string" },
+            redirect_uris: {
+              type: "array",
+              minItems: 1,
+              uniqueItems: true,
+              items: { type: "string", format: "uri" },
+            },
+            token_endpoint_auth_method: {
+              type: "string",
+              const: "none",
+              default: "none",
+            },
+            grant_types: {
+              type: "array",
+              uniqueItems: true,
+              items: { type: "string", enum: ["authorization_code", "refresh_token"] },
+              default: ["authorization_code", "refresh_token"],
+            },
+            response_types: {
+              type: "array",
+              uniqueItems: true,
+              items: { type: "string", enum: ["code"] },
+              default: ["code"],
+            },
+          },
+        },
+        OAuthClientRegistrationResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "client_id",
+            "client_id_issued_at",
+            "client_name",
+            "redirect_uris",
+            "token_endpoint_auth_method",
+            "grant_types",
+            "response_types",
+          ],
+          properties: {
+            client_id: { type: "string" },
+            client_secret: { type: "string" },
+            client_id_issued_at: { type: "integer", minimum: 0 },
+            client_secret_expires_at: { type: "integer", minimum: 0, default: 0 },
+            client_name: { type: "string", minLength: 1, maxLength: 100 },
+            redirect_uris: {
+              type: "array",
+              minItems: 1,
+              uniqueItems: true,
+              items: { type: "string", format: "uri" },
+            },
+            token_endpoint_auth_method: {
+              type: "string",
+              const: "none",
+            },
+            grant_types: {
+              type: "array",
+              uniqueItems: true,
+              items: { type: "string", enum: ["authorization_code", "refresh_token"] },
+            },
+            response_types: {
+              type: "array",
+              uniqueItems: true,
+              items: { type: "string", enum: ["code"] },
+            },
+            scope: { type: "string" },
+          },
+        },
+        JsonRpcRequest: {
+          type: "object",
+          required: ["jsonrpc", "method"],
+          properties: {
+            jsonrpc: { type: "string", const: "2.0" },
+            id: {
+              oneOf: [{ type: "string" }, { type: "integer" }, { type: "null" }],
+            },
+            method: { type: "string", minLength: 1 },
+            params: { type: "object", additionalProperties: true },
+          },
+        },
+        JsonRpcResponse: {
+          oneOf: [schemaRef("JsonRpcSuccessResponse"), schemaRef("JsonRpcErrorResponse")],
+        },
+        JsonRpcSuccessResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["jsonrpc", "id", "result"],
+          properties: {
+            jsonrpc: { type: "string", const: "2.0" },
+            id: { oneOf: [{ type: "string" }, { type: "integer" }, { type: "null" }] },
+            result: { type: "object", additionalProperties: true },
+          },
+        },
+        JsonRpcErrorResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["jsonrpc", "id", "error"],
+          properties: {
+            jsonrpc: { type: "string", const: "2.0" },
+            id: { oneOf: [{ type: "string" }, { type: "integer" }, { type: "null" }] },
+            error: {
+              type: "object",
+              additionalProperties: false,
+              required: ["code", "message"],
+              properties: {
+                code: { type: "integer" },
+                message: { type: "string" },
+                data: {},
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+export type OpenApiDocument = ReturnType<typeof getOpenApiDocument>;
+
+function schemaRef(name: string): JsonSchema {
+  return { $ref: `#/components/schemas/${name}` };
+}
+
+function responseRef(name: string) {
+  return { $ref: `#/components/responses/${name}` };
+}
+
+function jsonResponse(description: string, schema: JsonSchema) {
+  return {
+    description,
+    content: { "application/json": { schema } },
+  };
+}
+
+function jsonRequest(schema: JsonSchema) {
+  return {
+    required: true,
+    content: { "application/json": { schema } },
+  };
+}
+
+function formRequest(schema: JsonSchema) {
+  return {
+    required: true,
+    content: { "application/x-www-form-urlencoded": { schema } },
+  };
+}
+
+function bearerSecurity(scopes: Array<keyof typeof apiScopes>) {
+  return [{ oauth2: scopes }, { bearerToken: [] }];
+}
+
+function securedErrorResponses({ notFound = false }: { notFound?: boolean } = {}) {
+  return {
+    "401": responseRef("Unauthorized"),
+    "403": responseRef("Forbidden"),
+    ...(notFound ? { "404": responseRef("NotFound") } : {}),
+    "422": responseRef("ValidationError"),
+  };
+}
+
+function jsonBodyErrorResponses() {
+  return {
+    "400": responseRef("InvalidJson"),
+    "413": responseRef("PayloadTooLarge"),
+    "415": responseRef("UnsupportedJsonMediaType"),
+  };
+}
+
+function queryParameter(name: string, description: string, schema: JsonSchema) {
+  return {
+    name,
+    in: "query",
+    required: false,
+    description,
+    ...(schema.type === "array" ? { style: "form", explode: true } : {}),
+    schema,
+  };
+}
+
+function requiredQueryParameter(name: string, schema: JsonSchema) {
+  return {
+    name,
+    in: "query",
+    required: true,
+    schema,
+  };
+}
+
+function applicationIdParameter() {
+  return {
+    name: "id",
+    in: "path",
+    required: true,
+    description: "Application identifier.",
+    schema: { type: "string", format: "uuid" },
+  };
+}
+
+function apiTokenIdParameter() {
+  return {
+    name: "id",
+    in: "path",
+    required: true,
+    description: "API credential or OAuth connection identifier.",
+    schema: { type: "string", format: "uuid" },
+  };
+}
+
+function stringEnum(values: readonly string[]): JsonSchema {
+  return { type: "string", enum: [...values] };
+}
+
+function nullableUuid(): JsonSchema {
+  return { oneOf: [{ type: "string", format: "uuid" }, { type: "null" }] };
+}
+
+function nullableDateTime(): JsonSchema {
+  return { oneOf: [{ type: "string", format: "date-time" }, { type: "null" }] };
+}
+
+function optionalDateInput(): JsonSchema {
+  return {
+    oneOf: [{ type: "string", format: "date" }, { type: "string", const: "" }],
+  };
+}
+
+function optionalDateResponse(): JsonSchema {
+  return { oneOf: [{ type: "string", format: "date" }, { type: "string", const: "" }] };
+}
+
+function optionalUriInput(): JsonSchema {
+  return {
+    oneOf: [
+      { type: "string", format: "uri", maxLength: 2048, pattern: "^https?://" },
+      { type: "string", const: "" },
+    ],
+  };
+}
+
+function optionalUriResponse(): JsonSchema {
+  return {
+    oneOf: [
+      { type: "string", format: "uri", maxLength: 2048, pattern: "^https?://" },
+      { type: "string", const: "" },
+    ],
+  };
+}

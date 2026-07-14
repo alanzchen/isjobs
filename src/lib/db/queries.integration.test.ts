@@ -1,9 +1,22 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getSql } from "@/lib/db/client";
-import { insertJobSubmission, moderateJob, moveApplicationStatus } from "@/lib/db/queries";
+import {
+  deleteApplicationForUser,
+  exchangeOAuthAuthorizationCode,
+  insertApplication,
+  insertApplicationEventForUser,
+  insertJobSubmission,
+  insertOAuthAuthorizationCode,
+  insertOAuthClient,
+  listApplicationEvents,
+  moderateJob,
+  moveApplicationStatus,
+  rotateOAuthRefreshToken,
+  updateApplicationForUser,
+} from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
 import type { JobSubmissionResult } from "@/lib/workflows";
 
@@ -17,6 +30,7 @@ const matchingJobId = randomUUID();
 const otherJobId = randomUUID();
 const rollbackJobId = randomUUID();
 const applicationId = randomUUID();
+const oauthClientId = `isj_client_integration_${runId.replaceAll("-", "")}`;
 
 const actor: PublicUser = {
   id: actorId,
@@ -89,6 +103,7 @@ integrationDescribe("database authorization and transaction integration", () => 
       await transaction`delete from audit_log where actor_id = ${actorId}`;
       await transaction`delete from application_events where user_id = ${actorId}`;
       await transaction`delete from applications where user_id = ${actorId}`;
+      await transaction`delete from oauth_clients where client_id = ${oauthClientId}`;
       await transaction`
         delete from jobs
         where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId})
@@ -203,6 +218,129 @@ integrationDescribe("database authorization and transaction integration", () => 
     `;
     expect(insertedRows).toHaveLength(1);
   });
+
+  it("persists the full tracker CRUD and event lifecycle with owner scoping", async () => {
+    const created = await insertApplication({
+      id: `app_${runId.slice(0, 8)}`,
+      userId: actorId,
+      externalTitle: "External integration role",
+      externalOrganization: "Integration Organization",
+      externalUrl: "https://example.test/integration-role",
+      status: "saved",
+      priority: "medium",
+      deadline: "",
+      notes: "Initial note",
+      auditAction: "application.created",
+    });
+
+    await expect(
+      updateApplicationForUser({
+        applicationId: created.id,
+        userId: actorId,
+        patch: { status: "applied", priority: "high", notes: "Submitted" },
+      }),
+    ).resolves.toMatchObject({ status: "applied", priority: "high", notes: "Submitted" });
+    await expect(
+      insertApplicationEventForUser({
+        applicationId: created.id,
+        userId: actorId,
+        event: { eventType: "follow_up", body: "Send a follow-up note" },
+      }),
+    ).resolves.toMatchObject({ applicationId: created.id, eventType: "follow_up" });
+    await expect(listApplicationEvents(created.id, actorId)).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ eventType: "follow_up" })]),
+    );
+    await expect(deleteApplicationForUser(created.id, actorId)).resolves.toMatchObject({
+      id: created.id,
+    });
+    const [remaining] = await sql`
+      select count(*)::integer as count from applications where id = ${created.id}
+    `;
+    expect(remaining.count).toBe(0);
+  });
+
+  it("atomically exchanges, rotates, and replay-revokes an OAuth token family", async () => {
+    await insertOAuthClient({
+      clientId: oauthClientId,
+      clientName: "Integration MCP client",
+      redirectUris: ["http://127.0.0.1/callback"],
+    });
+    const codeHash = digest(`${runId}:code`);
+    const challenge = "c".repeat(43);
+    const firstAccessHash = digest(`${runId}:access:1`);
+    const firstRefreshHash = digest(`${runId}:refresh:1`);
+    const secondAccessHash = digest(`${runId}:access:2`);
+    const secondRefreshHash = digest(`${runId}:refresh:2`);
+    const familyId = randomUUID();
+    const futureHour = new Date(Date.now() + 60 * 60 * 1000);
+    const futureMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    await insertOAuthAuthorizationCode({
+      codeHash,
+      clientId: oauthClientId,
+      userId: actorId,
+      redirectUri: "http://127.0.0.1:49152/callback",
+      codeChallenge: challenge,
+      scopes: ["tracker:read", "tracker:write"],
+      resource: "http://localhost:3000/mcp",
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+    });
+    await expect(
+      exchangeOAuthAuthorizationCode({
+        codeHash,
+        clientId: oauthClientId,
+        clientName: "Integration MCP client",
+        redirectUri: "http://127.0.0.1:49152/callback",
+        codeChallenge: challenge,
+        requestedResource: "http://localhost:3000/mcp",
+        accessTokenHash: firstAccessHash,
+        accessTokenPrefix: "isj_oauth_first",
+        accessExpiresAt: futureHour,
+        refreshTokenHash: firstRefreshHash,
+        refreshFamilyId: familyId,
+        refreshExpiresAt: futureMonth,
+      }),
+    ).resolves.toMatchObject({ userId: actorId, resource: "http://localhost:3000/mcp" });
+
+    await expect(
+      rotateOAuthRefreshToken({
+        currentTokenHash: firstRefreshHash,
+        clientId: oauthClientId,
+        accessTokenHash: secondAccessHash,
+        accessTokenPrefix: "isj_oauth_second",
+        accessExpiresAt: futureHour,
+        refreshTokenHash: secondRefreshHash,
+        refreshExpiresAt: futureMonth,
+      }),
+    ).resolves.toMatchObject({ familyId });
+
+    await expect(
+      rotateOAuthRefreshToken({
+        currentTokenHash: firstRefreshHash,
+        clientId: oauthClientId,
+        accessTokenHash: digest(`${runId}:access:replay`),
+        accessTokenPrefix: "isj_oauth_replay",
+        accessExpiresAt: futureHour,
+        refreshTokenHash: digest(`${runId}:refresh:replay`),
+        refreshExpiresAt: futureMonth,
+      }),
+    ).resolves.toBeUndefined();
+
+    const [family] = await sql`
+      select
+        count(*) filter (where revoked_at is null)::integer as active_refresh_tokens,
+        count(*)::integer as refresh_tokens
+      from oauth_refresh_tokens
+      where family_id = ${familyId}
+    `;
+    const [access] = await sql`
+      select count(*) filter (where revoked_at is null)::integer as active_access_tokens
+      from api_tokens
+      where oauth_refresh_family_id = ${familyId}
+    `;
+    expect(family).toMatchObject({ active_refresh_tokens: 0, refresh_tokens: 2 });
+    expect(access.active_access_tokens).toBe(0);
+  });
 });
 
 function makeJobSubmission(overrides: Partial<JobSubmissionResult>): JobSubmissionResult {
@@ -238,4 +376,8 @@ function assertDisposableTestDatabase() {
   if (!loopback.has(url.hostname) || !databaseName.endsWith("_test")) {
     throw new Error("Database integration tests require a loopback database ending in _test");
   }
+}
+
+function digest(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
 }

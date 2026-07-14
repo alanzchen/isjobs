@@ -32,6 +32,10 @@ repair.
 Local development defaults to the `localhost` WebAuthn relying party. Production must set
 `WEBAUTHN_RP_NAME`, `WEBAUTHN_RP_ID`, and `WEBAUTHN_ORIGIN`; the origin must use HTTPS and match
 the relying-party domain. Passkeys remain bound to that relying-party ID, so it must be stable.
+`NEXT_PUBLIC_APP_URL` is also the canonical OAuth issuer and API/MCP resource origin. In production
+it must be an HTTPS origin with no path, query string, or fragment.
+Browser-based OpenAPI/REST/MCP/OAuth clients must also be listed as exact origins in `MCP_ALLOWED_ORIGINS`;
+native clients normally omit the `Origin` header.
 
 Migration `0004_passkey_only_authentication.sql` intentionally deletes all existing users and
 their dependent private account data before removing email/password columns. Public jobs remain,
@@ -95,10 +99,42 @@ npm run test:passkey:browser
 - `/api/jobs` public JSON export
 - `/api/jobs.csv` public CSV export
 - `/api/health` database readiness check
+- `/api/v1/jobs` OpenAPI job discovery and authenticated submission
+- `/api/v1/tracker/applications` private tracker CRUD and event management
+- `/openapi.json` OpenAPI 3.1 contract
+- `/mcp` authenticated stateless Streamable HTTP MCP server
+- `/.well-known/oauth-authorization-server` OAuth authorization-server discovery
+- `/.well-known/oauth-protected-resource/mcp` MCP protected-resource discovery
 - `/dashboard` signed-in control panel
+- `/dashboard/settings/api` personal API-token and OAuth-connection management
 - `/dashboard/jobs/new` signed-in submission and private-tracker entry
 - `/dashboard/tracker` private tracker
 - `/moderation/jobs` moderator queue
+
+## API, MCP, and OAuth
+
+Personal API tokens are created after passkey sign-in at `/dashboard/settings/api`. Token secrets
+are returned once, stored only as SHA-256 hashes, limited to selected scopes, and expire after at
+most one year. The same page lists OAuth grant families so a user can revoke a whole connection,
+including its access and refresh tokens. Send a token as `Authorization: Bearer <token>`. Available
+scopes are:
+
+- `jobs:write` — submit jobs; publication remains controlled by the account role and moderation policy
+- `tracker:read` — list applications and timeline events owned by the account
+- `tracker:write` — create, update, delete, and append events to owned tracker applications
+
+Remote MCP clients connect to `/mcp`. IS Jobs implements dynamic client registration,
+authorization-code flow with mandatory S256 PKCE, audience-bound one-hour access tokens, rotating
+30-day refresh tokens, token revocation, authorization-server metadata, and RFC 9728 protected
+resource metadata. The human approval step uses the existing passkey session; OAuth clients never
+receive passkey credentials.
+
+The REST and MCP surfaces call the same service layer, so validation, duplicate-job checks, user
+ownership, and audit behavior are consistent. Run migrations before enabling either surface:
+
+```bash
+npm run db:migrate
+```
 
 ## Current Migration Notes
 

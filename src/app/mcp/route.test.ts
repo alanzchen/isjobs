@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  authenticationError: undefined as Error | undefined,
+  principal: {
+    user: {
+      id: "550e8400-e29b-41d4-a716-446655440010",
+      name: "MCP User",
+      role: "member",
+      createdAt: "2026-07-01T00:00:00.000Z",
+      updatedAt: "2026-07-01T00:00:00.000Z",
+    },
+    scopes: ["tracker:read"],
+    tokenId: "550e8400-e29b-41d4-a716-446655440020",
+  },
+}));
+
+vi.mock("@/lib/api-auth", () => ({
+  authenticateApiRequest: vi.fn(async () => {
+    if (mocks.authenticationError) {
+      throw mocks.authenticationError;
+    }
+    return mocks.principal;
+  }),
+  assertApiScope: vi.fn((principal, scope) => {
+    if (!principal.scopes.includes(scope)) {
+      throw Object.assign(new Error(`The ${scope} scope is required.`), {
+        status: 403,
+        code: "insufficient_scope",
+        requiredScope: scope,
+      });
+    }
+  }),
+}));
+vi.mock("@/lib/api-errors", () => ({
+  apiErrorResponse: vi.fn((error: unknown, options?: { resource?: string }) =>
+    Response.json(
+      {
+        error: {
+          code: error && typeof error === "object" && "code" in error ? error.code : "unauthorized",
+          message: error instanceof Error ? error.message : "Bearer authentication is required.",
+        },
+      },
+      {
+        status: error && typeof error === "object" && "status" in error && typeof error.status === "number"
+          ? error.status
+          : 401,
+        headers: {
+          "www-authenticate": `Bearer resource_metadata="https://isjobs.test/.well-known/oauth-protected-resource/${options?.resource}"${error && typeof error === "object" && "requiredScope" in error ? `, scope="${error.requiredScope}"` : ""}`,
+        },
+      },
+    ),
+  ),
+}));
+vi.mock("@/lib/app-url", () => ({
+  getAppUrl: () => "https://isjobs.test",
+  getAllowedMcpOrigins: () => new Set(["https://isjobs.test"]),
+}));
+vi.mock("@/lib/services/jobs", () => ({
+  listApiJobs: vi.fn(),
+  submitJobForActor: vi.fn(),
+}));
+vi.mock("@/lib/services/tracker", () => ({
+  createTrackerApplication: vi.fn(),
+  createTrackerEvent: vi.fn(),
+  deleteTrackerApplication: vi.fn(),
+  getTrackerApplication: vi.fn(),
+  listTrackerApplications: vi.fn(),
+  listTrackerEvents: vi.fn(),
+  updateTrackerApplication: vi.fn(),
+}));
+
+import { authenticateApiRequest } from "@/lib/api-auth";
+import { apiErrorResponse } from "@/lib/api-errors";
+import { DELETE, GET, OPTIONS, POST } from "@/app/mcp/route";
+
+describe("/mcp Streamable HTTP route", () => {
+  beforeEach(() => {
+    mocks.authenticationError = undefined;
+    vi.clearAllMocks();
+  });
+
+  it("authenticates and negotiates an MCP initialization as a JSON response", async () => {
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "route-test", version: "1.0.0" },
+        },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(body).toMatchObject({
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        protocolVersion: expect.any(String),
+        capabilities: { tools: {}, resources: {} },
+        serverInfo: { name: "isjobs", version: "1.0.0" },
+      },
+    });
+    expect(authenticateApiRequest).toHaveBeenCalledOnce();
+  });
+
+  it("serves tool discovery and unscoped tool calls in stateless follow-up requests", async () => {
+    const listResponse = await POST(
+      mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+    );
+    const listBody = await listResponse.json();
+    expect(listResponse.status).toBe(200);
+    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("search_jobs");
+
+    const callResponse = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "search_jobs", arguments: {} },
+      }),
+    );
+    const callBody = await callResponse.json();
+    expect(callResponse.status).toBe(200);
+    expect(callBody.result).toMatchObject({
+      content: [expect.objectContaining({ type: "text" })],
+    });
+  });
+
+  it("returns the MCP OAuth challenge when bearer authentication fails", async () => {
+    mocks.authenticationError = new Error("Missing bearer token");
+
+    const response = await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain(
+      "/.well-known/oauth-protected-resource/mcp",
+    );
+    expect(apiErrorResponse).toHaveBeenCalledWith(mocks.authenticationError, { resource: "mcp" });
+  });
+
+  it("returns an HTTP 403 scope-upgrade challenge before invoking a protected tool", async () => {
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "submit_job", arguments: {} },
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toContain('scope="jobs:write"');
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "insufficient_scope" },
+    });
+  });
+
+  it("rejects a foreign Origin before authentication", async () => {
+    const request = mcpRequest(
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      { origin: "https://evil.example" },
+    );
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: "invalid_origin", message: "Origin is not allowed." },
+    });
+    expect(authenticateApiRequest).not.toHaveBeenCalled();
+  });
+
+  it("allows an absent or exact application Origin and advertises MCP preflight headers", async () => {
+    const response = await OPTIONS(
+      new Request("https://isjobs.test/mcp", {
+        method: "OPTIONS",
+        headers: { origin: "https://isjobs.test" },
+      }),
+    );
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe("https://isjobs.test");
+    expect(response.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
+    expect(response.headers.get("access-control-allow-headers")).toContain("Authorization");
+    expect(response.headers.get("access-control-allow-headers")).toContain(
+      "MCP-Protocol-Version",
+    );
+    expect(response.headers.get("access-control-expose-headers")).toContain("WWW-Authenticate");
+    expect(authenticateApiRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["GET", GET],
+    ["DELETE", DELETE],
+  ])("requires authentication before returning 405 for %s", async (method, handler) => {
+    const response = await handler(
+      new Request("https://isjobs.test/mcp", {
+        method,
+        headers: { authorization: "Bearer token" },
+      }),
+    );
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("POST, OPTIONS");
+    expect(authenticateApiRequest).toHaveBeenCalledOnce();
+  });
+});
+
+function mcpRequest(body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request("https://isjobs.test/mcp", {
+    method: "POST",
+    headers: {
+      accept: "application/json, text/event-stream",
+      authorization: "Bearer token",
+      "content-type": "application/json",
+      "mcp-protocol-version": "2025-11-25",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+}

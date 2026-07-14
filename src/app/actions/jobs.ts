@@ -34,10 +34,11 @@ export async function submitJobAction(
     findUniversityByNameOrAlias(String(formData.get("university") ?? "")),
   ]);
   const values = readJobSubmissionValues(formData);
+  const { keepPrivate, ...submissionValues } = values;
   const input = {
     seasonId: currentSeason?.id ?? "",
     universityId: university?.id ?? "",
-    ...values,
+    ...submissionValues,
     university: university?.name ?? values.university,
     region: university?.region ?? values.region,
   };
@@ -52,7 +53,7 @@ export async function submitJobAction(
     };
   }
 
-  if (values.keepPrivate && !user) {
+  if (keepPrivate && !user) {
     return {
       status: "error",
       message: "Sign in to save this job privately.",
@@ -63,7 +64,7 @@ export async function submitJobAction(
 
   let destination: string;
   try {
-    if (values.keepPrivate) {
+    if (keepPrivate) {
       const application = createPrivateJobApplicationDraft({
         actor: { id: user!.id, role: user!.role },
         input: parsed.data,

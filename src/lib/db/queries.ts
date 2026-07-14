@@ -5,10 +5,13 @@ import {
   canModerateJobs,
   correctApplicationStatus,
   detectDuplicateJob,
+  type ApiScope,
   type ApplicationStatus,
   type JobIdentity,
   type JobType,
   type Region,
+  type TrackerApplicationPatch,
+  type TrackerEventInput,
 } from "@/lib/domain";
 import { getSql, hasDatabaseUrl, shouldUseSampleData } from "@/lib/db/client";
 import {
@@ -18,8 +21,15 @@ import {
   sampleUniversityAliases,
 } from "@/lib/db/sample-data";
 import type {
+  ApiTokenKind,
+  ApiTokenRecord,
+  ApiTokenWithUser,
+  ApplicationEventRecord,
   ApplicationRecord,
   JobRecord,
+  OAuthAuthorizationCodeRecord,
+  OAuthClientRecord,
+  OAuthRefreshTokenRecord,
   PasskeyCredentialRecord,
   PasskeyCredentialWithUser,
   PublicUser,
@@ -50,10 +60,15 @@ export type JobFilters = PublicJobFilters & { limit?: number };
 const defaultPublicJobLimit = 500;
 export const maximumPublicJobLimit = 1000;
 export const publicJobsPageSize = 50;
+const maximumApiTokenNameLength = 100;
 export type PublishedJobsPage = { jobs: PublicJobRecord[]; totalCount: number };
 
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
 type ModerationAction = "approve" | "archive" | "reject";
+
+function oauthAccessTokenName(clientName: string): string {
+  return `OAuth: ${clientName}`.slice(0, maximumApiTokenNameLength);
+}
 
 export async function listSeasons(): Promise<SeasonRecord[]> {
   if (shouldUseSampleData()) {
@@ -392,6 +407,23 @@ export async function getPublishedJobBySlug(slug: string): Promise<PublicJobReco
     limit 1
   `;
   return rows[0] ? toPublicJobRecord(mapJob(rows[0])) : undefined;
+}
+
+export async function getJobById(jobId: string): Promise<JobRecord | undefined> {
+  const rows = await getSql()`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where jobs.id = ${jobId}
+    limit 1
+  `;
+  return rows[0] ? mapJob(rows[0]) : undefined;
 }
 
 export async function getExistingJobIdentities(seasonId: string | null): Promise<JobIdentity[]> {
@@ -753,6 +785,454 @@ export async function deleteSession(tokenHash: string): Promise<void> {
   `;
 }
 
+export async function listApiTokensForUser(userId: string): Promise<ApiTokenRecord[]> {
+  if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
+    return [];
+  }
+
+  const rows = await getSql()`
+    select *
+    from (
+      select distinct on (credential_key) *
+      from (
+        select
+          api_tokens.*,
+          case
+            when token_kind = 'oauth_access' then oauth_refresh_family_id::text
+            else id::text
+          end as credential_key,
+          case
+            when token_kind = 'oauth_access' then (
+              select max(oauth_refresh_tokens.expires_at)
+              from oauth_refresh_tokens
+              where oauth_refresh_tokens.family_id = api_tokens.oauth_refresh_family_id
+            )
+            else api_tokens.expires_at
+          end as credential_expires_at,
+          case
+            when token_kind = 'oauth_access' then (
+              select min(oauth_refresh_tokens.created_at)
+              from oauth_refresh_tokens
+              where oauth_refresh_tokens.family_id = api_tokens.oauth_refresh_family_id
+            )
+            else api_tokens.created_at
+          end as credential_created_at
+        from api_tokens
+        where user_id = ${userId}
+      ) keyed_credentials
+      order by credential_key, created_at desc
+    ) latest_credentials
+    order by created_at desc
+  `;
+  return rows.map(mapApiToken);
+}
+
+export async function insertApiToken({
+  userId,
+  name,
+  tokenHash,
+  tokenPrefix,
+  scopes,
+  expiresAt,
+}: {
+  userId: string;
+  name: string;
+  tokenHash: string;
+  tokenPrefix: string;
+  scopes: ApiScope[];
+  expiresAt: Date;
+}): Promise<ApiTokenRecord> {
+  const sql = getSql();
+  return sql.begin(async (transaction) => {
+    const rows = await transaction`
+      insert into api_tokens (
+        user_id, name, token_hash, token_prefix, token_kind, scopes,
+        oauth_client_id, resource, expires_at
+      )
+      values (
+        ${userId}, ${name}, ${tokenHash}, ${tokenPrefix}, 'personal', ${scopes},
+        null, null, ${expiresAt}
+      )
+      returning *
+    `;
+    await addAuditLogWith(transaction, userId, "api_token.created", "api_token", String(rows[0].id), {
+      scopes,
+      expiresAt: expiresAt.toISOString(),
+    });
+    return mapApiToken(rows[0]);
+  });
+}
+
+export async function findApiTokenByHash(tokenHash: string): Promise<ApiTokenWithUser | undefined> {
+  if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
+    return undefined;
+  }
+
+  const sql = getSql();
+  return sql.begin(async (transaction) => {
+    const rows = await transaction`
+      select
+        api_tokens.*,
+        users.name as user_name,
+        users.role as user_role,
+        users.created_at as user_created_at,
+        users.updated_at as user_updated_at
+      from api_tokens
+      join users on users.id = api_tokens.user_id
+      where api_tokens.token_hash = ${tokenHash}
+        and api_tokens.revoked_at is null
+        and api_tokens.expires_at > now()
+      limit 1
+    `;
+    if (!rows[0]) {
+      return undefined;
+    }
+
+    await transaction`
+      update api_tokens
+      set last_used_at = now()
+      where id = ${rows[0].id}
+        and (last_used_at is null or last_used_at < now() - interval '5 minutes')
+    `;
+    return mapApiTokenWithUser(rows[0]);
+  });
+}
+
+export async function revokeApiToken(tokenId: string, userId: string): Promise<boolean> {
+  return getSql().begin(async (transaction) => {
+    const rows = await transaction`
+      select id, token_kind, oauth_refresh_family_id
+      from api_tokens
+      where id = ${tokenId}
+        and user_id = ${userId}
+      for update
+    `;
+    if (!rows[0]) {
+      return false;
+    }
+    if (rows[0].token_kind === "oauth_access" && rows[0].oauth_refresh_family_id) {
+      await transaction`
+        update oauth_refresh_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where family_id = ${rows[0].oauth_refresh_family_id}
+          and user_id = ${userId}
+      `;
+      await transaction`
+        update api_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where oauth_refresh_family_id = ${rows[0].oauth_refresh_family_id}
+          and user_id = ${userId}
+      `;
+    } else {
+      await transaction`
+        update api_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where id = ${tokenId}
+          and user_id = ${userId}
+      `;
+    }
+    await addAuditLogWith(
+      transaction,
+      userId,
+      rows[0].token_kind === "oauth_access" ? "oauth_grant.revoked" : "api_token.revoked",
+      "api_token",
+      tokenId,
+      {},
+    );
+    return true;
+  });
+}
+
+export async function revokeApiTokenByHash(
+  tokenHash: string,
+  oauthClientId: string,
+): Promise<boolean> {
+  return getSql().begin(async (transaction) => {
+    const rows = await transaction`
+      select id, token_kind, oauth_refresh_family_id
+      from api_tokens
+      where token_hash = ${tokenHash}
+        and token_kind = 'oauth_access'
+        and oauth_client_id = ${oauthClientId}
+      for update
+    `;
+    if (!rows[0]) {
+      return false;
+    }
+    if (rows[0].token_kind === "oauth_access" && rows[0].oauth_refresh_family_id) {
+      await transaction`
+        update oauth_refresh_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where family_id = ${rows[0].oauth_refresh_family_id}
+      `;
+      await transaction`
+        update api_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where oauth_refresh_family_id = ${rows[0].oauth_refresh_family_id}
+      `;
+    } else {
+      await transaction`
+        update api_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where id = ${rows[0].id}
+      `;
+    }
+    return true;
+  });
+}
+
+export async function findOAuthClient(clientId: string): Promise<OAuthClientRecord | undefined> {
+  const rows = await getSql()`
+    select *
+    from oauth_clients
+    where client_id = ${clientId}
+    limit 1
+  `;
+  return rows[0] ? mapOAuthClient(rows[0]) : undefined;
+}
+
+export async function insertOAuthClient({
+  clientId,
+  clientName,
+  redirectUris,
+}: {
+  clientId: string;
+  clientName: string;
+  redirectUris: string[];
+}): Promise<OAuthClientRecord> {
+  const rows = await getSql()`
+    insert into oauth_clients (client_id, client_name, redirect_uris)
+    values (${clientId}, ${clientName}, ${redirectUris})
+    returning *
+  `;
+  return mapOAuthClient(rows[0]);
+}
+
+export async function insertOAuthAuthorizationCode({
+  codeHash,
+  clientId,
+  userId,
+  redirectUri,
+  codeChallenge,
+  scopes,
+  resource,
+  expiresAt,
+}: {
+  codeHash: string;
+  clientId: string;
+  userId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  scopes: ApiScope[];
+  resource: string;
+  expiresAt: Date;
+}): Promise<void> {
+  const sql = getSql();
+  await sql.begin(async (transaction) => {
+    await transaction`delete from oauth_authorization_codes where expires_at <= now()`;
+    await transaction`
+      insert into oauth_authorization_codes (
+        code_hash, client_id, user_id, redirect_uri, code_challenge,
+        scopes, resource, expires_at
+      )
+      values (
+        ${codeHash}, ${clientId}, ${userId}, ${redirectUri}, ${codeChallenge},
+        ${scopes}, ${resource}, ${expiresAt}
+      )
+    `;
+  });
+}
+
+export async function exchangeOAuthAuthorizationCode({
+  codeHash,
+  clientId,
+  clientName,
+  redirectUri,
+  codeChallenge,
+  requestedResource,
+  accessTokenHash,
+  accessTokenPrefix,
+  accessExpiresAt,
+  refreshTokenHash,
+  refreshFamilyId,
+  refreshExpiresAt,
+}: {
+  codeHash: string;
+  clientId: string;
+  clientName: string;
+  redirectUri?: string;
+  codeChallenge: string;
+  requestedResource?: string;
+  accessTokenHash: string;
+  accessTokenPrefix: string;
+  accessExpiresAt: Date;
+  refreshTokenHash: string;
+  refreshFamilyId: string;
+  refreshExpiresAt: Date;
+}): Promise<OAuthAuthorizationCodeRecord | undefined> {
+  return getSql().begin(async (transaction) => {
+    const rows = await transaction`
+      delete from oauth_authorization_codes
+      where code_hash = ${codeHash}
+        and client_id = ${clientId}
+        and (${redirectUri ?? null}::text is null or redirect_uri = ${redirectUri ?? null})
+        and code_challenge = ${codeChallenge}
+        and expires_at > now()
+        and (${requestedResource ?? null}::text is null or resource = ${requestedResource ?? null})
+      returning *
+    `;
+    if (!rows[0]) {
+      return undefined;
+    }
+    const grant = mapOAuthAuthorizationCode(rows[0]);
+    await transaction`
+      insert into api_tokens (
+        user_id, name, token_hash, token_prefix, token_kind, scopes,
+        oauth_client_id, oauth_refresh_family_id, resource, expires_at
+      )
+      values (
+        ${grant.userId}, ${oauthAccessTokenName(clientName)}, ${accessTokenHash}, ${accessTokenPrefix},
+        'oauth_access', ${grant.scopes}, ${clientId}, ${refreshFamilyId},
+        ${grant.resource}, ${accessExpiresAt}
+      )
+    `;
+    await transaction`
+      insert into oauth_refresh_tokens (
+        token_hash, family_id, client_id, user_id, scopes, resource, expires_at
+      )
+      values (
+        ${refreshTokenHash}, ${refreshFamilyId}, ${clientId}, ${grant.userId},
+        ${grant.scopes}, ${grant.resource}, ${refreshExpiresAt}
+      )
+    `;
+    return grant;
+  });
+}
+
+export async function rotateOAuthRefreshToken({
+  currentTokenHash,
+  clientId,
+  requestedScopes,
+  requestedResource,
+  accessTokenHash,
+  accessTokenPrefix,
+  accessExpiresAt,
+  refreshTokenHash,
+  refreshExpiresAt,
+}: {
+  currentTokenHash: string;
+  clientId: string;
+  requestedScopes?: ApiScope[];
+  requestedResource?: string;
+  accessTokenHash: string;
+  accessTokenPrefix: string;
+  accessExpiresAt: Date;
+  refreshTokenHash: string;
+  refreshExpiresAt: Date;
+}): Promise<OAuthRefreshTokenRecord | undefined> {
+  return getSql().begin(async (transaction) => {
+    const rows = await transaction`
+      select oauth_refresh_tokens.*, oauth_clients.client_name
+      from oauth_refresh_tokens
+      join oauth_clients on oauth_clients.client_id = oauth_refresh_tokens.client_id
+      where token_hash = ${currentTokenHash}
+      for update
+    `;
+    if (!rows[0] || String(rows[0].client_id) !== clientId) {
+      return undefined;
+    }
+
+    const current = mapOAuthRefreshToken(rows[0]);
+    if (current.revokedAt) {
+      await transaction`
+        update oauth_refresh_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where family_id = ${current.familyId}
+      `;
+      await transaction`
+        update api_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where oauth_client_id = ${clientId}
+          and user_id = ${current.userId}
+          and oauth_refresh_family_id = ${current.familyId}
+      `;
+      return undefined;
+    }
+    if (new Date(current.expiresAt).getTime() <= Date.now()) {
+      await transaction`
+        update oauth_refresh_tokens set revoked_at = now() where token_hash = ${currentTokenHash}
+      `;
+      return undefined;
+    }
+    if (requestedResource && requestedResource !== current.resource) {
+      return undefined;
+    }
+
+    const scopes = requestedScopes ?? current.scopes;
+    if (scopes.some((scope) => !current.scopes.includes(scope))) {
+      return undefined;
+    }
+
+    await transaction`
+      update oauth_refresh_tokens
+      set revoked_at = now(), replaced_by_hash = ${refreshTokenHash}
+      where token_hash = ${currentTokenHash}
+    `;
+    await transaction`
+      insert into api_tokens (
+        user_id, name, token_hash, token_prefix, token_kind, scopes,
+        oauth_client_id, oauth_refresh_family_id, resource, expires_at
+      )
+      values (
+        ${current.userId}, ${oauthAccessTokenName(String(rows[0].client_name))}, ${accessTokenHash},
+        ${accessTokenPrefix}, 'oauth_access', ${scopes}, ${clientId}, ${current.familyId},
+        ${current.resource}, ${accessExpiresAt}
+      )
+    `;
+    await transaction`
+      insert into oauth_refresh_tokens (
+        token_hash, family_id, client_id, user_id, scopes, resource, expires_at
+      )
+      values (
+        ${refreshTokenHash}, ${current.familyId}, ${clientId}, ${current.userId},
+        ${scopes}, ${current.resource}, ${refreshExpiresAt}
+      )
+    `;
+    return { ...current, scopes };
+  });
+}
+
+export async function revokeOAuthRefreshTokenByHash(
+  tokenHash: string,
+  clientId: string,
+): Promise<boolean> {
+  return getSql().begin(async (transaction) => {
+    const rows = await transaction`
+      select *
+      from oauth_refresh_tokens
+      where token_hash = ${tokenHash}
+        and client_id = ${clientId}
+      for update
+    `;
+    if (!rows[0]) {
+      return false;
+    }
+    await transaction`
+      update oauth_refresh_tokens
+      set revoked_at = coalesce(revoked_at, now())
+      where family_id = ${rows[0].family_id}
+    `;
+    await transaction`
+      update api_tokens
+      set revoked_at = coalesce(revoked_at, now())
+      where oauth_refresh_family_id = ${rows[0].family_id}
+    `;
+    return true;
+  });
+}
+
 export async function listSavedJobFiltersForUser(userId: string): Promise<SavedJobFilterRecord[]> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
@@ -846,7 +1326,10 @@ export async function insertApplication(application: ApplicationDraft): Promise<
   });
 }
 
-export async function ensureApplicationForPublicJob(application: ApplicationDraft): Promise<ApplicationRecord> {
+export async function ensureApplicationForPublicJob(
+  application: ApplicationDraft,
+  options: { rejectExisting?: boolean } = {},
+): Promise<ApplicationRecord> {
   const jobId = application.jobId;
   if (!jobId) {
     throw new Error("Public job is required");
@@ -856,6 +1339,9 @@ export async function ensureApplicationForPublicJob(application: ApplicationDraf
   return sql.begin(async (transaction) => {
     const existing = await getApplicationForPublicJobWith(transaction, application.userId, jobId);
     if (existing) {
+      if (options.rejectExisting) {
+        throw new Error("Application already tracked");
+      }
       return existing;
     }
 
@@ -900,6 +1386,9 @@ export async function ensureApplicationForPublicJob(application: ApplicationDraf
     if (!rows[0]) {
       const raced = await getApplicationForPublicJobWith(transaction, application.userId, jobId);
       if (raced) {
+        if (options.rejectExisting) {
+          throw new Error("Application already tracked");
+        }
         return raced;
       }
       throw new Error("Unable to track public job");
@@ -1024,7 +1513,10 @@ export async function getApplicationForUser(
   return rows[0] ? mapApplicationWithJob(rows[0]) : undefined;
 }
 
-export async function listApplicationEvents(applicationId: string, userId: string) {
+export async function listApplicationEvents(
+  applicationId: string,
+  userId: string,
+): Promise<ApplicationEventRecord[]> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
     return [];
@@ -1032,20 +1524,146 @@ export async function listApplicationEvents(applicationId: string, userId: strin
 
   const sql = getSql();
   const rows = await sql`
-    select *
+    select application_events.*
     from application_events
-    where application_id = ${applicationId}
-      and user_id = ${userId}
-    order by occurred_at desc
+    join applications on applications.id = application_events.application_id
+    where application_events.application_id = ${applicationId}
+      and applications.user_id = ${userId}
+    order by application_events.occurred_at desc
   `;
-  return rows.map((row) => ({
-    id: String(row.id),
-    applicationId: String(row.application_id),
-    userId: String(row.user_id),
-    eventType: String(row.event_type),
-    body: String(row.body ?? ""),
-    occurredAt: asIso(row.occurred_at),
-  }));
+  return rows.map(mapApplicationEvent);
+}
+
+export async function updateApplicationForUser({
+  applicationId,
+  userId,
+  patch,
+}: {
+  applicationId: string;
+  userId: string;
+  patch: TrackerApplicationPatch;
+}): Promise<ApplicationRecord | undefined> {
+  return getSql().begin(async (transaction) => {
+    const existingRows = await transaction`
+      select *
+      from applications
+      where id = ${applicationId}
+        and user_id = ${userId}
+      for update
+    `;
+    if (!existingRows[0]) {
+      return undefined;
+    }
+    const existing = mapApplication(existingRows[0]);
+    const nextStatus = patch.status ?? existing.status;
+    const rows = await transaction`
+      update applications
+      set
+        external_title = case
+          when ${patch.externalTitle !== undefined} then ${patch.externalTitle ?? ""}
+          else external_title
+        end,
+        external_organization = case
+          when ${patch.externalOrganization !== undefined} then ${patch.externalOrganization ?? ""}
+          else external_organization
+        end,
+        external_url = case
+          when ${patch.externalUrl !== undefined} then ${patch.externalUrl ?? ""}
+          else external_url
+        end,
+        status = ${nextStatus},
+        priority = case
+          when ${patch.priority !== undefined} then ${patch.priority ?? existing.priority}
+          else priority
+        end,
+        deadline = case
+          when ${patch.deadline !== undefined} then ${patch.deadline || null}
+          else deadline
+        end,
+        notes = case
+          when ${patch.notes !== undefined} then ${patch.notes ?? ""}
+          else notes
+        end,
+        updated_at = now()
+      where id = ${applicationId}
+        and user_id = ${userId}
+      returning *
+    `;
+    if (nextStatus !== existing.status) {
+      await addApplicationEventWith(
+        transaction,
+        applicationId,
+        userId,
+        "status_changed",
+        buildStatusChangeBody(existing.status, nextStatus, ""),
+      );
+    }
+    await addAuditLogWith(transaction, userId, "application.updated", "application", applicationId, {
+      fields: Object.keys(patch),
+      ...(nextStatus !== existing.status ? { from: existing.status, to: nextStatus } : {}),
+    });
+    return mapApplication(rows[0]);
+  });
+}
+
+export async function deleteApplicationForUser(
+  applicationId: string,
+  userId: string,
+): Promise<ApplicationRecord | undefined> {
+  return getSql().begin(async (transaction) => {
+    const rows = await transaction`
+      delete from applications
+      where id = ${applicationId}
+        and user_id = ${userId}
+      returning *
+    `;
+    if (!rows[0]) {
+      return undefined;
+    }
+    await addAuditLogWith(transaction, userId, "application.deleted", "application", applicationId, {
+      jobId: rows[0].job_id ? String(rows[0].job_id) : null,
+      title: String(rows[0].external_title ?? ""),
+    });
+    return mapApplication(rows[0]);
+  });
+}
+
+export async function insertApplicationEventForUser({
+  applicationId,
+  userId,
+  event,
+}: {
+  applicationId: string;
+  userId: string;
+  event: TrackerEventInput;
+}): Promise<ApplicationEventRecord | undefined> {
+  return getSql().begin(async (transaction) => {
+    const applications = await transaction`
+      select id
+      from applications
+      where id = ${applicationId}
+        and user_id = ${userId}
+      for update
+    `;
+    if (!applications[0]) {
+      return undefined;
+    }
+    const rows = await transaction`
+      insert into application_events (
+        application_id, user_id, event_type, body, occurred_at
+      )
+      values (
+        ${applicationId}, ${userId}, ${event.eventType}, ${event.body},
+        ${event.occurredAt ? new Date(event.occurredAt) : new Date()}
+      )
+      returning *
+    `;
+    await addAuditLogWith(transaction, userId, "application.event_added", "application", applicationId, {
+      eventId: String(rows[0].id),
+      eventType: event.eventType,
+    });
+    return mapApplicationEvent(rows[0]);
+  });
 }
 
 export async function updateApplicationStatus({
@@ -1270,8 +1888,8 @@ function mapWebAuthnChallenge(row: Record<string, unknown>): WebAuthnChallengeRe
     pendingUserId: row.pending_user_id ? String(row.pending_user_id) : null,
     pendingName: row.pending_name ? String(row.pending_name) : null,
     returnTo: String(row.return_to),
-    expiresAt: asIso(row.expires_at),
-    createdAt: asIso(row.created_at),
+    expiresAt: asIso(row.credential_expires_at ?? row.expires_at),
+    createdAt: asIso(row.credential_created_at ?? row.created_at),
   };
 }
 
@@ -1376,6 +1994,17 @@ function mapApplicationWithJob(row: Record<string, unknown>): ApplicationRecord 
   return application;
 }
 
+function mapApplicationEvent(row: Record<string, unknown>): ApplicationEventRecord {
+  return {
+    id: String(row.id),
+    applicationId: String(row.application_id),
+    userId: String(row.user_id),
+    eventType: String(row.event_type),
+    body: String(row.body ?? ""),
+    occurredAt: asIso(row.occurred_at),
+  };
+}
+
 function mapSavedJobFilter(row: Record<string, unknown>): SavedJobFilterRecord {
   return {
     id: String(row.id),
@@ -1386,6 +2015,77 @@ function mapSavedJobFilter(row: Record<string, unknown>): SavedJobFilterRecord {
     regions: (row.regions ?? []) as Region[],
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapApiToken(row: Record<string, unknown>): ApiTokenRecord {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    name: String(row.name),
+    tokenPrefix: String(row.token_prefix),
+    tokenKind: row.token_kind as ApiTokenKind,
+    scopes: (row.scopes ?? []) as ApiScope[],
+    oauthClientId: row.oauth_client_id ? String(row.oauth_client_id) : null,
+    resource: row.resource ? String(row.resource) : null,
+    expiresAt: asIso(row.expires_at),
+    lastUsedAt: row.last_used_at ? asIso(row.last_used_at) : null,
+    revokedAt: row.revoked_at ? asIso(row.revoked_at) : null,
+    createdAt: asIso(row.created_at),
+  };
+}
+
+function mapApiTokenWithUser(row: Record<string, unknown>): ApiTokenWithUser {
+  return {
+    ...mapApiToken(row),
+    user: mapUser({
+      id: row.user_id,
+      name: row.user_name,
+      role: row.user_role,
+      created_at: row.user_created_at,
+      updated_at: row.user_updated_at,
+    }),
+  };
+}
+
+function mapOAuthClient(row: Record<string, unknown>): OAuthClientRecord {
+  return {
+    clientId: String(row.client_id),
+    clientName: String(row.client_name),
+    redirectUris: (row.redirect_uris ?? []) as string[],
+    grantTypes: (row.grant_types ?? []) as OAuthClientRecord["grantTypes"],
+    tokenEndpointAuthMethod: "none",
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapOAuthAuthorizationCode(row: Record<string, unknown>): OAuthAuthorizationCodeRecord {
+  return {
+    codeHash: String(row.code_hash),
+    clientId: String(row.client_id),
+    userId: String(row.user_id),
+    redirectUri: String(row.redirect_uri),
+    codeChallenge: String(row.code_challenge),
+    scopes: (row.scopes ?? []) as ApiScope[],
+    resource: String(row.resource),
+    expiresAt: asIso(row.expires_at),
+    createdAt: asIso(row.created_at),
+  };
+}
+
+function mapOAuthRefreshToken(row: Record<string, unknown>): OAuthRefreshTokenRecord {
+  return {
+    tokenHash: String(row.token_hash),
+    familyId: String(row.family_id),
+    clientId: String(row.client_id),
+    userId: String(row.user_id),
+    scopes: (row.scopes ?? []) as ApiScope[],
+    resource: String(row.resource),
+    expiresAt: asIso(row.expires_at),
+    revokedAt: row.revoked_at ? asIso(row.revoked_at) : null,
+    replacedByHash: row.replaced_by_hash ? String(row.replaced_by_hash) : null,
+    createdAt: asIso(row.created_at),
   };
 }
 

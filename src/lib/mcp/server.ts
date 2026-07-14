@@ -1,0 +1,325 @@
+import { randomUUID } from "node:crypto";
+
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+
+import { assertApiScope } from "@/lib/api-auth";
+import { getAppUrl } from "@/lib/app-url";
+import {
+  applicationPriorities,
+  applicationStatuses,
+  apiJobFiltersSchema,
+  jobSubmissionSchema,
+  trackerApplicationCreateSchema,
+  trackerApplicationPatchSchema,
+  trackerEventSchema,
+  uuidSchema,
+} from "@/lib/domain";
+import { listApiJobs, submitJobForActor } from "@/lib/services/jobs";
+import {
+  createTrackerApplication,
+  createTrackerEvent,
+  deleteTrackerApplication,
+  getTrackerApplication,
+  listTrackerApplications,
+  listTrackerEvents,
+  updateTrackerApplication,
+} from "@/lib/services/tracker";
+
+type McpPrincipal = Parameters<typeof assertApiScope>[0];
+type ApiScope = Parameters<typeof assertApiScope>[1];
+
+const toolScopes: Readonly<Record<string, ApiScope | undefined>> = {
+  search_jobs: undefined,
+  submit_job: "jobs:write",
+  list_tracker: "tracker:read",
+  get_tracker_application: "tracker:read",
+  create_tracker_application: "tracker:write",
+  update_tracker_application: "tracker:write",
+  delete_tracker_application: "tracker:write",
+  list_tracker_events: "tracker:read",
+  add_tracker_event: "tracker:write",
+};
+
+export function requiredScopeForMcpTool(toolName: string): ApiScope | undefined {
+  return toolScopes[toolName];
+}
+
+const applicationIdSchema = z.object({ applicationId: uuidSchema });
+const trackerApplicationUpdateInputSchema = z
+  .object({
+    applicationId: uuidSchema,
+    ...trackerApplicationPatchSchema.shape,
+  })
+  .strict()
+  .refine(
+    (input) => Object.keys(input).some((key) => key !== "applicationId"),
+    "Provide at least one field to update",
+  );
+const trackerEventToolInputSchema = z
+  .object({
+    applicationId: uuidSchema,
+    ...trackerEventSchema.shape,
+  })
+  .strict();
+
+/**
+ * Builds one isolated MCP server for a single stateless HTTP request.
+ * The authenticated principal is deliberately captured by the tool closures so
+ * callers cannot choose or override the user whose private tracker is accessed.
+ */
+export function createMcpServer(principal: McpPrincipal): McpServer {
+  const server = new McpServer({
+    name: "isjobs",
+    version: "1.0.0",
+    description: "Search IS jobs, submit jobs, and manage the authenticated user's private tracker.",
+  });
+
+  server.registerTool(
+    "search_jobs",
+    {
+      title: "Search jobs",
+      description: "Search published IS jobs. Authentication is required, but no additional scope is needed.",
+      inputSchema: apiJobFiltersSchema,
+      annotations: readOnlyAnnotations,
+    },
+    async (input) => executeTool(() => listApiJobs(input)),
+  );
+
+  server.registerTool(
+    "submit_job",
+    {
+      title: "Submit a job",
+      description: "Submit an IS job for publication using the authenticated account.",
+      inputSchema: jobSubmissionSchema,
+      annotations: createAnnotations,
+    },
+    async (input) =>
+      executeScopedTool(principal, "jobs:write", () => submitJobForActor(principal.user, input)),
+  );
+
+  server.registerTool(
+    "list_tracker",
+    {
+      title: "List tracker applications",
+      description: "List all applications in the authenticated user's private tracker.",
+      inputSchema: z.object({}),
+      annotations: readOnlyAnnotations,
+    },
+    async () =>
+      executeScopedTool(principal, "tracker:read", () => listTrackerApplications(principal.user.id)),
+  );
+
+  server.registerTool(
+    "get_tracker_application",
+    {
+      title: "Get tracker application",
+      description: "Get one application from the authenticated user's private tracker.",
+      inputSchema: applicationIdSchema,
+      annotations: readOnlyAnnotations,
+    },
+    async ({ applicationId }) =>
+      executeScopedTool(principal, "tracker:read", () =>
+        getTrackerApplication(principal.user.id, applicationId),
+      ),
+  );
+
+  server.registerTool(
+    "create_tracker_application",
+    {
+      title: "Create tracker application",
+      description: "Add a public job or external opportunity to the authenticated user's private tracker.",
+      inputSchema: trackerApplicationCreateSchema,
+      annotations: createAnnotations,
+    },
+    async (input) =>
+      executeScopedTool(principal, "tracker:write", () =>
+        createTrackerApplication(principal.user, input),
+      ),
+  );
+
+  server.registerTool(
+    "update_tracker_application",
+    {
+      title: "Update tracker application",
+      description: "Update mutable fields on an application in the authenticated user's private tracker.",
+      inputSchema: trackerApplicationUpdateInputSchema,
+      annotations: updateAnnotations,
+    },
+    async ({ applicationId, ...changes }) =>
+      executeScopedTool(principal, "tracker:write", () =>
+        updateTrackerApplication(principal.user, applicationId, changes),
+      ),
+  );
+
+  server.registerTool(
+    "delete_tracker_application",
+    {
+      title: "Delete tracker application",
+      description: "Permanently remove an application and its events from the authenticated user's tracker.",
+      inputSchema: applicationIdSchema,
+      annotations: deleteAnnotations,
+    },
+    async ({ applicationId }) =>
+      executeScopedTool(principal, "tracker:write", async () => {
+        await deleteTrackerApplication(principal.user, applicationId);
+        return { deleted: true, applicationId };
+      }),
+  );
+
+  server.registerTool(
+    "list_tracker_events",
+    {
+      title: "List tracker events",
+      description: "List the event timeline for an application in the authenticated user's private tracker.",
+      inputSchema: applicationIdSchema,
+      annotations: readOnlyAnnotations,
+    },
+    async ({ applicationId }) =>
+      executeScopedTool(principal, "tracker:read", () =>
+        listTrackerEvents(principal.user.id, applicationId),
+      ),
+  );
+
+  server.registerTool(
+    "add_tracker_event",
+    {
+      title: "Add tracker event",
+      description: "Append a note or event to an application in the authenticated user's private tracker.",
+      inputSchema: trackerEventToolInputSchema,
+      annotations: createAnnotations,
+    },
+    async ({ applicationId, ...event }) =>
+      executeScopedTool(principal, "tracker:write", () =>
+        createTrackerEvent(principal.user, applicationId, event),
+      ),
+  );
+
+  const overviewUri = "isjobs://api/overview";
+  server.registerResource(
+    "api-overview",
+    overviewUri,
+    {
+      title: "IS Jobs API and MCP overview",
+      description: "Authentication, scope, REST, and MCP usage overview.",
+      mimeType: "text/markdown",
+    },
+    async () => ({
+      contents: [
+        {
+          uri: overviewUri,
+          mimeType: "text/markdown",
+          text: buildOverview(),
+        },
+      ],
+    }),
+  );
+
+  return server;
+}
+
+async function executeScopedTool(
+  principal: McpPrincipal,
+  scope: ApiScope,
+  operation: () => unknown | Promise<unknown>,
+): Promise<CallToolResult> {
+  return executeTool(async () => {
+    await assertApiScope(principal, scope);
+    return operation();
+  });
+}
+
+async function executeTool(operation: () => unknown | Promise<unknown>): Promise<CallToolResult> {
+  try {
+    return successResult(await operation());
+  } catch (error) {
+    return errorResult(error);
+  }
+}
+
+function successResult(value: unknown): CallToolResult {
+  const result = value === undefined ? null : value;
+  return {
+    content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+    structuredContent: { result },
+  };
+}
+
+function errorResult(error: unknown): CallToolResult {
+  if (isSafeClientError(error)) {
+    return {
+      isError: true,
+      content: [{ type: "text", text: error.message }],
+    };
+  }
+
+  const reference = randomUUID();
+  console.error("Unexpected MCP tool failure", { reference, error });
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text",
+        text: `Unable to complete the tool request. Reference: ${reference}`,
+      },
+    ],
+  };
+}
+
+function isSafeClientError(error: unknown): error is { message: string } {
+  if (typeof error !== "object" || error === null || !("message" in error)) {
+    return false;
+  }
+  const status =
+    "status" in error && typeof error.status === "number"
+      ? error.status
+      : "statusCode" in error && typeof error.statusCode === "number"
+        ? error.statusCode
+        : undefined;
+  return typeof error.message === "string" && status !== undefined && status >= 400 && status < 500;
+}
+
+function buildOverview(): string {
+  const baseUrl = getAppUrl();
+  return `# IS Jobs API and MCP
+
+MCP endpoint: ${baseUrl}/mcp
+OpenAPI document: ${baseUrl}/openapi.json
+
+All MCP requests require a bearer token. Job submission requires \`jobs:write\`; tracker reads require
+\`tracker:read\`; tracker mutations require \`tracker:write\`. Tracker tools are always restricted to
+the user represented by the bearer token.
+
+Application statuses: ${applicationStatuses.join(", ")}.
+Application priorities: ${applicationPriorities.join(", ")}.
+`;
+}
+
+const readOnlyAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
+const createAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
+const updateAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
+const deleteAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;

@@ -12,6 +12,7 @@ import {
   safeReturnTo,
   nextApplicationStatus,
   slugifyJob,
+  trackerApplicationCreateSchema,
 } from "@/lib/domain";
 
 describe("job publication permissions", () => {
@@ -222,6 +223,40 @@ describe("form validation", () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it("rejects unknown submission fields and duplicate job types", () => {
+    const base = {
+      positionName: "Assistant Professor in Information Systems",
+      university: "Example University",
+      url: "https://example.edu/job",
+      tenureTrack: "tenure_track",
+      region: "North America",
+    };
+
+    expect(
+      jobSubmissionSchema.safeParse({
+        ...base,
+        type: ["Assistant Professor", "Assistant Professor"],
+      }).success,
+    ).toBe(false);
+    expect(
+      jobSubmissionSchema.safeParse({
+        ...base,
+        type: ["Assistant Professor"],
+        unexpected: "must not be stripped",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires exactly one tracker opportunity source", () => {
+    const jobId = "550e8400-e29b-41d4-a716-446655440000";
+    expect(trackerApplicationCreateSchema.safeParse({ jobId }).success).toBe(true);
+    expect(trackerApplicationCreateSchema.safeParse({ externalTitle: "External role" }).success).toBe(true);
+    expect(
+      trackerApplicationCreateSchema.safeParse({ jobId, externalTitle: "Private title" }).success,
+    ).toBe(false);
+    expect(trackerApplicationCreateSchema.safeParse({}).success).toBe(false);
   });
 
   it("requires enough application tracker detail to be useful", () => {

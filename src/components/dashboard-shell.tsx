@@ -1,4 +1,4 @@
-import { ClipboardList, FilePlus2, LayoutDashboard, ShieldCheck, TableProperties } from "lucide-react";
+import { ClipboardList, FilePlus2, Key, LayoutDashboard, ShieldCheck, TableProperties } from "lucide-react";
 
 import { ActiveLink } from "@/components/active-link";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ const viewItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/dashboard/tracker", label: "Tracker", icon: ClipboardList },
   { href: "/dashboard/submissions", label: "Submissions", icon: TableProperties },
+  { href: "/dashboard/settings/api", label: "API access", icon: Key },
 ];
 
 export function DashboardShell({
@@ -32,7 +33,7 @@ export function DashboardShell({
           </Badge>
         </div>
         <nav aria-label="Dashboard" className="mt-3 grid gap-4">
-          <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
+          <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1">
             {viewItems.map((item) => (
               <ActiveLink
                 key={item.href}

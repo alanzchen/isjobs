@@ -48,6 +48,9 @@ export type ApplicationStatus = (typeof applicationStatuses)[number];
 export const applicationPriorities = ["low", "medium", "high"] as const;
 export type ApplicationPriority = (typeof applicationPriorities)[number];
 
+export const apiScopes = ["jobs:write", "tracker:read", "tracker:write"] as const;
+export type ApiScope = (typeof apiScopes)[number];
+
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export const httpUrlSchema = z
@@ -75,12 +78,15 @@ export const jobSubmissionSchema = z.object({
   university: z.string().trim().min(2, "University is required").max(200),
   schoolDepartment: z.string().trim().max(300).optional().default(""),
   url: httpUrlSchema,
-  type: z.array(z.enum(jobTypes)).min(1, "Select at least one job type"),
+  type: z
+    .array(z.enum(jobTypes))
+    .min(1, "Select at least one job type")
+    .refine((values) => new Set(values).size === values.length, "Job types must be unique"),
   tenureTrack: z.enum(tenureTracks),
   deadline: optionalIsoDateSchema.optional().default(""),
   region: z.enum(regions),
   submitterAnonymous: z.boolean().optional().default(false),
-});
+}).strict();
 export type JobSubmissionInput = z.infer<typeof jobSubmissionSchema>;
 
 export const applicationSchema = z.object({
@@ -88,12 +94,81 @@ export const applicationSchema = z.object({
   externalTitle: z.string().trim().max(200).optional(),
   externalOrganization: z.string().trim().max(200).optional(),
   externalUrl: optionalHttpUrlSchema.optional(),
-  status: z.enum(applicationStatuses),
+  status: z.enum(applicationStatuses).default("saved"),
   priority: z.enum(applicationPriorities).default("medium"),
   deadline: optionalIsoDateSchema.optional().default(""),
   notes: z.string().trim().max(5000).optional().default(""),
 });
 export type ApplicationInput = z.infer<typeof applicationSchema>;
+
+export const trackerApplicationCreateSchema = applicationSchema.strict().superRefine((input, context) => {
+  const externalFields = [input.externalTitle, input.externalOrganization, input.externalUrl];
+  if (input.jobId && externalFields.some((value) => value !== undefined)) {
+    context.addIssue({
+      code: "custom",
+      message: "Public jobs cannot include external opportunity fields",
+      path: ["jobId"],
+    });
+  }
+  if (!input.jobId && !input.externalTitle?.trim()) {
+    context.addIssue({
+      code: "custom",
+      message: "An external opportunity title is required when jobId is omitted",
+      path: ["externalTitle"],
+    });
+  }
+});
+
+export const trackerApplicationPatchSchema = z
+  .object({
+    externalTitle: z.string().trim().max(200).optional(),
+    externalOrganization: z.string().trim().max(200).optional(),
+    externalUrl: optionalHttpUrlSchema.optional(),
+    status: z.enum(applicationStatuses).optional(),
+    priority: z.enum(applicationPriorities).optional(),
+    deadline: optionalIsoDateSchema.optional(),
+    notes: z.string().trim().max(5000).optional(),
+  })
+  .strict()
+  .refine((input) => Object.keys(input).length > 0, "Provide at least one field to update");
+export type TrackerApplicationPatch = z.infer<typeof trackerApplicationPatchSchema>;
+
+export const trackerEventSchema = z
+  .object({
+    eventType: z
+      .string()
+      .trim()
+      .min(1)
+      .max(50)
+      .regex(/^[a-z][a-z0-9_-]*$/, "Event type must use lowercase letters, numbers, underscores, or hyphens")
+      .default("note"),
+    body: z.string().trim().min(1, "Event body is required").max(5000),
+    occurredAt: z.string().datetime({ offset: true }).optional(),
+  })
+  .strict();
+export type TrackerEventInput = z.infer<typeof trackerEventSchema>;
+
+export const apiTokenCreateSchema = z
+  .object({
+    name: z.string().trim().min(1, "Token name is required").max(100),
+    scopes: z
+      .array(z.enum(apiScopes))
+      .min(1)
+      .max(apiScopes.length)
+      .refine((values) => new Set(values).size === values.length, "Scopes must be unique"),
+    expiresInDays: z.number().int().min(1).max(365).default(90),
+  })
+  .strict();
+export type ApiTokenCreateInput = z.infer<typeof apiTokenCreateSchema>;
+
+export const apiJobFiltersSchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  seasonSlug: z.string().trim().max(32).optional(),
+  types: z.array(z.enum(jobTypes)).max(jobTypes.length).optional(),
+  regions: z.array(z.enum(regions)).max(regions.length).optional(),
+  limit: z.number().int().min(1).max(1000).optional(),
+});
+export type ApiJobFilters = z.infer<typeof apiJobFiltersSchema>;
 
 export type JobIdentity = {
   id: string;

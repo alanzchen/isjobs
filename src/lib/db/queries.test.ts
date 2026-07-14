@@ -355,6 +355,189 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("returning *");
     expect(db.calls[0].values).toEqual(["token-hash", "authentication"]);
   });
+
+  it("resolves only active API tokens and throttles last-used writes", async () => {
+    db.rowQueue = [[makeApiTokenRow()], []];
+    const { findApiTokenByHash } = await import("@/lib/db/queries");
+
+    await expect(findApiTokenByHash("a".repeat(64))).resolves.toMatchObject({
+      id: "token_1",
+      tokenKind: "personal",
+      scopes: ["tracker:read"],
+      user: { id: "user_1", role: "member" },
+    });
+
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls[0].query).toContain("api_tokens.revoked_at is null");
+    expect(db.calls[0].query).toContain("api_tokens.expires_at > now()");
+    expect(db.calls[1].query).toContain("last_used_at < now() - interval '5 minutes'");
+  });
+
+  it("lists personal tokens and one representative per OAuth grant family", async () => {
+    db.rowQueue = [[
+      makeApiTokenRow(),
+      makeApiTokenRow({
+        id: "token_2",
+        token_kind: "oauth_access",
+        name: "OAuth: Desktop MCP",
+        token_prefix: "isj_oauth_abcdef",
+        oauth_client_id: "isj_client_1234567890abcdef",
+        oauth_refresh_family_id: "550e8400-e29b-41d4-a716-446655440099",
+        resource: "https://isjobs.test/mcp",
+      }),
+    ]];
+    const { listApiTokensForUser } = await import("@/lib/db/queries");
+
+    await expect(listApiTokensForUser("user_1")).resolves.toHaveLength(2);
+    expect(db.calls[0].query).toContain("distinct on (credential_key)");
+    expect(db.calls[0].query).toContain("oauth_refresh_family_id::text");
+    expect(db.calls[0].query).toContain("max(oauth_refresh_tokens.expires_at)");
+    expect(db.calls[0].query).toContain("min(oauth_refresh_tokens.created_at)");
+    expect(db.calls[0].query).not.toContain("token_kind = 'personal'");
+  });
+
+  it("lets the owner revoke an entire OAuth grant family", async () => {
+    const familyId = "550e8400-e29b-41d4-a716-446655440099";
+    db.rowQueue = [[{
+      id: "token_2",
+      token_kind: "oauth_access",
+      oauth_refresh_family_id: familyId,
+    }], [], [], []];
+    const { revokeApiToken } = await import("@/lib/db/queries");
+
+    await expect(revokeApiToken("token_2", "user_1")).resolves.toBe(true);
+    expect(db.calls).toHaveLength(4);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("and user_id =");
+    expect(db.calls[1].query).toContain("update oauth_refresh_tokens");
+    expect(db.calls[1].query).toContain("and user_id =");
+    expect(db.calls[2].query).toContain("update api_tokens");
+    expect(db.calls[3].query).toContain("insert into audit_log");
+  });
+
+  it("owner-scopes a full tracker update and audits it atomically", async () => {
+    db.rowQueue = [
+      [makeApplicationRow()],
+      [makeApplicationRow({ priority: "high", notes: "Updated" })],
+      [],
+    ];
+    const { updateApplicationForUser } = await import("@/lib/db/queries");
+
+    await expect(
+      updateApplicationForUser({
+        applicationId: "app_1",
+        userId: "user_1",
+        patch: { priority: "high", notes: "Updated" },
+      }),
+    ).resolves.toMatchObject({ priority: "high", notes: "Updated" });
+
+    expect(db.calls).toHaveLength(3);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("and user_id =");
+    expect(db.calls[1].query).toContain("and user_id =");
+    expect(db.calls[2].query).toContain("insert into audit_log");
+  });
+
+  it("checks tracker ownership before inserting an event", async () => {
+    db.rowQueue = [
+      [{ id: "app_1" }],
+      [makeApplicationEventRow()],
+      [],
+    ];
+    const { insertApplicationEventForUser } = await import("@/lib/db/queries");
+
+    await expect(
+      insertApplicationEventForUser({
+        applicationId: "app_1",
+        userId: "user_1",
+        event: { eventType: "note", body: "Follow up" },
+      }),
+    ).resolves.toMatchObject({ applicationId: "app_1", eventType: "note" });
+
+    expect(db.calls[0].query).toContain("and user_id =");
+    expect(db.calls[1].query).toContain("insert into application_events");
+    expect(db.calls[2].query).toContain("insert into audit_log");
+  });
+
+  it("rotates a refresh token and access token in one transaction", async () => {
+    db.rowQueue = [[makeRefreshTokenRow()], [], [], []];
+    const { rotateOAuthRefreshToken } = await import("@/lib/db/queries");
+
+    await expect(
+      rotateOAuthRefreshToken({
+        currentTokenHash: "a".repeat(64),
+        clientId: "isj_client_1234567890abcdef",
+        requestedScopes: ["tracker:read"],
+        requestedResource: "https://isjobs.test/mcp",
+        accessTokenHash: "b".repeat(64),
+        accessTokenPrefix: "isj_oauth_abcdef",
+        accessExpiresAt: new Date("2099-01-01T01:00:00.000Z"),
+        refreshTokenHash: "c".repeat(64),
+        refreshExpiresAt: new Date("2099-02-01T00:00:00.000Z"),
+      }),
+    ).resolves.toMatchObject({ familyId: "550e8400-e29b-41d4-a716-446655440099" });
+
+    expect(db.calls).toHaveLength(4);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[1].query).toContain("replaced_by_hash");
+    expect(db.calls[2].query).toContain("insert into api_tokens");
+    expect(db.calls[3].query).toContain("insert into oauth_refresh_tokens");
+  });
+
+  it("validates and consumes an authorization code atomically with token issuance", async () => {
+    db.rowQueue = [[makeAuthorizationCodeRow()], [], []];
+    const { exchangeOAuthAuthorizationCode } = await import("@/lib/db/queries");
+
+    await expect(
+      exchangeOAuthAuthorizationCode({
+        codeHash: "a".repeat(64),
+        clientId: "isj_client_1234567890abcdef",
+        clientName: "x".repeat(100),
+        redirectUri: "http://127.0.0.1:4321/callback",
+        codeChallenge: "b".repeat(43),
+        requestedResource: "https://isjobs.test/mcp",
+        accessTokenHash: "c".repeat(64),
+        accessTokenPrefix: "isj_oauth_abcdef",
+        accessExpiresAt: new Date("2099-01-01T01:00:00.000Z"),
+        refreshTokenHash: "d".repeat(64),
+        refreshFamilyId: "550e8400-e29b-41d4-a716-446655440099",
+        refreshExpiresAt: new Date("2099-02-01T00:00:00.000Z"),
+      }),
+    ).resolves.toMatchObject({ userId: "user_1", scopes: ["tracker:read"] });
+
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls).toHaveLength(3);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("delete from oauth_authorization_codes");
+    expect(db.calls[0].query).toContain("code_challenge =");
+    expect(db.calls[0].query).toContain("expires_at > now()");
+    expect(db.calls[1].query).toContain("insert into api_tokens");
+    expect(db.calls[1].values).toContain(`OAuth: ${"x".repeat(93)}`);
+    expect(db.calls[2].query).toContain("insert into oauth_refresh_tokens");
+  });
+
+  it("revoking an OAuth access token revokes its refresh family", async () => {
+    const familyId = "550e8400-e29b-41d4-a716-446655440099";
+    db.rowQueue = [
+      [{ id: "token_1", token_kind: "oauth_access", oauth_refresh_family_id: familyId }],
+      [],
+      [],
+    ];
+    const { revokeApiTokenByHash } = await import("@/lib/db/queries");
+
+    await expect(
+      revokeApiTokenByHash("a".repeat(64), "isj_client_1234567890abcdef"),
+    ).resolves.toBe(true);
+
+    expect(db.calls).toHaveLength(3);
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[0].query).toContain("oauth_client_id =");
+    expect(db.calls[1].query).toContain("update oauth_refresh_tokens");
+    expect(db.calls[1].values).toContain(familyId);
+    expect(db.calls[2].query).toContain("update api_tokens");
+    expect(db.calls[2].values).toContain(familyId);
+  });
 });
 
 function makeUser(overrides: Record<string, unknown> = {}) {
@@ -477,6 +660,72 @@ function makeApplicationRow(overrides: Record<string, unknown> = {}) {
     notes: "",
     created_at: "2026-05-01T00:00:00.000Z",
     updated_at: "2026-05-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeApplicationEventRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "event_1",
+    application_id: "app_1",
+    user_id: "user_1",
+    event_type: "note",
+    body: "Follow up",
+    occurred_at: "2026-07-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeApiTokenRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "token_1",
+    user_id: "user_1",
+    name: "CLI",
+    token_prefix: "isj_pat_abcdefgh",
+    token_kind: "personal",
+    scopes: ["tracker:read"],
+    oauth_client_id: null,
+    resource: null,
+    expires_at: "2099-01-01T00:00:00.000Z",
+    last_used_at: null,
+    revoked_at: null,
+    created_at: "2026-07-14T00:00:00.000Z",
+    user_name: "Maya Chen",
+    user_role: "member",
+    user_created_at: "2026-05-01T00:00:00.000Z",
+    user_updated_at: "2026-05-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeRefreshTokenRow(overrides: Record<string, unknown> = {}) {
+  return {
+    token_hash: "a".repeat(64),
+    family_id: "550e8400-e29b-41d4-a716-446655440099",
+    client_id: "isj_client_1234567890abcdef",
+    client_name: "MCP client",
+    user_id: "user_1",
+    scopes: ["tracker:read", "tracker:write"],
+    resource: "https://isjobs.test/mcp",
+    expires_at: "2099-02-01T00:00:00.000Z",
+    revoked_at: null,
+    replaced_by_hash: null,
+    created_at: "2026-07-14T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeAuthorizationCodeRow(overrides: Record<string, unknown> = {}) {
+  return {
+    code_hash: "a".repeat(64),
+    client_id: "isj_client_1234567890abcdef",
+    user_id: "user_1",
+    redirect_uri: "http://127.0.0.1:4321/callback",
+    code_challenge: "b".repeat(43),
+    scopes: ["tracker:read"],
+    resource: "https://isjobs.test/mcp",
+    expires_at: "2099-01-01T00:00:00.000Z",
+    created_at: "2026-07-14T00:00:00.000Z",
     ...overrides,
   };
 }

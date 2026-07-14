@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -11,6 +11,7 @@ import {
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
 import { canModerateJobs, safeReturnTo } from "@/lib/domain";
+import { hashToken } from "@/lib/token-crypto";
 
 const sessionCookieName = "isjobs_session";
 const sessionMaxAgeSeconds = 60 * 60 * 24 * 30;
@@ -82,8 +83,4 @@ export async function issueSession(userId: string): Promise<void> {
     path: "/",
     maxAge: sessionMaxAgeSeconds,
   });
-}
-
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
 }

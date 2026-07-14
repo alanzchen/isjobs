@@ -1,4 +1,5 @@
 import type {
+  ApiScope,
   ApplicationPriority,
   ApplicationStatus,
   JobStatus,
@@ -154,4 +155,60 @@ export type SavedJobFilterRecord = {
   regions: Region[];
   createdAt: string;
   updatedAt: string;
+};
+
+export type ApiTokenKind = "personal" | "oauth_access";
+
+export type ApiTokenRecord = {
+  id: string;
+  userId: string;
+  name: string;
+  tokenPrefix: string;
+  tokenKind: ApiTokenKind;
+  scopes: ApiScope[];
+  oauthClientId: string | null;
+  resource: string | null;
+  expiresAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+};
+
+export type ApiTokenWithUser = ApiTokenRecord & {
+  user: PublicUser;
+};
+
+export type OAuthClientRecord = {
+  clientId: string;
+  clientName: string;
+  redirectUris: string[];
+  grantTypes: Array<"authorization_code" | "refresh_token">;
+  tokenEndpointAuthMethod: "none";
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OAuthAuthorizationCodeRecord = {
+  codeHash: string;
+  clientId: string;
+  userId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  scopes: ApiScope[];
+  resource: string;
+  expiresAt: string;
+  createdAt: string;
+};
+
+export type OAuthRefreshTokenRecord = {
+  tokenHash: string;
+  familyId: string;
+  clientId: string;
+  userId: string;
+  scopes: ApiScope[];
+  resource: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  replacedByHash: string | null;
+  createdAt: string;
 };
