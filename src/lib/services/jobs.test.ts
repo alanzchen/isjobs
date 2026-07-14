@@ -64,8 +64,8 @@ describe("job read service", () => {
     });
   });
 
-  it("returns a usable submissions link but no dead public permalink for a pending job", async () => {
-    const pendingJob = makeDatabaseJob({ status: "pending" });
+  it("publishes authenticated API and MCP submissions immediately", async () => {
+    const publishedJob = makeDatabaseJob({ status: "published" });
     mocks.getCurrentSeason.mockResolvedValue({
       id: "550e8400-e29b-41d4-a716-446655440100",
       slug: "2026",
@@ -80,8 +80,8 @@ describe("job read service", () => {
     });
     mocks.findUniversityByNameOrAlias.mockResolvedValue(undefined);
     mocks.getExistingJobIdentities.mockResolvedValue([]);
-    mocks.insertJobSubmission.mockResolvedValue(pendingJob);
-    mocks.getJobById.mockResolvedValue(pendingJob);
+    mocks.insertJobSubmission.mockResolvedValue(publishedJob);
+    mocks.getJobById.mockResolvedValue(publishedJob);
 
     const job = await submitJobForActor(
       {
@@ -101,10 +101,16 @@ describe("job read service", () => {
       },
     );
 
+    expect(mocks.insertJobSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "published",
+        auditAction: "job.published.direct",
+      }),
+    );
     expect(job).toMatchObject({
-      status: "pending",
+      status: "published",
       url: "https://example.edu/jobs/1",
-      permalink: null,
+      permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
       seasonPermalink: "https://isjobs.test/seasons/2026",
       submissionPermalink: "https://isjobs.test/dashboard/submissions",
     });
