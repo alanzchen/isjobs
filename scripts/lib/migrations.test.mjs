@@ -120,4 +120,33 @@ create unique index if not exists import_batches_source_file_idx
       ),
     ).toThrow("Applied migration version corrupt is invalid");
   });
+
+  it("rejects known or future applied migrations after a ledger gap", () => {
+    const manifest = createMigrationManifest([
+      { filename: "0001_initial.sql", sql: "select 1;" },
+      { filename: "0002_second.sql", sql: "select 2;" },
+      { filename: "0003_third.sql", sql: "select 3;" },
+    ]);
+
+    expect(() =>
+      verifyAppliedMigrations(
+        manifest,
+        [
+          { version: "0001", checksum: migrationChecksum("select 1;") },
+          { version: "0003", checksum: migrationChecksum("select 3;") },
+        ],
+        "0003",
+      ),
+    ).toThrow("Applied migration 0003 appears after missing migration 0002");
+    expect(() =>
+      verifyAppliedMigrations(
+        manifest,
+        [
+          { version: "0001", checksum: migrationChecksum("select 1;") },
+          { version: "0004", checksum: migrationChecksum("future") },
+        ],
+        "0003",
+      ),
+    ).toThrow("Applied future migration 0004 appears before pending migration 0002");
+  });
 });

@@ -38,6 +38,7 @@ export function verifyAppliedMigrations(manifest, appliedMigrations, compatibili
     );
   }
   const appliedVersions = new Set();
+  const futureAppliedVersions = [];
 
   for (const applied of appliedMigrations) {
     if (!/^\d{4}$/.test(applied.version)) {
@@ -46,6 +47,7 @@ export function verifyAppliedMigrations(manifest, appliedMigrations, compatibili
     const migration = manifestByVersion.get(applied.version);
     if (!migration) {
       if (applied.version > compatibilityFrontier) {
+        futureAppliedVersions.push(applied.version);
         continue;
       }
       throw new Error(`Applied migration ${applied.version} is not present on disk`);
@@ -54,6 +56,22 @@ export function verifyAppliedMigrations(manifest, appliedMigrations, compatibili
       throw new Error(`Checksum mismatch for migration ${applied.version}`);
     }
     appliedVersions.add(applied.version);
+  }
+
+  let firstMissingVersion;
+  for (const migration of manifest) {
+    if (!appliedVersions.has(migration.version)) {
+      firstMissingVersion ??= migration.version;
+    } else if (firstMissingVersion) {
+      throw new Error(
+        `Applied migration ${migration.version} appears after missing migration ${firstMissingVersion}`,
+      );
+    }
+  }
+  if (firstMissingVersion && futureAppliedVersions.length > 0) {
+    throw new Error(
+      `Applied future migration ${futureAppliedVersions[0]} appears before pending migration ${firstMissingVersion}`,
+    );
   }
 
   return manifest.filter((migration) => !appliedVersions.has(migration.version));
