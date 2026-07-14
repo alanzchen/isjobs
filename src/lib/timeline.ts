@@ -1,4 +1,5 @@
 import type { ApplicationEventRecord } from "@/lib/db/types";
+import { titleize } from "@/lib/utils";
 
 export type TimelineEntry = ApplicationEventRecord & {
   note?: string;
@@ -12,10 +13,15 @@ export function buildStatusChangeBody(fromStatus: string, toStatus: string, note
   return trimmedNote ? `${statusChange}\n${trimmedNote}` : statusChange;
 }
 
-export function splitStatusChangeBody(body: string): { statusChange: string; note: string } {
+export function splitStatusChangeBody(body: string): { statusChange: string; label: string; note: string } {
   const [statusChange = "", ...noteLines] = body.split(/\r?\n/);
+  const [fromStatus, toStatus] = statusChange.split(/\s*->\s*/, 2);
   return {
     statusChange,
+    label:
+      fromStatus && toStatus
+        ? `Status changed from ${titleize(fromStatus)} to ${titleize(toStatus)}`
+        : titleize(statusChange || "Status changed"),
     note: noteLines.join("\n").trim(),
   };
 }

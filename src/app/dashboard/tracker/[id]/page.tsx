@@ -4,7 +4,6 @@ import { Database } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { ApplicationStatusForm } from "@/components/application-status-form";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
 import { getApplicationForUser, listApplicationEvents } from "@/lib/db/queries";
@@ -66,40 +65,48 @@ export default async function TrackerDetailPage({
       <ApplicationStatusForm applicationId={application.id} initialStatus={application.status} />
 
       <section className="rounded-md border bg-card p-4 sm:p-5">
-        <h2 className="font-semibold">Timeline</h2>
-        <div className="mt-4 grid gap-3">
-          {timelineEntries.map((event) => (
-            <TimelineEventCard key={event.id} event={event} />
-          ))}
+        <div className="max-w-4xl">
+          <h2 className="font-semibold">Timeline</h2>
           {timelineEntries.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No timeline events yet.</p>
-          ) : null}
+            <p className="mt-3 text-sm text-muted-foreground">No timeline events yet.</p>
+          ) : (
+            <ol className="ml-1 mt-5 border-l">
+              {timelineEntries.map((event) => (
+                <TimelineEvent key={event.id} event={event} />
+              ))}
+            </ol>
+          )}
         </div>
       </section>
     </div>
   );
 }
 
-function TimelineEventCard({
+function TimelineEvent({
   event,
 }: {
   event: ReturnType<typeof coalesceTimelineEvents>[number];
 }) {
   const statusEvent = event.eventType === "status_changed" ? splitStatusChangeBody(event.body) : null;
-  const note = event.note || statusEvent?.note || "";
-  const body = statusEvent ? statusEvent.statusChange : event.body;
+  const summary = statusEvent?.label || (event.eventType === "note" ? "Note added" : titleize(event.eventType));
+  const detail = event.note || statusEvent?.note || (statusEvent ? "" : event.body);
 
   return (
-    <div className="rounded-md border bg-background p-3">
-      <div className="flex items-center justify-between gap-3">
-        <Badge variant="neutral">{titleize(event.eventType)}</Badge>
-        <time className="text-xs text-muted-foreground">{new Date(event.occurredAt).toLocaleString()}</time>
-      </div>
-      {body ? <p className="mt-2 text-sm text-muted-foreground">{body}</p> : null}
-      {note ? (
-        <p className="mt-2 whitespace-pre-line text-sm text-foreground">{note}</p>
+    <li className="relative pb-6 pl-6 last:pb-0">
+      <span aria-hidden="true" className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-primary" />
+      <p className="text-sm font-medium leading-5">{summary}</p>
+      <time className="mt-0.5 block text-xs text-muted-foreground">
+        {new Date(event.occurredAt).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })}
+      </time>
+      {detail ? (
+        <p className="mt-2 whitespace-pre-line rounded-md bg-muted/40 px-3 py-2 text-sm text-foreground">
+          {detail}
+        </p>
       ) : null}
-    </div>
+    </li>
   );
 }
 

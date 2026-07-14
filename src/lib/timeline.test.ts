@@ -34,7 +34,14 @@ describe("application timeline display", () => {
 
     expect(splitStatusChangeBody(body)).toEqual({
       statusChange: "offer -> accepted",
+      label: "Status changed from Offer to Accepted",
       note: "Accepted offer!",
+    });
+  });
+
+  it("turns archived status transitions into readable timeline copy", () => {
+    expect(splitStatusChangeBody("campus_visit -> offer")).toMatchObject({
+      label: "Status changed from Campus Visit to Offer",
     });
   });
 });
