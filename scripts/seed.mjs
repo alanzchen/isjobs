@@ -1,39 +1,13 @@
-import { hash } from "bcryptjs";
 import postgres from "postgres";
 
 import { assertSafeDatabaseSeed } from "./lib/database-safety.mjs";
 
-const seedPassword = process.env.SEED_PASSWORD || "";
 assertSafeDatabaseSeed({
   confirmation: process.env.ALLOW_DESTRUCTIVE_SEED || "",
   databaseUrl: process.env.DATABASE_URL || "",
-  seedPassword,
 });
 
 const sql = postgres(process.env.DATABASE_URL, { max: 1, prepare: false });
-
-const users = [
-  {
-    name: "Maya Chen",
-    email: "maya@example.com",
-    role: "member",
-  },
-  {
-    name: "Priya Raman",
-    email: "priya@example.com",
-    role: "trusted_submitter",
-  },
-  {
-    name: "Owen Taylor",
-    email: "owen@example.com",
-    role: "moderator",
-  },
-  {
-    name: "Admin User",
-    email: "admin@example.com",
-    role: "admin",
-  },
-];
 
 const seasons = [
   {
@@ -125,8 +99,6 @@ const jobs = [
     region: "North America",
     status: "published",
     source: "seed",
-    submitted_by_email: "priya@example.com",
-    approved_by_email: "owen@example.com",
   },
   {
     season_slug: "2026",
@@ -143,8 +115,6 @@ const jobs = [
     region: "North America",
     status: "published",
     source: "seed",
-    submitted_by_email: "priya@example.com",
-    approved_by_email: "owen@example.com",
   },
   {
     season_slug: "2026",
@@ -161,8 +131,6 @@ const jobs = [
     region: "Europe",
     status: "published",
     source: "seed",
-    submitted_by_email: "priya@example.com",
-    approved_by_email: "owen@example.com",
   },
   {
     season_slug: "2026",
@@ -179,8 +147,6 @@ const jobs = [
     region: "North America",
     status: "pending",
     source: "seed",
-    submitted_by_email: "maya@example.com",
-    approved_by_email: null,
   },
   {
     season_slug: "2026",
@@ -197,49 +163,6 @@ const jobs = [
     region: "Asia",
     status: "published",
     source: "seed",
-    submitted_by_email: "priya@example.com",
-    approved_by_email: "admin@example.com",
-  },
-];
-
-const applications = [
-  {
-    owner: "maya@example.com",
-    job_slug: "assistant-professor-information-systems-university-of-minnesota-seed1",
-    status: "interview",
-    priority: "high",
-    deadline: "2026-10-01",
-    notes: "Campus visit prep in progress.",
-    events: [
-      { event_type: "created", body: "Initial shortlist from public board." },
-      { event_type: "status_changed", body: "saved -> applied" },
-      { event_type: "note", body: "Research talk draft due next week." },
-      { event_type: "status_changed", body: "applied -> interview" },
-    ],
-  },
-  {
-    owner: "maya@example.com",
-    job_slug: null,
-    external_title: "Assistant Professor in Responsible AI",
-    external_organization: "Private Tech Institute",
-    external_url: "https://example.edu/jobs/responsible-ai",
-    status: "saved",
-    priority: "medium",
-    deadline: "2026-12-15",
-    notes: "Waiting for formal posting details.",
-    events: [{ event_type: "created", body: "Tracked as external opportunity." }],
-  },
-  {
-    owner: "priya@example.com",
-    job_slug: "open-rank-cybersecurity-example-university-seed2",
-    status: "offer",
-    priority: "high",
-    deadline: "",
-    notes: "Negotiation notes captured privately.",
-    events: [
-      { event_type: "created", body: "Imported from published job." },
-      { event_type: "status_changed", body: "interview -> offer" },
-    ],
   },
 ];
 
@@ -247,6 +170,8 @@ try {
   await sql.begin(async (tx) => {
     await tx`
       truncate table
+        webauthn_challenges,
+        passkey_credentials,
         auth_rate_limits,
         audit_log,
         job_reports,
@@ -264,16 +189,6 @@ try {
         users
       restart identity cascade
     `;
-
-    const userIdsByEmail = new Map();
-    for (const user of users) {
-      const [row] = await tx`
-        insert into users (name, email, password_hash, role)
-        values (${user.name}, ${user.email}, ${await hash(seedPassword, 12)}, ${user.role})
-        returning id, email
-      `;
-      userIdsByEmail.set(row.email, row.id);
-    }
 
     const seasonIdsBySlug = new Map();
     for (const season of seasons) {
@@ -298,11 +213,6 @@ try {
         `;
       }
     }
-
-    await tx`
-      insert into season_moderators (season_id, user_id)
-      values (${seasonIdsBySlug.get("2026")}, ${userIdsByEmail.get("owen@example.com")})
-    `;
 
     const universityIdsBySlug = new Map();
     for (const university of universities) {
@@ -329,9 +239,8 @@ try {
       }
     }
 
-    const jobIdsBySlug = new Map();
     for (const job of jobs) {
-      const [row] = await tx`
+      await tx`
         insert into jobs (
           slug, position_name, season_id, university_id, university, school_department, url, canonical_url, job_types,
           tenure_track, deadline, region, status, source, submitted_by, approved_by, approved_at
@@ -351,55 +260,25 @@ try {
           ${job.region},
           ${job.status},
           ${job.source},
-          ${job.submitted_by_email ? userIdsByEmail.get(job.submitted_by_email) : null},
-          ${job.approved_by_email ? userIdsByEmail.get(job.approved_by_email) : null},
-          ${job.approved_by_email ? new Date() : null}
+          null,
+          null,
+          null
         )
-        returning id, slug
       `;
-      jobIdsBySlug.set(row.slug, row.id);
-    }
-
-    for (const application of applications) {
-      const [row] = await tx`
-        insert into applications (
-          user_id, job_id, external_title, external_organization, external_url,
-          status, priority, deadline, notes
-        )
-        values (
-          ${userIdsByEmail.get(application.owner)},
-          ${application.job_slug ? jobIdsBySlug.get(application.job_slug) : null},
-          ${application.external_title ?? ""},
-          ${application.external_organization ?? ""},
-          ${application.external_url ?? ""},
-          ${application.status},
-          ${application.priority},
-          ${application.deadline || null},
-          ${application.notes}
-        )
-        returning id
-      `;
-
-      for (const event of application.events) {
-        await tx`
-          insert into application_events (application_id, user_id, event_type, body)
-          values (${row.id}, ${userIdsByEmail.get(application.owner)}, ${event.event_type}, ${event.body})
-        `;
-      }
     }
 
     await tx`
       insert into audit_log (actor_id, action, entity_type, metadata)
-      values (${userIdsByEmail.get("admin@example.com")}, 'seed.loaded', 'system', ${JSON.stringify({
-        users: users.length,
+      values (null, 'seed.loaded', 'system', ${JSON.stringify({
+        users: 0,
         jobs: jobs.length,
-        applications: applications.length,
+        applications: 0,
       })})
     `;
   });
 
   console.log("Seed data loaded");
-  console.log(`Loaded ${users.length} local fixture users without printing credentials`);
+  console.log("Loaded public fixtures; passkey accounts are created through the application");
 } finally {
   await sql.end();
 }

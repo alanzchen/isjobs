@@ -26,7 +26,6 @@ export function DashboardShell({
         <div className="flex min-w-0 items-start justify-between gap-3 border-b pb-3 lg:block">
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{user.name}</div>
-            <div className="truncate text-xs text-muted-foreground">{user.email}</div>
           </div>
           <Badge variant="neutral" className="shrink-0 lg:mt-2">
             {user.role.replaceAll("_", " ")}

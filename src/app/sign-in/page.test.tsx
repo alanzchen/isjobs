@@ -25,5 +25,6 @@ describe("SignInPage", () => {
       "data-return-to",
       "/jobs/example",
     );
+    expect(screen.queryByText(/email|password/i)).not.toBeInTheDocument();
   });
 });

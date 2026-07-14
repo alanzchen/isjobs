@@ -1,161 +1,151 @@
 "use client";
 
+import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import Link from "next/link";
-import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
+import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  initialAuthActionState,
-  type AuthActionState,
-} from "@/lib/auth-validation";
 
 type AuthMode = "sign-in" | "sign-up";
-type AuthAction = (state: AuthActionState, formData: FormData) => Promise<AuthActionState>;
 
 export function AuthForm({
   mode,
-  action,
   returnTo,
-  initialState = initialAuthActionState,
 }: {
   mode: AuthMode;
-  action: AuthAction;
   returnTo: string;
-  initialState?: AuthActionState;
 }) {
-  const [state, formAction] = useActionState(action, initialState);
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
   const isSignUp = mode === "sign-up";
   const encodedReturnTo = encodeURIComponent(returnTo);
-  const passwordDescribedBy = [
-    isSignUp ? "password-guidance" : "",
-    state.fieldErrors.password ? "password-error" : "",
-  ]
-    .filter(Boolean)
-    .join(" ") || undefined;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) {
+      return;
+    }
+    const normalizedName = name.trim();
+    if (isSignUp && (normalizedName.length < 2 || normalizedName.length > 100)) {
+      setMessage("Enter a display name between 2 and 100 characters.");
+      return;
+    }
+
+    setMessage("");
+    setPending(true);
+    try {
+      if (isSignUp) {
+        await register(normalizedName, returnTo);
+      } else {
+        await authenticate(returnTo);
+      }
+    } catch (error) {
+      setMessage(passkeyErrorMessage(error, mode));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const buttonLabel = isSignUp ? "Create passkey" : "Sign in with a passkey";
 
   return (
-    <form action={formAction} className="mt-6 grid gap-4">
-      <input type="hidden" name="returnTo" value={returnTo} />
-
-      {state.message ? (
-        <div role="alert" aria-live="polite" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-          {state.message}
+    <form onSubmit={handleSubmit} className="mt-6 grid gap-4">
+      {message ? (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {message}
         </div>
       ) : null}
 
       {isSignUp ? (
-        <AuthField
-          id="name"
-          label="Name"
-          error={state.fieldErrors.name}
-          defaultValue={state.values.name}
-          autoComplete="name"
-          minLength={2}
-          maxLength={100}
-        />
+        <div className="grid gap-2">
+          <Label htmlFor="name">Name</Label>
+          <Input
+            id="name"
+            name="name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            autoComplete="name"
+            minLength={2}
+            maxLength={100}
+            required
+            disabled={pending}
+          />
+        </div>
       ) : null}
 
-      <AuthField
-        id="email"
-        label="Email"
-        error={state.fieldErrors.email}
-        defaultValue={state.values.email}
-        type="email"
-        autoComplete="email"
-        maxLength={254}
-      />
+      <Button type="submit" className="w-full" disabled={pending} aria-disabled={pending}>
+        {pending ? `${buttonLabel}…` : buttonLabel}
+      </Button>
 
-      <div className="grid gap-2">
-        <Label htmlFor="password">Password</Label>
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete={isSignUp ? "new-password" : "current-password"}
-          minLength={8}
-          maxLength={72}
-          required
-          aria-invalid={Boolean(state.fieldErrors.password)}
-          aria-describedby={passwordDescribedBy}
-        />
-        {isSignUp ? (
-          <p id="password-guidance" className="text-xs text-muted-foreground">
-            Use 8 to 72 UTF-8 bytes. A long passphrase works well.
-          </p>
-        ) : null}
-        <FieldError id="password-error" message={state.fieldErrors.password} />
-      </div>
-
-      <AuthSubmitButton mode={mode} />
-
-      <div className="grid gap-2 text-sm text-muted-foreground">
-        <p>
-          {isSignUp ? "Already registered?" : "Need an account?"}{" "}
-          <Link
-            href={`${isSignUp ? "/sign-in" : "/sign-up"}?returnTo=${encodedReturnTo}`}
-            className="text-primary hover:underline"
-          >
-            {isSignUp ? "Sign in" : "Sign up"}
-          </Link>
-        </p>
-        {!isSignUp ? (
-          <p>
-            Need sign-in help?{" "}
-            <Link href="/seasons" className="text-primary hover:underline">
-              Contact a season maintainer
-              <span className="sr-only"> for sign-in help</span>
-            </Link>
-          </p>
-        ) : null}
-      </div>
+      <p className="text-sm text-muted-foreground">
+        {isSignUp ? "Already registered?" : "Need an account?"}{" "}
+        <Link
+          href={`${isSignUp ? "/sign-in" : "/sign-up"}?returnTo=${encodedReturnTo}`}
+          className="text-primary hover:underline"
+        >
+          {isSignUp ? "Sign in" : "Create account"}
+        </Link>
+      </p>
     </form>
   );
 }
 
-function AuthField({
-  id,
-  label,
-  error,
-  ...inputProps
-}: {
-  id: string;
-  label: string;
-  error?: string;
-} & React.ComponentProps<typeof Input>) {
-  const errorId = `${id}-error`;
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        {...inputProps}
-        id={id}
-        name={id}
-        required
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? errorId : undefined}
-      />
-      <FieldError id={errorId} message={error} />
-    </div>
+async function register(name: string, returnTo: string): Promise<void> {
+  const optionsResult = await postJson<{ options: Parameters<typeof startRegistration>[0]["optionsJSON"] }>(
+    "/api/auth/passkey/register/options",
+    { name, returnTo },
   );
+  const credential = await startRegistration({ optionsJSON: optionsResult.options });
+  const verification = await postJson<{ redirectTo: string }>(
+    "/api/auth/passkey/register/verify",
+    credential,
+  );
+  window.location.assign(verification.redirectTo);
 }
 
-function FieldError({ id, message }: { id: string; message?: string }) {
-  return message ? (
-    <p id={id} className="text-xs text-destructive">
-      {message}
-    </p>
-  ) : null;
+async function authenticate(returnTo: string): Promise<void> {
+  const optionsResult = await postJson<{ options: Parameters<typeof startAuthentication>[0]["optionsJSON"] }>(
+    "/api/auth/passkey/authenticate/options",
+    { returnTo },
+  );
+  const credential = await startAuthentication({ optionsJSON: optionsResult.options });
+  const verification = await postJson<{ redirectTo: string }>(
+    "/api/auth/passkey/authenticate/verify",
+    credential,
+  );
+  window.location.assign(verification.redirectTo);
 }
 
-function AuthSubmitButton({ mode }: { mode: AuthMode }) {
-  const { pending } = useFormStatus();
-  const label = mode === "sign-up" ? "Create account" : "Sign in";
-  return (
-    <Button type="submit" className="w-full" disabled={pending} aria-disabled={pending}>
-      {pending ? `${label}…` : label}
-    </Button>
-  );
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = (await response.json()) as { message?: string } & T;
+  if (!response.ok) {
+    throw new Error(result.message || "The passkey request could not be completed.");
+  }
+  return result;
+}
+
+function passkeyErrorMessage(error: unknown, mode: AuthMode): string {
+  if (error instanceof DOMException && error.name === "NotAllowedError") {
+    return mode === "sign-up"
+      ? "Passkey setup was canceled. You can try again."
+      : "Passkey sign-in was canceled. You can try again.";
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return mode === "sign-up"
+    ? "Unable to create a passkey. Please try again."
+    : "Unable to sign in with a passkey. Please try again.";
 }

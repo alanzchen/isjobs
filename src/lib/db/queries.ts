@@ -20,12 +20,16 @@ import {
 import type {
   ApplicationRecord,
   JobRecord,
+  PasskeyCredentialRecord,
+  PasskeyCredentialWithUser,
   PublicUser,
   SavedJobFilterRecord,
   SeasonMaintainerRecord,
   SeasonRecord,
   UserRecord,
   UniversityRecord,
+  WebAuthnCeremony,
+  WebAuthnChallengeRecord,
 } from "@/lib/db/types";
 import { filterPublishedJobs, type PublicJobFilters } from "@/lib/job-records";
 import {
@@ -521,17 +525,6 @@ export async function moderateJob({
   });
 }
 
-export async function findUserByEmail(email: string): Promise<UserRecord | undefined> {
-  const sql = getSql();
-  const rows = await sql`
-    select *
-    from users
-    where lower(email) = lower(${email})
-    limit 1
-  `;
-  return rows[0] ? mapUser(rows[0]) : undefined;
-}
-
 export async function findUserBySessionTokenHash(tokenHash: string): Promise<PublicUser | undefined> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
@@ -547,7 +540,7 @@ export async function findUserBySessionTokenHash(tokenHash: string): Promise<Pub
       and sessions.expires_at > now()
     limit 1
   `;
-  return rows[0] ? stripPassword(mapUser(rows[0])) : undefined;
+  return rows[0] ? mapUser(rows[0]) : undefined;
 }
 
 export async function userHasSeasonModeratorGrant(userId: string): Promise<boolean> {
@@ -566,22 +559,138 @@ export async function userHasSeasonModeratorGrant(userId: string): Promise<boole
   return Boolean(rows[0]);
 }
 
-export async function createUser({
+export async function createPasskeyUser({
+  id,
   name,
-  email,
-  passwordHash,
+  credential,
 }: {
+  id: string;
   name: string;
-  email: string;
-  passwordHash: string;
+  credential: Omit<PasskeyCredentialRecord, "userId" | "createdAt" | "updatedAt">;
 }): Promise<PublicUser> {
   const sql = getSql();
+  return sql.begin(async (transaction) => {
+    const rows = await transaction`
+      insert into users (id, name)
+      values (${id}, ${name})
+      returning *
+    `;
+    await transaction`
+      insert into passkey_credentials (
+        credential_id,
+        user_id,
+        public_key,
+        counter,
+        transports,
+        device_type,
+        backed_up
+      )
+      values (
+        ${credential.id},
+        ${id},
+        ${credential.publicKey},
+        ${credential.counter},
+        ${credential.transports},
+        ${credential.deviceType},
+        ${credential.backedUp}
+      )
+    `;
+    return mapUser(rows[0]);
+  });
+}
+
+export async function findPasskeyCredential(
+  credentialId: string,
+): Promise<PasskeyCredentialWithUser | undefined> {
+  const sql = getSql();
   const rows = await sql`
-    insert into users (name, email, password_hash)
-    values (${name}, ${email}, ${passwordHash})
+    select
+      passkey_credentials.*,
+      users.name as user_name,
+      users.role as user_role,
+      users.created_at as user_created_at,
+      users.updated_at as user_updated_at
+    from passkey_credentials
+    join users on users.id = passkey_credentials.user_id
+    where passkey_credentials.credential_id = ${credentialId}
+    limit 1
+  `;
+  return rows[0] ? mapPasskeyCredentialWithUser(rows[0]) : undefined;
+}
+
+export async function updatePasskeyCredential({
+  credentialId,
+  counter,
+  backedUp,
+}: {
+  credentialId: string;
+  counter: number;
+  backedUp: boolean;
+}): Promise<void> {
+  const sql = getSql();
+  await sql`
+    update passkey_credentials
+    set counter = ${counter}, backed_up = ${backedUp}, updated_at = now()
+    where credential_id = ${credentialId}
+  `;
+}
+
+export async function storeWebAuthnChallenge({
+  tokenHash,
+  challenge,
+  ceremony,
+  pendingUserId,
+  pendingName,
+  returnTo,
+  expiresAt,
+}: {
+  tokenHash: string;
+  challenge: string;
+  ceremony: WebAuthnCeremony;
+  pendingUserId: string | null;
+  pendingName: string | null;
+  returnTo: string;
+  expiresAt: Date;
+}): Promise<void> {
+  const sql = getSql();
+  await sql.begin(async (transaction) => {
+    await transaction`delete from webauthn_challenges where expires_at <= now()`;
+    await transaction`
+      insert into webauthn_challenges (
+        token_hash,
+        challenge,
+        ceremony,
+        pending_user_id,
+        pending_name,
+        return_to,
+        expires_at
+      )
+      values (
+        ${tokenHash},
+        ${challenge},
+        ${ceremony},
+        ${pendingUserId},
+        ${pendingName},
+        ${returnTo},
+        ${expiresAt}
+      )
+    `;
+  });
+}
+
+export async function consumeWebAuthnChallenge(
+  tokenHash: string,
+  ceremony: WebAuthnCeremony,
+): Promise<WebAuthnChallengeRecord | undefined> {
+  const sql = getSql();
+  const rows = await sql`
+    delete from webauthn_challenges
+    where token_hash = ${tokenHash}
+      and ceremony = ${ceremony}
+      and expires_at > now()
     returning *
   `;
-  return stripPassword(mapUser(rows[0]));
+  return rows[0] ? mapWebAuthnChallenge(rows[0]) : undefined;
 }
 
 export async function createSession({
@@ -1118,22 +1227,51 @@ function mapUser(row: Record<string, unknown>): UserRecord {
   return {
     id: String(row.id),
     name: String(row.name),
-    email: String(row.email),
-    passwordHash: String(row.password_hash),
     role: row.role as UserRecord["role"],
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
   };
 }
 
-function stripPassword(user: UserRecord): PublicUser {
+function mapPasskeyCredential(row: Record<string, unknown>): PasskeyCredentialRecord {
   return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt,
+    id: String(row.credential_id),
+    userId: String(row.user_id),
+    publicKey: new Uint8Array(row.public_key as Uint8Array),
+    counter: Number(row.counter),
+    transports: (row.transports ?? []) as PasskeyCredentialRecord["transports"],
+    deviceType: row.device_type as PasskeyCredentialRecord["deviceType"],
+    backedUp: Boolean(row.backed_up),
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapPasskeyCredentialWithUser(
+  row: Record<string, unknown>,
+): PasskeyCredentialWithUser {
+  return {
+    ...mapPasskeyCredential(row),
+    user: mapUser({
+      id: row.user_id,
+      name: row.user_name,
+      role: row.user_role,
+      created_at: row.user_created_at,
+      updated_at: row.user_updated_at,
+    }),
+  };
+}
+
+function mapWebAuthnChallenge(row: Record<string, unknown>): WebAuthnChallengeRecord {
+  return {
+    tokenHash: String(row.token_hash),
+    challenge: String(row.challenge),
+    ceremony: row.ceremony as WebAuthnCeremony,
+    pendingUserId: row.pending_user_id ? String(row.pending_user_id) : null,
+    pendingName: row.pending_name ? String(row.pending_name) : null,
+    returnTo: String(row.return_to),
+    expiresAt: asIso(row.expires_at),
+    createdAt: asIso(row.created_at),
   };
 }
 

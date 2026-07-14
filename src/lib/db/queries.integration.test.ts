@@ -21,7 +21,6 @@ const applicationId = randomUUID();
 const actor: PublicUser = {
   id: actorId,
   name: "Integration Moderator",
-  email: `moderator-${runId}@example.test`,
   role: "member",
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
@@ -35,8 +34,8 @@ integrationDescribe("database authorization and transaction integration", () => 
     sql = getSql();
     await sql.begin(async (transaction) => {
       await transaction`
-        insert into users (id, name, email, password_hash, role)
-        values (${actorId}, ${actor.name}, ${actor.email}, 'integration-only', 'member')
+        insert into users (id, name, role)
+        values (${actorId}, ${actor.name}, 'member')
       `;
       await transaction`
         insert into seasons (id, slug, name, starts_on, ends_on)

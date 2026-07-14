@@ -1,98 +1,55 @@
-import { compare, hash } from "bcryptjs";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  registerWithPassword,
-  requirePageUser,
-  signInWithPassword,
-} from "@/lib/auth";
-import { createUser, findUserByEmail } from "@/lib/db/queries";
+import { issueSession, requirePageUser } from "@/lib/auth";
+import { createSession } from "@/lib/db/queries";
 
-vi.mock("bcryptjs", () => ({
-  compare: vi.fn(),
-  hash: vi.fn(),
-}));
-
-vi.mock("next/headers", () => ({
-  cookies: vi.fn(),
-}));
-
+vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  notFound: vi.fn(() => {
-    throw new Error("NEXT_NOT_FOUND");
-  }),
+  notFound: vi.fn(),
   redirect: vi.fn((destination: string) => {
     throw new Error(`NEXT_REDIRECT:${destination}`);
   }),
 }));
-
 vi.mock("@/lib/db/queries", () => ({
   createSession: vi.fn(),
-  createUser: vi.fn(),
   deleteSession: vi.fn(),
-  findUserByEmail: vi.fn(),
   findUserBySessionTokenHash: vi.fn(),
   userHasSeasonModeratorGrant: vi.fn(),
 }));
 
-describe("password authentication", () => {
+describe("session authentication", () => {
+  const cookieStore = { get: vi.fn(), set: vi.fn(), delete: vi.fn() };
+
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(cookies).mockResolvedValue({
-      get: vi.fn(() => undefined),
-      set: vi.fn(),
-    } as never);
+    cookieStore.get.mockReturnValue(undefined);
+    vi.mocked(cookies).mockResolvedValue(cookieStore as never);
   });
 
-  it("performs a dummy bcrypt comparison for unknown accounts", async () => {
-    vi.mocked(findUserByEmail).mockResolvedValue(undefined);
-    vi.mocked(compare).mockResolvedValue(false as never);
+  it("issues an opaque 30-day session without storing the cookie token", async () => {
+    await issueSession("user_1");
 
-    await expect(signInWithPassword("missing@example.com", "candidate-password")).rejects.toThrow(
-      "Invalid email or password",
-    );
-
-    expect(compare).toHaveBeenCalledOnce();
-    expect(compare).toHaveBeenCalledWith(
-      "candidate-password",
-      expect.stringMatching(/^\$2[aby]\$12\$/),
-    );
-  });
-
-  it("normalizes registration data before persistence", async () => {
-    vi.mocked(findUserByEmail).mockResolvedValue(undefined);
-    vi.mocked(hash).mockResolvedValue("password-hash" as never);
-    vi.mocked(createUser).mockResolvedValue({
-      id: "user_1",
-      name: "Maya Chen",
-      email: "maya@example.com",
-      role: "member",
-      createdAt: "2026-05-01T00:00:00.000Z",
-      updatedAt: "2026-05-01T00:00:00.000Z",
+    const token = cookieStore.set.mock.calls[0][1];
+    expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(createSession).toHaveBeenCalledWith({
+      userId: "user_1",
+      tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      expiresAt: expect.any(Date),
     });
-
-    await expect(
-      registerWithPassword({
-        name: " Maya Chen ",
-        email: " MAYA@EXAMPLE.COM ",
-        password: "correct-password",
-      }),
-    ).resolves.toMatchObject({ email: "maya@example.com" });
-
-    expect(createUser).toHaveBeenCalledWith({
-      name: "Maya Chen",
-      email: "maya@example.com",
-      passwordHash: "password-hash",
-    });
+    expect(vi.mocked(createSession).mock.calls[0][0].tokenHash).not.toBe(token);
+    expect(cookieStore.set).toHaveBeenCalledWith(
+      "isjobs_session",
+      token,
+      expect.objectContaining({ httpOnly: true, sameSite: "lax", maxAge: 2_592_000 }),
+    );
   });
 
   it("redirects signed-out page requests to a validated return path", async () => {
     await expect(requirePageUser("/dashboard/tracker")).rejects.toThrow(
       "NEXT_REDIRECT:/sign-in?returnTo=%2Fdashboard%2Ftracker",
     );
-
     expect(redirect).toHaveBeenCalledWith(
       "/sign-in?returnTo=%2Fdashboard%2Ftracker",
     );

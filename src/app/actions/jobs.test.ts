@@ -39,7 +39,6 @@ describe("submitJobAction", () => {
     vi.mocked(requireUser).mockResolvedValue({
       id: "550e8400-e29b-41d4-a716-446655440010",
       name: "Test User",
-      email: "test@example.edu",
       role: "member",
       createdAt: "2026-05-01T00:00:00.000Z",
       updatedAt: "2026-05-01T00:00:00.000Z",
@@ -47,7 +46,6 @@ describe("submitJobAction", () => {
     vi.mocked(getCurrentUser).mockResolvedValue({
       id: "550e8400-e29b-41d4-a716-446655440010",
       name: "Test User",
-      email: "test@example.edu",
       role: "member",
       createdAt: "2026-05-01T00:00:00.000Z",
       updatedAt: "2026-05-01T00:00:00.000Z",
@@ -222,7 +220,6 @@ describe("moderation actions", () => {
     vi.mocked(requireModerator).mockResolvedValue({
       id: "550e8400-e29b-41d4-a716-446655440010",
       name: "Moderator",
-      email: "moderator@example.edu",
       role: "moderator",
       createdAt: "2026-05-01T00:00:00.000Z",
       updatedAt: "2026-05-01T00:00:00.000Z",

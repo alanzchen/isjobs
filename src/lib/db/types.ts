@@ -7,18 +7,49 @@ import type {
   TenureTrack,
   UserRole,
 } from "@/lib/domain";
+import type {
+  AuthenticatorTransportFuture,
+  CredentialDeviceType,
+} from "@simplewebauthn/server";
 
 export type UserRecord = {
   id: string;
   name: string;
-  email: string;
-  passwordHash: string;
   role: UserRole;
   createdAt: string;
   updatedAt: string;
 };
 
-export type PublicUser = Omit<UserRecord, "passwordHash">;
+export type PublicUser = UserRecord;
+
+export type PasskeyCredentialRecord = {
+  id: string;
+  userId: string;
+  publicKey: Uint8Array<ArrayBuffer>;
+  counter: number;
+  transports: AuthenticatorTransportFuture[];
+  deviceType: CredentialDeviceType;
+  backedUp: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PasskeyCredentialWithUser = PasskeyCredentialRecord & {
+  user: PublicUser;
+};
+
+export type WebAuthnCeremony = "registration" | "authentication";
+
+export type WebAuthnChallengeRecord = {
+  tokenHash: string;
+  challenge: string;
+  ceremony: WebAuthnCeremony;
+  pendingUserId: string | null;
+  pendingName: string | null;
+  returnTo: string;
+  expiresAt: string;
+  createdAt: string;
+};
 
 export type SeasonMaintainerRecord = {
   id: string;

@@ -11,6 +11,25 @@ import {
 } from "./migrations.mjs";
 
 describe("migration manifest", () => {
+  it("replaces password accounts with one passkey credential per user", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0004_passkey_only_authentication.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("delete from users");
+    expect(sql).toContain("drop column email");
+    expect(sql).toContain("drop column password_hash");
+    expect(sql).toContain("create table passkey_credentials");
+    expect(sql).toContain("user_id uuid not null unique references users(id) on delete cascade");
+    expect(sql).toContain("create table webauthn_challenges");
+    expect(sql).toContain("create index webauthn_challenges_expires_idx");
+  });
+
   it("includes the season-scoped Airtable history migration", async () => {
     const migrationsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../src/lib/db/migrations");
     const sql = await readFile(path.join(migrationsDirectory, "0003_airtable_history_import.sql"), "utf8");

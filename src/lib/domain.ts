@@ -62,11 +62,6 @@ export const httpUrlSchema = z
 
 export const optionalHttpUrlSchema = z.union([z.literal(""), httpUrlSchema]);
 export const uuidSchema = z.string().trim().uuid("A valid identifier is required");
-export const emailSchema = z.string().trim().toLowerCase().max(254).email("Enter a valid email address");
-export const passwordSchema = z
-  .string()
-  .min(8, "Password must be at least 8 characters")
-  .refine((value) => new TextEncoder().encode(value).length <= 72, "Password must be at most 72 bytes");
 export const isoDateSchema = z
   .string()
   .trim()

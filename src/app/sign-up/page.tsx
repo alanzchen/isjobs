@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 
-import { signUpAction } from "@/app/actions/auth";
 import { AuthForm } from "@/components/auth-form";
 import { safeReturnTo } from "@/lib/domain";
 
@@ -19,9 +18,10 @@ export default async function SignUpPage({
       <div className="rounded-md border bg-card p-4 sm:p-6">
         <h1 className="text-2xl font-semibold">Create account</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Submit jobs for review and keep a private application tracker.
+          Your passkey is the only way to access this account. There is no email or password
+          fallback and no account recovery.
         </p>
-        <AuthForm mode="sign-up" action={signUpAction} returnTo={returnTo} />
+        <AuthForm mode="sign-up" returnTo={returnTo} />
       </div>
     </main>
   );

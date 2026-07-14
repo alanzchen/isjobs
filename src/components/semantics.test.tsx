@@ -12,7 +12,6 @@ vi.mock("next/navigation", () => ({
 const user: PublicUser = {
   id: "user_1",
   name: "Maya Rao",
-  email: "maya@example.com",
   role: "member",
   createdAt: "2026-05-01T00:00:00.000Z",
   updatedAt: "2026-05-01T00:00:00.000Z",

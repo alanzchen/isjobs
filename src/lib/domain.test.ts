@@ -9,7 +9,6 @@ import {
   detectDuplicateJob,
   jobSubmissionSchema,
   jobTypes,
-  passwordSchema,
   safeReturnTo,
   nextApplicationStatus,
   slugifyJob,
@@ -175,12 +174,6 @@ describe("form validation", () => {
         deadline: "2026-02-31",
       }).success,
     ).toBe(false);
-  });
-
-  it("bounds bcrypt passwords by UTF-8 byte length", () => {
-    expect(passwordSchema.safeParse("short").success).toBe(false);
-    expect(passwordSchema.safeParse("correct horse battery staple").success).toBe(true);
-    expect(passwordSchema.safeParse("é".repeat(37)).success).toBe(false);
   });
 
   it("accepts only safe same-origin relative return paths", () => {

@@ -22,6 +22,21 @@ npm run dev
 
 During development and tests, public pages can render sample jobs when `DATABASE_URL` is absent. Production requires a reachable Postgres database and fails closed when `DATABASE_URL` is missing. Auth, submissions, moderation, and application tracking always require Postgres.
 
+## Authentication
+
+Accounts use one discoverable passkey and a display name. The application does not collect an
+email address or password, and it has no self-service recovery flow. Losing access to the only
+passkey means losing access to the account unless an operator performs an exceptional database
+repair.
+
+Local development defaults to the `localhost` WebAuthn relying party. Production must set
+`WEBAUTHN_RP_NAME`, `WEBAUTHN_RP_ID`, and `WEBAUTHN_ORIGIN`; the origin must use HTTPS and match
+the relying-party domain. Passkeys remain bound to that relying-party ID, so it must be stable.
+
+Migration `0004_passkey_only_authentication.sql` intentionally deletes all existing users and
+their dependent private account data before removing email/password columns. Public jobs remain,
+with deleted user references cleared by their foreign-key rules.
+
 ## Verification
 
 ```bash
@@ -52,13 +67,26 @@ npm run db:migrations:check
 
 ## Local fixture data
 
-Seeding is deliberately destructive and is restricted to a loopback Postgres host and a database whose name ends in `_dev` or `_test`. Set a local-only password without committing it, then run:
+Seeding is deliberately destructive and is restricted to a loopback Postgres host and a database whose name ends in `_dev` or `_test`. It creates public fixtures only; passkey accounts are created through the application.
 
 ```bash
-ALLOW_DESTRUCTIVE_SEED=ISJOBS_LOCAL_ONLY SEED_PASSWORD='choose-a-local-password' npm run db:seed
+ALLOW_DESTRUCTIVE_SEED=ISJOBS_LOCAL_ONLY npm run db:seed
 ```
 
-The seed command never prints the password. Screenshot capture is also restricted to a loopback application URL and requires `BROWSER_EXECUTABLE_PATH`, `SCREENSHOT_MEMBER_EMAIL`, `SCREENSHOT_MODERATOR_EMAIL`, and `SCREENSHOT_PASSWORD` in the environment. Captures are written under ignored `tmp/screenshots` by default.
+Screenshot capture is restricted to a loopback application URL and a loopback `_dev` or `_test`
+database. It requires `BROWSER_EXECUTABLE_PATH`, creates temporary member and moderator passkey
+accounts with Chromium virtual authenticators, and writes captures under ignored
+`tmp/screenshots` by default.
+
+With a migrated disposable database and local server running, exercise registration, sign-out,
+and identifier-free sign-in through a Chromium virtual authenticator:
+
+```bash
+DATABASE_URL='postgres://user:password@127.0.0.1:5432/isjobs_test' \
+NEXT_PUBLIC_APP_URL='http://localhost:3000' \
+BROWSER_EXECUTABLE_PATH='/path/to/chromium' \
+npm run test:passkey:browser
+```
 
 ## Core Routes
 

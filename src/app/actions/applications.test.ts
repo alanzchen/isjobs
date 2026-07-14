@@ -33,7 +33,6 @@ describe("moveApplicationStatusAction", () => {
     vi.mocked(requireUser).mockResolvedValue({
       id: "user_1",
       name: "Test User",
-      email: "test@example.edu",
       role: "member",
       createdAt: "2026-05-07T00:00:00.000Z",
       updatedAt: "2026-05-07T00:00:00.000Z",
@@ -99,7 +98,6 @@ describe("updateApplicationStatusAction", () => {
     vi.mocked(requireUser).mockResolvedValue({
       id: "user_1",
       name: "Test User",
-      email: "test@example.edu",
       role: "member",
       createdAt: "2026-05-07T00:00:00.000Z",
       updatedAt: "2026-05-07T00:00:00.000Z",

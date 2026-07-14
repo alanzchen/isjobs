@@ -304,16 +304,91 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("on conflict (rate_key) do update");
     expect(db.calls[0].query).toContain("returning attempt_count <=");
   });
+
+  it("creates a user and their sole passkey in one transaction", async () => {
+    db.rowQueue = [[makeUserRow()], []];
+    const { createPasskeyUser } = await import("@/lib/db/queries");
+
+    await expect(
+      createPasskeyUser({
+        id: "00000000-0000-4000-8000-000000000001",
+        name: "Maya Chen",
+        credential: {
+          id: "credential-id",
+          publicKey: new Uint8Array([1, 2, 3]),
+          counter: 0,
+          transports: ["internal"],
+          deviceType: "multiDevice",
+          backedUp: true,
+        },
+      }),
+    ).resolves.toEqual({
+      id: "user_1",
+      name: "Maya Chen",
+      role: "member",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("insert into users");
+    expect(db.calls[1].query).toContain("insert into passkey_credentials");
+    expect(db.calls[1].values).toContain("credential-id");
+  });
+
+  it("atomically consumes an unexpired WebAuthn challenge", async () => {
+    db.rowQueue = [[makeChallengeRow()]];
+    const { consumeWebAuthnChallenge } = await import("@/lib/db/queries");
+
+    await expect(
+      consumeWebAuthnChallenge("token-hash", "authentication"),
+    ).resolves.toMatchObject({
+      challenge: "challenge-value",
+      ceremony: "authentication",
+      returnTo: "/dashboard",
+    });
+
+    expect(db.calls[0].query).toContain("delete from webauthn_challenges");
+    expect(db.calls[0].query).toContain("expires_at > now()");
+    expect(db.calls[0].query).toContain("returning *");
+    expect(db.calls[0].values).toEqual(["token-hash", "authentication"]);
+  });
 });
 
 function makeUser(overrides: Record<string, unknown> = {}) {
   return {
     id: "user_1",
     name: "Season Moderator",
-    email: "moderator@example.edu",
     role: "member" as const,
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeUserRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "user_1",
+    name: "Maya Chen",
+    role: "member",
+    created_at: "2026-05-01T00:00:00.000Z",
+    updated_at: "2026-05-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeChallengeRow(overrides: Record<string, unknown> = {}) {
+  return {
+    token_hash: "token-hash",
+    challenge: "challenge-value",
+    ceremony: "authentication",
+    pending_user_id: null,
+    pending_name: null,
+    return_to: "/dashboard",
+    expires_at: "2026-07-13T12:05:00.000Z",
+    created_at: "2026-07-13T12:00:00.000Z",
     ...overrides,
   };
 }

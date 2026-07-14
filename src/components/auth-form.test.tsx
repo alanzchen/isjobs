@@ -1,53 +1,90 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 
 import { AuthForm } from "@/components/auth-form";
-import type { AuthActionState } from "@/lib/auth-validation";
 
-const errorState: AuthActionState = {
-  status: "error",
-  message: "Check the highlighted fields and try again.",
-  fieldErrors: {
-    name: "Name must be at least 2 characters",
-    email: "Enter a valid email address",
-    password: "Password must be at least 8 characters",
-  },
-  values: { name: "M", email: "bad-email" },
-};
+vi.mock("@simplewebauthn/browser", () => ({
+  startAuthentication: vi.fn(),
+  startRegistration: vi.fn(),
+}));
 
 describe("AuthForm", () => {
-  it("renders accessible field and form errors without preserving passwords", () => {
-    render(
-      <AuthForm
-        mode="sign-up"
-        action={vi.fn(async () => errorState)}
-        initialState={errorState}
-        returnTo="/jobs/example"
-      />,
-    );
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Check the highlighted fields");
-    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByLabelText("Password")).toHaveValue("");
-    expect(screen.getByText(/8 to 72 UTF-8 bytes/i)).toBeInTheDocument();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", vi.fn());
   });
 
-  it("preserves a validated return path across the auth switch", () => {
-    render(
-      <AuthForm
-        mode="sign-in"
-        action={vi.fn(async (state) => state)}
-        returnTo="/jobs/example?tracked=1"
-      />,
-    );
+  it("renders passkey-only registration without identifier credentials", () => {
+    render(<AuthForm mode="sign-up" returnTo="/jobs/example" />);
 
-    expect(document.querySelector('input[name="returnTo"]')).toHaveValue("/jobs/example?tracked=1");
-    expect(screen.getByRole("link", { name: "Sign up" })).toHaveAttribute(
-      "href",
-      "/sign-up?returnTo=%2Fjobs%2Fexample%3Ftracked%3D1",
+    expect(screen.getByLabelText("Name")).toBeRequired();
+    expect(screen.getByRole("button", { name: "Create passkey" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/email/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
+  });
+
+  it("starts registration from the button and preserves the return path", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ options: { challenge: "challenge" } }))
+      .mockResolvedValueOnce(
+        jsonResponse({ message: "Unable to finish test registration" }, { status: 400 }),
+      );
+    vi.mocked(startRegistration).mockResolvedValue({ id: "credential-id" } as never);
+    render(<AuthForm mode="sign-up" returnTo="/jobs/example" />);
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Maya Chen" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create passkey" }));
+
+    await waitFor(() => expect(startRegistration).toHaveBeenCalledWith({
+      optionsJSON: { challenge: "challenge" },
+    }));
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      "/api/auth/passkey/register/options",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ name: "Maya Chen", returnTo: "/jobs/example" }),
+      }),
     );
-    expect(screen.getByRole("link", { name: /sign-in help/i })).toHaveAttribute("href", "/seasons");
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      "/api/auth/passkey/register/verify",
+      expect.objectContaining({ body: JSON.stringify({ id: "credential-id" }) }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Unable to finish test registration",
+    );
+  });
+
+  it("uses identifier-free sign-in and reports a canceled native prompt", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse({ options: { challenge: "challenge" } }),
+    );
+    vi.mocked(startAuthentication).mockRejectedValue(
+      new DOMException("The operation was canceled", "NotAllowedError"),
+    );
+    render(<AuthForm mode="sign-in" returnTo="/dashboard/tracker" />);
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Passkey sign-in was canceled. You can try again.",
+    );
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/auth/passkey/authenticate/options",
+      expect.objectContaining({
+        body: JSON.stringify({ returnTo: "/dashboard/tracker" }),
+      }),
+    );
   });
 });
+
+function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+    ...init,
+  });
+}

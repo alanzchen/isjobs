@@ -86,7 +86,6 @@ export function MobileSiteMenu({
             {user ? (
               <div className="rounded-md border bg-card px-3 py-2">
                 <div className="truncate text-sm font-semibold">{user.name}</div>
-                <div className="truncate text-xs text-muted-foreground">{user.email}</div>
                 <form action={signOutAction} className="mt-3">
                   <Button variant="outline" size="sm" type="submit" className="w-full">
                     Sign out
