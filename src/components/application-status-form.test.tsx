@@ -20,8 +20,12 @@ describe("ApplicationStatusForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Application changed before this update completed",
     );
+    expect(screen.getByRole("heading", { name: "Add update or note", level: 2 })).toBeInTheDocument();
+    expect(
+      screen.getByText("Record a status change or add context to the timeline."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("applied");
     expect(screen.getByRole("textbox", { name: "Note" })).toHaveAttribute("maxlength", "5000");
-    expect(screen.getByRole("button", { name: "Update" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save update" })).toBeInTheDocument();
   });
 });
