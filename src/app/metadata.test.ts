@@ -15,7 +15,7 @@ import { metadata as seasonsMetadata } from "@/app/seasons/page";
 describe("route metadata", () => {
   it("gives primary routes distinct titles", () => {
     expect(seasonsMetadata.title).toBe("Seasons");
-    expect(docsMetadata.title).toBe("Documentation");
+    expect(docsMetadata.title).toBe("How to use IS Jobs");
     expect(dashboardMetadata.title).toBe("Dashboard");
     expect(trackerMetadata.title).toBe("Tracker");
     expect(submissionsMetadata.title).toBe("Submissions");
