@@ -105,6 +105,8 @@ describe("DocsPage", () => {
     expect(
       screen.getByText(/does not receive your passkey, username, or password/i),
     ).toBeInTheDocument();
+    expect(screen.getByText("https://isjobs.xyz/mcp")).toBeInTheDocument();
+    expect(screen.queryByText(/Add this site’s address followed by/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Successful submissions appear immediately/i)).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: /Open API access settings/i })).toHaveAttribute(

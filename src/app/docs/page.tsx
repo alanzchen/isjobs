@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { CopyableAddress } from "@/components/copyable-address";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = {
@@ -29,6 +30,8 @@ const pageSections = [
   { href: "#permissions", label: "Sign in & privacy" },
   { href: "#mcp-api-setup", label: "Connect another tool (optional)" },
 ] as const;
+
+const mcpServerUrl = "https://isjobs.xyz/mcp";
 
 const trackerStages = [
   { title: "Watch", statuses: "Jobs you may apply to" },
@@ -463,11 +466,14 @@ export default function DocsPage() {
                     MCP lets a compatible assistant search and open published jobs and, with your
                     permission, work with your private tracker.
                   </p>
+                  <p className="mt-3">Copy this MCP server address into your assistant:</p>
+                  <div className="mt-2">
+                    <CopyableAddress value={mcpServerUrl} label="MCP server address" />
+                  </div>
                   <p className="mt-3">
-                    Add this site’s address followed by <code className="text-foreground">/mcp</code>{" "}
-                    to your MCP client. If it supports OAuth, IS Jobs opens in your browser so you
-                    can sign in and approve access. The connected tool does not receive your
-                    passkey, username, or password.
+                    If your assistant supports OAuth, IS Jobs opens in your browser so you can sign
+                    in and approve access. The connected tool does not receive your passkey,
+                    username, or password.
                   </p>
                   <p className="mt-3">
                     If the client asks for a personal token instead, create one in API access
