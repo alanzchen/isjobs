@@ -21,8 +21,14 @@ export function getSql(): postgres.Sql {
     throw new Error("DATABASE_URL is required for database mutations");
   }
   client ??= postgres(process.env.DATABASE_URL, {
-    max: 5,
+    // Vercel runtimes can serve concurrent requests from one process. Keep a
+    // single short-lived client connection so each instance cooperates with
+    // Supabase's transaction pooler instead of pinning several backends.
+    max: 1,
     prepare: false,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    max_lifetime: 60 * 30,
   });
   return client;
 }

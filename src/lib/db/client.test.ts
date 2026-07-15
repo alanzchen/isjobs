@@ -1,10 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { shouldUseSampleData } from "@/lib/db/client";
+const { postgresMock } = vi.hoisted(() => ({
+  postgresMock: vi.fn(() => ({ unsafe: vi.fn() })),
+}));
+
+vi.mock("postgres", () => ({ default: postgresMock }));
+
+import { getSql, shouldUseSampleData } from "@/lib/db/client";
 
 describe("database configuration", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    postgresMock.mockClear();
   });
 
   it("allows sample data without DATABASE_URL in development and tests", () => {
@@ -26,5 +33,19 @@ describe("database configuration", () => {
     vi.stubEnv("NODE_ENV", "production");
 
     expect(shouldUseSampleData()).toBe(false);
+  });
+
+  it("uses a bounded serverless connection pool", () => {
+    vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
+
+    getSql();
+
+    expect(postgresMock).toHaveBeenCalledWith("postgres://localhost/isjobs_test", {
+      max: 1,
+      prepare: false,
+      idle_timeout: 20,
+      connect_timeout: 10,
+      max_lifetime: 60 * 30,
+    });
   });
 });
