@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { assertApiScope } from "@/lib/api-auth";
 import { createMcpServer } from "@/lib/mcp/server";
-import { listApiJobs, submitJobForActor } from "@/lib/services/jobs";
+import { getApiJobBySlug, listApiJobs, submitJobForActor } from "@/lib/services/jobs";
 import {
   createTrackerApplication,
   createTrackerEvent,
@@ -18,6 +18,7 @@ import {
 vi.mock("@/lib/api-auth", () => ({ assertApiScope: vi.fn() }));
 vi.mock("@/lib/app-url", () => ({ getAppUrl: () => "https://isjobs.test" }));
 vi.mock("@/lib/services/jobs", () => ({
+  getApiJobBySlug: vi.fn(),
   listApiJobs: vi.fn(),
   submitJobForActor: vi.fn(),
 }));
@@ -40,7 +41,7 @@ const user = {
 };
 const principal = {
   user,
-  scopes: ["jobs:write", "tracker:read", "tracker:write"],
+  scopes: ["jobs:read", "jobs:write", "tracker:read", "tracker:write"],
   tokenId: "550e8400-e29b-41d4-a716-446655440020",
 };
 const applicationId = "550e8400-e29b-41d4-a716-446655440030";
@@ -53,6 +54,7 @@ const connections: Array<{
 describe("IS Jobs MCP server", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getApiJobBySlug).mockResolvedValue({ id: "job_1" } as never);
     vi.mocked(listApiJobs).mockResolvedValue([] as never);
     vi.mocked(submitJobForActor).mockResolvedValue({ id: "job_1" } as never);
     vi.mocked(listTrackerApplications).mockResolvedValue([] as never);
@@ -76,6 +78,7 @@ describe("IS Jobs MCP server", () => {
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual([
       "search_jobs",
+      "get_job",
       "submit_job",
       "list_tracker",
       "get_tracker_application",
@@ -85,6 +88,15 @@ describe("IS Jobs MCP server", () => {
       "list_tracker_events",
       "add_tracker_event",
     ]);
+    expect(tools.tools.find((tool) => tool.name === "search_jobs")?.inputSchema).toMatchObject({
+      properties: {
+        limit: expect.objectContaining({ default: 500, maximum: 1000 }),
+        offset: expect.objectContaining({ default: 0, maximum: 10000 }),
+      },
+    });
+    expect(tools.tools.find((tool) => tool.name === "submit_job")?.description).toContain(
+      "published immediately",
+    );
 
     const resources = await client.listResources();
     expect(resources.resources).toEqual([
@@ -96,12 +108,19 @@ describe("IS Jobs MCP server", () => {
       mimeType: "text/markdown",
       text: expect.stringContaining("https://isjobs.test/mcp"),
     });
+    expect(overview.contents[0]).toMatchObject({
+      text: expect.stringContaining("Job submissions are published immediately"),
+    });
   });
 
   it("routes tools through the authenticated user and enforces operation scopes", async () => {
     const { client } = await connectClient();
     const searchInput = { q: "information systems", limit: 25 };
     await client.callTool({ name: "search_jobs", arguments: searchInput });
+    await client.callTool({
+      name: "get_job",
+      arguments: { slug: "assistant-professor-example-university-job-1" },
+    });
     await client.callTool({
       name: "submit_job",
       arguments: {
@@ -147,7 +166,10 @@ describe("IS Jobs MCP server", () => {
       arguments: { applicationId, eventType: "note", body: "Follow up" },
     });
 
-    expect(listApiJobs).toHaveBeenCalledWith(searchInput);
+    expect(listApiJobs).toHaveBeenCalledWith({ ...searchInput, offset: 0 });
+    expect(getApiJobBySlug).toHaveBeenCalledWith(
+      "assistant-professor-example-university-job-1",
+    );
     expect(submitJobForActor).toHaveBeenCalledWith(
       user,
       expect.objectContaining({ positionName: "Assistant Professor" }),
@@ -169,6 +191,8 @@ describe("IS Jobs MCP server", () => {
       body: "Follow up",
     });
     expect(vi.mocked(assertApiScope).mock.calls.map(([, scope]) => scope)).toEqual([
+      "jobs:read",
+      "jobs:read",
       "jobs:write",
       "tracker:read",
       "tracker:read",
@@ -178,6 +202,92 @@ describe("IS Jobs MCP server", () => {
       "tracker:read",
       "tracker:write",
     ]);
+  });
+
+  it("returns canonical permalinks as structured data and clickable resource links", async () => {
+    const job = {
+      id: "job_1",
+      slug: "assistant-professor-example-university-job-1",
+      positionName: "Assistant Professor",
+      university: "Example University",
+      url: "https://example.edu/jobs/1",
+      permalink: "https://isjobs.test/jobs/assistant-professor-example-university-job-1",
+      seasonName: "2026-27",
+      seasonPermalink: "https://isjobs.test/seasons/2026",
+      status: "published",
+    };
+    vi.mocked(listApiJobs).mockResolvedValue([job] as never);
+    const { client } = await connectClient();
+
+    const result = await client.callTool({ name: "search_jobs", arguments: {} });
+
+    expect(listApiJobs).toHaveBeenCalledWith({ limit: 500, offset: 0 });
+    expect(result.structuredContent).toEqual({ result: [job] });
+    expect(result.content).toContainEqual(
+      expect.objectContaining({
+        type: "resource_link",
+        uri: job.permalink,
+        name: "Assistant Professor at Example University",
+      }),
+    );
+    expect(result.content).toContainEqual(
+      expect.objectContaining({
+        type: "resource_link",
+        uri: job.seasonPermalink,
+        name: "Season: 2026-27",
+      }),
+    );
+    expect(JSON.stringify(result)).toContain("https://example.edu/jobs/1");
+  });
+
+  it("keeps permalinks in structured data without emitting unsupported resource links", async () => {
+    const job = {
+      id: "job_1",
+      permalink: "https://isjobs.test/jobs/assistant-professor-example-university-job_1",
+    };
+    vi.mocked(listApiJobs).mockResolvedValue([job] as never);
+    const { client } = await connectClient({ includeResourceLinks: false });
+
+    const result = await client.callTool({ name: "search_jobs", arguments: {} });
+
+    expect(result.structuredContent).toEqual({ result: [job] });
+    expect(result.content).toEqual([expect.objectContaining({ type: "text" })]);
+    expect(JSON.stringify(result)).toContain(job.permalink);
+  });
+
+  it("returns private tracker and linked public job navigation resources", async () => {
+    const application = {
+      id: applicationId,
+      externalTitle: "",
+      job: {
+        slug: "assistant-professor-example-university-job-1",
+        positionName: "Assistant Professor",
+        university: "Example University",
+        region: "North America",
+      },
+      permalink: `https://isjobs.test/dashboard/tracker/${applicationId}`,
+      jobPermalink:
+        "https://isjobs.test/jobs/assistant-professor-example-university-job-1",
+    };
+    vi.mocked(listTrackerApplications).mockResolvedValue([application] as never);
+    const { client } = await connectClient();
+
+    const result = await client.callTool({ name: "list_tracker", arguments: {} });
+
+    expect(result.content).toContainEqual(
+      expect.objectContaining({
+        type: "resource_link",
+        uri: application.permalink,
+        name: "Tracker: Assistant Professor at Example University",
+      }),
+    );
+    expect(result.content).toContainEqual(
+      expect.objectContaining({
+        type: "resource_link",
+        uri: application.jobPermalink,
+        name: "Assistant Professor at Example University",
+      }),
+    );
   });
 
   it("returns safe tool errors without leaking unexpected service details", async () => {
@@ -200,6 +310,11 @@ describe("IS Jobs MCP server", () => {
     ]);
     expect(JSON.stringify(result)).not.toContain("internal.example");
     expect(consoleError).toHaveBeenCalledOnce();
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("internal.example");
+    expect(consoleError).toHaveBeenCalledWith(
+      "Unexpected MCP tool failure",
+      expect.objectContaining({ errorName: "Error" }),
+    );
     consoleError.mockRestore();
   });
 
@@ -222,9 +337,11 @@ describe("IS Jobs MCP server", () => {
   });
 });
 
-async function connectClient(): Promise<{ client: Client }> {
+async function connectClient(
+  { includeResourceLinks = true }: { includeResourceLinks?: boolean } = {},
+): Promise<{ client: Client }> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = createMcpServer(principal as never);
+  const server = createMcpServer(principal as never, { includeResourceLinks });
   const client = new Client({ name: "isjobs-mcp-test", version: "1.0.0" });
   connections.push({ client, server });
   await server.connect(serverTransport);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, ResourceLink } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import { assertApiScope } from "@/lib/api-auth";
@@ -10,13 +10,14 @@ import {
   applicationPriorities,
   applicationStatuses,
   apiJobFiltersSchema,
+  apiJobSlugSchema,
   jobSubmissionSchema,
   trackerApplicationCreateSchema,
   trackerApplicationPatchSchema,
   trackerEventSchema,
   uuidSchema,
 } from "@/lib/domain";
-import { listApiJobs, submitJobForActor } from "@/lib/services/jobs";
+import { getApiJobBySlug, listApiJobs, submitJobForActor } from "@/lib/services/jobs";
 import {
   createTrackerApplication,
   createTrackerEvent,
@@ -31,7 +32,8 @@ type McpPrincipal = Parameters<typeof assertApiScope>[0];
 type ApiScope = Parameters<typeof assertApiScope>[1];
 
 const toolScopes: Readonly<Record<string, ApiScope | undefined>> = {
-  search_jobs: undefined,
+  search_jobs: "jobs:read",
+  get_job: "jobs:read",
   submit_job: "jobs:write",
   list_tracker: "tracker:read",
   get_tracker_application: "tracker:read",
@@ -47,6 +49,13 @@ export function requiredScopeForMcpTool(toolName: string): ApiScope | undefined 
 }
 
 const applicationIdSchema = z.object({ applicationId: uuidSchema });
+const publishedJobInputSchema = z.object({ slug: apiJobSlugSchema }).strict();
+const mcpJobFiltersSchema = apiJobFiltersSchema
+  .extend({
+    limit: z.number().int().min(1).max(1000).default(500),
+    offset: z.number().int().min(0).max(10000).default(0),
+  })
+  .strict();
 const trackerApplicationUpdateInputSchema = z
   .object({
     applicationId: uuidSchema,
@@ -69,34 +78,54 @@ const trackerEventToolInputSchema = z
  * The authenticated principal is deliberately captured by the tool closures so
  * callers cannot choose or override the user whose private tracker is accessed.
  */
-export function createMcpServer(principal: McpPrincipal): McpServer {
+export function createMcpServer(
+  principal: McpPrincipal,
+  { includeResourceLinks = false }: { includeResourceLinks?: boolean } = {},
+): McpServer {
+  const executeScoped = (scope: ApiScope, operation: () => unknown | Promise<unknown>) =>
+    executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.0.0",
-    description: "Search IS jobs, submit jobs, and manage the authenticated user's private tracker.",
+    version: "1.1.0",
+    description:
+      "Search and read the published IS Jobs database, submit jobs, and manage the authenticated user's private tracker.",
   });
 
   server.registerTool(
     "search_jobs",
     {
       title: "Search jobs",
-      description: "Search published IS jobs. Authentication is required, but no additional scope is needed.",
-      inputSchema: apiJobFiltersSchema,
+      description:
+        "Search published IS jobs with the jobs:read scope. Page through results with limit (maximum 1000) and offset.",
+      inputSchema: mcpJobFiltersSchema,
       annotations: readOnlyAnnotations,
     },
-    async (input) => executeTool(() => listApiJobs(input)),
+    async (input) => executeScoped("jobs:read", () => listApiJobs(input)),
+  );
+
+  server.registerTool(
+    "get_job",
+    {
+      title: "Get a published job",
+      description:
+        "Read one published job by its IS Jobs slug with the jobs:read scope. The result includes the original posting URL and a permanent IS Jobs page link.",
+      inputSchema: publishedJobInputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    async ({ slug }) => executeScoped("jobs:read", () => getApiJobBySlug(slug)),
   );
 
   server.registerTool(
     "submit_job",
     {
       title: "Submit a job",
-      description: "Submit an IS job for publication using the authenticated account.",
+      description:
+        "Submit an IS job with the authenticated account; valid submissions are published immediately.",
       inputSchema: jobSubmissionSchema,
       annotations: createAnnotations,
     },
     async (input) =>
-      executeScopedTool(principal, "jobs:write", () => submitJobForActor(principal.user, input)),
+      executeScoped("jobs:write", () => submitJobForActor(principal.user, input)),
   );
 
   server.registerTool(
@@ -108,7 +137,7 @@ export function createMcpServer(principal: McpPrincipal): McpServer {
       annotations: readOnlyAnnotations,
     },
     async () =>
-      executeScopedTool(principal, "tracker:read", () => listTrackerApplications(principal.user.id)),
+      executeScoped("tracker:read", () => listTrackerApplications(principal.user.id)),
   );
 
   server.registerTool(
@@ -120,7 +149,7 @@ export function createMcpServer(principal: McpPrincipal): McpServer {
       annotations: readOnlyAnnotations,
     },
     async ({ applicationId }) =>
-      executeScopedTool(principal, "tracker:read", () =>
+      executeScoped("tracker:read", () =>
         getTrackerApplication(principal.user.id, applicationId),
       ),
   );
@@ -134,7 +163,7 @@ export function createMcpServer(principal: McpPrincipal): McpServer {
       annotations: createAnnotations,
     },
     async (input) =>
-      executeScopedTool(principal, "tracker:write", () =>
+      executeScoped("tracker:write", () =>
         createTrackerApplication(principal.user, input),
       ),
   );
@@ -148,7 +177,7 @@ export function createMcpServer(principal: McpPrincipal): McpServer {
       annotations: updateAnnotations,
     },
     async ({ applicationId, ...changes }) =>
-      executeScopedTool(principal, "tracker:write", () =>
+      executeScoped("tracker:write", () =>
         updateTrackerApplication(principal.user, applicationId, changes),
       ),
   );
@@ -162,7 +191,7 @@ export function createMcpServer(principal: McpPrincipal): McpServer {
       annotations: deleteAnnotations,
     },
     async ({ applicationId }) =>
-      executeScopedTool(principal, "tracker:write", async () => {
+      executeScoped("tracker:write", async () => {
         await deleteTrackerApplication(principal.user, applicationId);
         return { deleted: true, applicationId };
       }),
@@ -177,7 +206,7 @@ export function createMcpServer(principal: McpPrincipal): McpServer {
       annotations: readOnlyAnnotations,
     },
     async ({ applicationId }) =>
-      executeScopedTool(principal, "tracker:read", () =>
+      executeScoped("tracker:read", () =>
         listTrackerEvents(principal.user.id, applicationId),
       ),
   );
@@ -191,7 +220,7 @@ export function createMcpServer(principal: McpPrincipal): McpServer {
       annotations: createAnnotations,
     },
     async ({ applicationId, ...event }) =>
-      executeScopedTool(principal, "tracker:write", () =>
+      executeScoped("tracker:write", () =>
         createTrackerEvent(principal.user, applicationId, event),
       ),
   );
@@ -223,27 +252,113 @@ async function executeScopedTool(
   principal: McpPrincipal,
   scope: ApiScope,
   operation: () => unknown | Promise<unknown>,
+  includeResourceLinks: boolean,
 ): Promise<CallToolResult> {
   return executeTool(async () => {
     await assertApiScope(principal, scope);
     return operation();
-  });
+  }, includeResourceLinks);
 }
 
-async function executeTool(operation: () => unknown | Promise<unknown>): Promise<CallToolResult> {
+async function executeTool(
+  operation: () => unknown | Promise<unknown>,
+  includeResourceLinks: boolean,
+): Promise<CallToolResult> {
   try {
-    return successResult(await operation());
+    return successResult(await operation(), includeResourceLinks);
   } catch (error) {
     return errorResult(error);
   }
 }
 
-function successResult(value: unknown): CallToolResult {
+function successResult(value: unknown, includeResourceLinks: boolean): CallToolResult {
   const result = value === undefined ? null : value;
   return {
-    content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+    content: [
+      { type: "text", text: JSON.stringify(result, null, 2) },
+      ...(includeResourceLinks ? collectResourceLinks(result) : []),
+    ],
     structuredContent: { result },
   };
+}
+
+const permalinkKeys = new Set([
+  "permalink",
+  "seasonPermalink",
+  "submissionPermalink",
+  "jobPermalink",
+  "applicationPermalink",
+]);
+const maximumResourceLinks = 100;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function collectResourceLinks(value: unknown): ResourceLink[] {
+  const links: ResourceLink[] = [];
+  const seen = new Set<string>();
+  const canonicalOrigin = getAppUrl();
+
+  const visit = (candidate: unknown): void => {
+    if (links.length >= maximumResourceLinks) return;
+    if (Array.isArray(candidate)) {
+      for (const item of candidate) visit(item);
+      return;
+    }
+    if (!isRecord(candidate)) return;
+
+    for (const [key, nested] of Object.entries(candidate)) {
+      if (permalinkKeys.has(key) && typeof nested === "string" && nested) {
+        let url: URL;
+        try {
+          url = new URL(nested);
+        } catch {
+          continue;
+        }
+        if (url.origin !== canonicalOrigin || seen.has(url.href)) continue;
+        seen.add(url.href);
+        links.push({
+          type: "resource_link",
+          uri: url.href,
+          name: resourceLinkName(candidate, key),
+          description: "Open this IS Jobs resource in a browser.",
+          mimeType: "text/html",
+        });
+        if (links.length >= maximumResourceLinks) return;
+      } else {
+        visit(nested);
+      }
+    }
+  };
+
+  visit(value);
+  return links;
+}
+
+function resourceLinkName(record: Record<string, unknown>, key: string): string {
+  if (key === "seasonPermalink" && typeof record.seasonName === "string") {
+    return `Season: ${record.seasonName}`;
+  }
+  if (key === "submissionPermalink") return "Submission status";
+  if (key === "applicationPermalink") return "Tracker application";
+  if (key === "jobPermalink" && isRecord(record.job)) {
+    return jobResourceName(record.job);
+  }
+  if (key === "permalink") {
+    if (typeof record.positionName === "string") return jobResourceName(record);
+    if (isRecord(record.job)) return `Tracker: ${jobResourceName(record.job)}`;
+    if (typeof record.externalTitle === "string" && record.externalTitle) {
+      return `Tracker: ${record.externalTitle}`;
+    }
+  }
+  return "IS Jobs resource";
+}
+
+function jobResourceName(record: Record<string, unknown>): string {
+  const position = typeof record.positionName === "string" ? record.positionName : "Published job";
+  const university = typeof record.university === "string" ? record.university : "";
+  return university ? `${position} at ${university}` : position;
 }
 
 function errorResult(error: unknown): CallToolResult {
@@ -255,7 +370,10 @@ function errorResult(error: unknown): CallToolResult {
   }
 
   const reference = randomUUID();
-  console.error("Unexpected MCP tool failure", { reference, error });
+  console.error("Unexpected MCP tool failure", {
+    reference,
+    errorName: error instanceof Error ? error.name : typeof error,
+  });
   return {
     isError: true,
     content: [
@@ -287,7 +405,12 @@ function buildOverview(): string {
 MCP endpoint: ${baseUrl}/mcp
 OpenAPI document: ${baseUrl}/openapi.json
 
-All MCP requests require a bearer token. Job submission requires \`jobs:write\`; tracker reads require
+Use \`search_jobs\` to search the published database and \`get_job\` to read one published record.
+Results include canonical HTTPS permalinks that open the corresponding IS Jobs pages.
+Job submissions are published immediately after validation and duplicate checks.
+
+All MCP requests require a bearer token. Job search and reads require \`jobs:read\`; job submission requires
+\`jobs:write\`; tracker reads require
 \`tracker:read\`; tracker mutations require \`tracker:write\`. Tracker tools are always restricted to
 the user represented by the bearer token.
 

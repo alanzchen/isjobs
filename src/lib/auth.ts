@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 
 import {
   createSession,
@@ -16,7 +17,7 @@ import { hashToken } from "@/lib/token-crypto";
 const sessionCookieName = "isjobs_session";
 const sessionMaxAgeSeconds = 60 * 60 * 24 * 30;
 
-export async function getCurrentUser(): Promise<PublicUser | undefined> {
+async function getCurrentUserForRequest(): Promise<PublicUser | undefined> {
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName)?.value;
   if (!token) {
@@ -24,6 +25,8 @@ export async function getCurrentUser(): Promise<PublicUser | undefined> {
   }
   return findUserBySessionTokenHash(hashToken(token));
 }
+
+export const getCurrentUser = cache(getCurrentUserForRequest);
 
 export async function requireUser(): Promise<PublicUser> {
   const user = await getCurrentUser();

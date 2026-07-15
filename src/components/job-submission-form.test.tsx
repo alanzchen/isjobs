@@ -84,8 +84,10 @@ describe("JobSubmissionForm", () => {
     expect(screen.getByLabelText("Assistant Professor")).toBeChecked();
     expect(screen.getByLabelText(/Submit anonymously/)).toBeChecked();
     expect(
-      screen.getByText("Regular accounts submit to review; trusted submitters publish immediately."),
+      screen.getByText("Public jobs appear immediately. Keep private saves only to your tracker."),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/submit to review/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/for moderation/i)).not.toBeInTheDocument();
   });
 
   it("aligns basic browser constraints with the server schema", () => {

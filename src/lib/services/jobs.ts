@@ -1,11 +1,12 @@
 import { ZodError } from "zod";
 
-import { ApiError, validationApiError } from "@/lib/api-errors";
+import { ApiError, notFoundError, validationApiError } from "@/lib/api-errors";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
   getExistingJobIdentities,
   getJobById,
+  getPublishedJobBySlug,
   getUniversityById,
   insertJobSubmission,
   listPublishedJobs,
@@ -14,21 +15,49 @@ import {
 import type { PublicUser } from "@/lib/db/types";
 import {
   apiJobFiltersSchema,
+  apiJobSlugSchema,
   jobSubmissionSchema,
   type ApiJobFilters,
 } from "@/lib/domain";
 import type { PublicJobRecord } from "@/lib/public-records";
 import { toPublicJobRecord } from "@/lib/public-records";
+import {
+  getJobPermalink,
+  getSeasonPermalink,
+  getSubmissionPermalink,
+} from "@/lib/resource-links";
 import { createJobSubmission } from "@/lib/workflows";
 
-export type ApiJobRecord = PublicJobRecord & { status: "pending" | "published" | "archived" | "rejected" };
+type ApiJobStatus = "pending" | "published" | "archived" | "rejected";
+
+export type ApiJobRecord = PublicJobRecord & {
+  status: ApiJobStatus;
+  permalink: string | null;
+  seasonPermalink: string | null;
+};
+
+export type ApiSubmittedJobRecord = ApiJobRecord & {
+  submissionPermalink: string;
+};
 
 export async function listApiJobs(input: unknown = {}): Promise<ApiJobRecord[]> {
   const filters = parseFilters(input);
-  return (await listPublishedJobs(filters)).map((job) => ({ ...job, status: "published" }));
+  return (await listPublishedJobs(filters)).map((job) => decorateJob(job, "published"));
 }
 
-export async function submitJobForActor(actor: PublicUser, input: unknown): Promise<ApiJobRecord> {
+export async function getApiJobBySlug(input: unknown): Promise<ApiJobRecord> {
+  const parsed = apiJobSlugSchema.safeParse(input);
+  if (!parsed.success) {
+    throw validationApiError(parsed.error);
+  }
+  const job = await getPublishedJobBySlug(parsed.data);
+  if (!job) {
+    throw notFoundError("Job");
+  }
+  return decorateJob(job, "published");
+}
+
+export async function submitJobForActor(actor: PublicUser, input: unknown): Promise<ApiSubmittedJobRecord> {
   try {
     const parsed = jobSubmissionSchema.parse(input);
     const [currentSeason, seasons, selectedUniversity, matchedUniversity] = await Promise.all([
@@ -60,7 +89,10 @@ export async function submitJobForActor(actor: PublicUser, input: unknown): Prom
     });
     const saved = await insertJobSubmission(result);
     const complete = (await getJobById(saved.id)) ?? saved;
-    return { ...toPublicJobRecord(complete), status: complete.status };
+    return {
+      ...decorateJob(toPublicJobRecord(complete), complete.status),
+      submissionPermalink: getSubmissionPermalink(),
+    };
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;
@@ -73,6 +105,15 @@ export async function submitJobForActor(actor: PublicUser, input: unknown): Prom
     }
     throw error;
   }
+}
+
+function decorateJob(job: PublicJobRecord, status: ApiJobStatus): ApiJobRecord {
+  return {
+    ...job,
+    status,
+    permalink: status === "published" && job.slug ? getJobPermalink(job.slug) : null,
+    seasonPermalink: job.seasonSlug ? getSeasonPermalink(job.seasonSlug) : null,
+  };
 }
 
 function parseFilters(input: unknown): ApiJobFilters {

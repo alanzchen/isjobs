@@ -27,8 +27,8 @@ export async function submitJobAction(
   _previousState: JobSubmissionActionState,
   formData: FormData,
 ): Promise<JobSubmissionActionState> {
-  const publishImmediately = formData.get("submissionMode") === "public_immediate";
-  const user = publishImmediately ? await getCurrentUser() : await requireUser();
+  const isPublicSubmission = formData.get("submissionMode") === "public_immediate";
+  const user = isPublicSubmission ? await getCurrentUser() : await requireUser();
   const [currentSeason, university] = await Promise.all([
     getCurrentSeason(),
     findUniversityByNameOrAlias(String(formData.get("university") ?? "")),
@@ -77,7 +77,6 @@ export async function submitJobAction(
         actor: user ? { id: user.id, role: user.role } : undefined,
         existingJobs: await getExistingJobIdentities(parsed.data.seasonId || null),
         input: parsed.data,
-        publishImmediately,
       });
       await insertJobSubmission(result);
       revalidatePath("/");
@@ -85,7 +84,7 @@ export async function submitJobAction(
       if (currentSeason) {
         revalidatePath(`/seasons/${currentSeason.slug}`);
       }
-      destination = result.status === "published" ? `/jobs/${result.slug}` : "/dashboard/submissions";
+      destination = `/jobs/${result.slug}`;
     }
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("This job appears to already exist")) {

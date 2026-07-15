@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { signUpWithPasswordAction } from "@/app/actions/auth";
 import { AuthForm } from "@/components/auth-form";
 import { safeReturnTo } from "@/lib/domain";
 
@@ -18,10 +19,14 @@ export default async function SignUpPage({
       <div className="rounded-md border bg-card p-4 sm:p-6">
         <h1 className="text-2xl font-semibold">Create account</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Your passkey is the only way to access this account. There is no email or password
-          fallback and no account recovery.
+          A passkey is the recommended way to create your account. You can also use a username and
+          password. There is no self-service account recovery or password reset.
         </p>
-        <AuthForm mode="sign-up" returnTo={returnTo} />
+        <AuthForm
+          mode="sign-up"
+          passwordAction={signUpWithPasswordAction}
+          returnTo={returnTo}
+        />
       </div>
     </main>
   );

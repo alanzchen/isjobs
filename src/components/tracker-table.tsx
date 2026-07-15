@@ -35,7 +35,7 @@ export function TrackerTable({ applications }: { applications: ApplicationRecord
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <Badge variant="neutral">{application.job ? "Public database" : "External"}</Badge>
                 <Badge variant="blue">{titleize(application.status)}</Badge>
-                {application.job ? (
+                {application.job?.status === "published" ? (
                   <Link href={`/jobs/${application.job.slug}`} className="text-xs text-primary hover:underline">
                     Public post
                   </Link>
@@ -93,7 +93,7 @@ export function TrackerTable({ applications }: { applications: ApplicationRecord
                     <Badge variant="neutral">
                       {application.job ? "Public database" : "External"}
                     </Badge>
-                    {application.job ? (
+                    {application.job?.status === "published" ? (
                       <Link
                         href={`/jobs/${application.job.slug}`}
                         className="text-xs text-primary hover:underline"

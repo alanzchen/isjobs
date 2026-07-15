@@ -10,7 +10,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 
-export const apiTokenScopes = ["jobs:write", "tracker:read", "tracker:write"] as const;
+export const apiTokenScopes = [
+  "jobs:read",
+  "jobs:write",
+  "tracker:read",
+  "tracker:write",
+] as const;
 export type ApiTokenScope = (typeof apiTokenScopes)[number];
 
 export type ApiTokenSummary = {
@@ -37,6 +42,11 @@ const scopeOptions: Array<{
   label: string;
   description: string;
 }> = [
+  {
+    value: "jobs:read",
+    label: "Read jobs",
+    description: "Search and read published jobs without write or private tracker access.",
+  },
   {
     value: "jobs:write",
     label: "Submit jobs",
@@ -282,7 +292,7 @@ export function ApiTokenManager({ initialTokens }: { initialTokens: ApiTokenSumm
 
           <fieldset className="grid gap-2" disabled={creating || Boolean(createdToken)}>
             <legend className="text-sm font-medium">Permissions</legend>
-            <div className="grid gap-2 md:grid-cols-3">
+            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
               {scopeOptions.map((option) => (
                 <label
                   key={option.value}

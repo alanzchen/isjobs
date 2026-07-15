@@ -1,4 +1,5 @@
 import type postgres from "postgres";
+import { cache } from "react";
 
 import {
   canonicalizeUrl,
@@ -32,6 +33,7 @@ import type {
   OAuthRefreshTokenRecord,
   PasskeyCredentialRecord,
   PasskeyCredentialWithUser,
+  PasswordCredentialWithUser,
   PublicUser,
   SavedJobFilterRecord,
   SeasonMaintainerRecord,
@@ -55,7 +57,7 @@ import {
 } from "@/lib/universities";
 import type { ApplicationDraft, JobSubmissionResult } from "@/lib/workflows";
 
-export type JobFilters = PublicJobFilters & { limit?: number };
+export type JobFilters = PublicJobFilters & { limit?: number; offset?: number };
 
 const defaultPublicJobLimit = 500;
 export const maximumPublicJobLimit = 1000;
@@ -70,7 +72,7 @@ function oauthAccessTokenName(clientName: string): string {
   return `OAuth: ${clientName}`.slice(0, maximumApiTokenNameLength);
 }
 
-export async function listSeasons(): Promise<SeasonRecord[]> {
+async function listSeasonsForRequest(): Promise<SeasonRecord[]> {
   if (shouldUseSampleData()) {
     return [...sampleSeasons].sort(compareSeasonsDescending);
   }
@@ -99,6 +101,10 @@ export async function listSeasons(): Promise<SeasonRecord[]> {
   return seasonRows.map((row) => mapSeason(row, maintainersBySeasonId.get(String(row.id)) ?? []));
 }
 
+// Layouts and pages render in parallel. Request-scoped memoization prevents
+// each consumer from opening its own duplicate season queries.
+export const listSeasons = cache(listSeasonsForRequest);
+
 export async function getSeasonBySlug(slug: string): Promise<SeasonRecord | undefined> {
   const seasons = await listSeasons();
   return seasons.find((season) => season.slug === slug);
@@ -110,8 +116,11 @@ export async function getCurrentSeason(date = new Date()): Promise<SeasonRecord 
 
 export async function listPublishedJobs(filters: JobFilters = {}): Promise<PublicJobRecord[]> {
   const limit = clampPublicJobLimit(filters.limit);
+  const offset = clampPublicJobOffset(filters.offset);
   if (shouldUseSampleData()) {
-    return filterPublishedJobs(sampleJobs, filters).slice(0, limit).map(toPublicJobRecord);
+    return filterPublishedJobs(sampleJobs, filters)
+      .slice(offset, offset + limit)
+      .map(toPublicJobRecord);
   }
 
   const sql = getSql();
@@ -138,12 +147,19 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
         or to_tsvector(
           'english',
           jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+            || ' ' || coalesce(jobs.job_types[1], '')
+            || ' ' || coalesce(jobs.job_types[2], '')
+            || ' ' || coalesce(jobs.job_types[3], '')
+            || ' ' || coalesce(jobs.job_types[4], '')
+            || ' ' || coalesce(jobs.job_types[5], '')
+            || ' ' || coalesce(jobs.job_types[6], '')
         ) @@ websearch_to_tsquery('english', ${query})
       )
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-    order by jobs.deadline nulls last, jobs.created_at desc
+    order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
     limit ${limit}
+    offset ${offset}
   `;
   return rows.map(mapJob).map(toPublicJobRecord);
 }
@@ -202,6 +218,12 @@ export async function listPublishedJobsPageForSeason(
         or to_tsvector(
           'english',
           jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+            || ' ' || coalesce(jobs.job_types[1], '')
+            || ' ' || coalesce(jobs.job_types[2], '')
+            || ' ' || coalesce(jobs.job_types[3], '')
+            || ' ' || coalesce(jobs.job_types[4], '')
+            || ' ' || coalesce(jobs.job_types[5], '')
+            || ' ' || coalesce(jobs.job_types[6], '')
         ) @@ websearch_to_tsquery('english', ${query})
       )
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
@@ -631,6 +653,53 @@ export async function createPasskeyUser({
   });
 }
 
+export async function createPasswordUser({
+  name,
+  username,
+  passwordHash,
+}: {
+  name: string;
+  username: string;
+  passwordHash: string;
+}): Promise<PublicUser> {
+  const sql = getSql();
+  return sql.begin(async (transaction) => {
+    const rows = await transaction`
+      insert into users (name)
+      values (${name})
+      returning *
+    `;
+    await transaction`
+      insert into password_credentials (user_id, username, password_hash)
+      values (${String(rows[0].id)}, ${username}, ${passwordHash})
+    `;
+    return mapUser(rows[0]);
+  });
+}
+
+export async function findPasswordCredentialByUsername(
+  username: string,
+): Promise<PasswordCredentialWithUser | undefined> {
+  const sql = getSql();
+  const rows = await sql`
+    select
+      password_credentials.user_id,
+      password_credentials.username,
+      password_credentials.password_hash,
+      password_credentials.created_at as credential_created_at,
+      password_credentials.updated_at as credential_updated_at,
+      users.name as user_name,
+      users.role as user_role,
+      users.created_at as user_created_at,
+      users.updated_at as user_updated_at
+    from password_credentials
+    join users on users.id = password_credentials.user_id
+    where password_credentials.username = ${username}
+    limit 1
+  `;
+  return rows[0] ? mapPasswordCredentialWithUser(rows[0]) : undefined;
+}
+
 export async function findPasskeyCredential(
   credentialId: string,
 ): Promise<PasskeyCredentialWithUser | undefined> {
@@ -770,6 +839,14 @@ export async function consumeAuthRateLimit({
     returning attempt_count <= ${limit} as allowed
   `;
   return Boolean(rows[0]?.allowed);
+}
+
+export async function deleteAuthRateLimit(key: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    delete from auth_rate_limits
+    where rate_key = ${key}
+  `;
 }
 
 export async function deleteSession(tokenHash: string): Promise<void> {
@@ -1431,7 +1508,8 @@ async function getApplicationForPublicJobWith(
       jobs.slug as job_slug,
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
-      coalesce(universities.region, jobs.region) as job_region
+      coalesce(universities.region, jobs.region) as job_region,
+      jobs.status as job_status
     from applications
     join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
@@ -1476,7 +1554,8 @@ export async function listApplicationsForUser(userId: string): Promise<Applicati
       jobs.slug as job_slug,
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
-      coalesce(universities.region, jobs.region) as job_region
+      coalesce(universities.region, jobs.region) as job_region,
+      jobs.status as job_status
     from applications
     left join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
@@ -1502,7 +1581,8 @@ export async function getApplicationForUser(
       jobs.slug as job_slug,
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
-      coalesce(universities.region, jobs.region) as job_region
+      coalesce(universities.region, jobs.region) as job_region,
+      jobs.status as job_status
     from applications
     left join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
@@ -1880,6 +1960,25 @@ function mapPasskeyCredentialWithUser(
   };
 }
 
+function mapPasswordCredentialWithUser(
+  row: Record<string, unknown>,
+): PasswordCredentialWithUser {
+  return {
+    userId: String(row.user_id),
+    username: String(row.username),
+    passwordHash: String(row.password_hash),
+    createdAt: asIso(row.credential_created_at),
+    updatedAt: asIso(row.credential_updated_at),
+    user: mapUser({
+      id: row.user_id,
+      name: row.user_name,
+      role: row.user_role,
+      created_at: row.user_created_at,
+      updated_at: row.user_updated_at,
+    }),
+  };
+}
+
 function mapWebAuthnChallenge(row: Record<string, unknown>): WebAuthnChallengeRecord {
   return {
     tokenHash: String(row.token_hash),
@@ -1989,6 +2088,7 @@ function mapApplicationWithJob(row: Record<string, unknown>): ApplicationRecord 
         positionName: String(row.job_position_name),
         university: String(row.job_university),
         region: row.job_region as JobRecord["region"],
+        status: row.job_status as JobRecord["status"],
       }
     : null;
   return application;
@@ -2111,4 +2211,11 @@ function clampPublicJobLimit(value: number | undefined): number {
     return defaultPublicJobLimit;
   }
   return Math.min(maximumPublicJobLimit, Math.max(1, Math.trunc(value ?? defaultPublicJobLimit)));
+}
+
+function clampPublicJobOffset(value: number | undefined): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(10000, Math.max(0, Math.trunc(value ?? 0)));
 }

@@ -16,6 +16,7 @@ vi.mock("@/lib/app-url", () => ({
 
 type OpenApiOperation = {
   operationId: string;
+  description?: string;
   security?: Array<Record<string, string[]>>;
   requestBody?: unknown;
   responses: Record<string, unknown>;
@@ -23,6 +24,7 @@ type OpenApiOperation = {
 
 const expectedPaths = [
   "/api/v1/jobs",
+  "/api/v1/jobs/{slug}",
   "/api/v1/tracker/applications",
   "/api/v1/tracker/applications/{id}",
   "/api/v1/tracker/applications/{id}/events",
@@ -42,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.0.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.1.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -76,6 +78,7 @@ describe("OpenAPI document", () => {
     expect(operationIds).toEqual([
       "listJobs",
       "submitJob",
+      "getJob",
       "listTrackerApplications",
       "createTrackerApplication",
       "getTrackerApplication",
@@ -99,6 +102,7 @@ describe("OpenAPI document", () => {
     const paths = getOpenApiDocument().paths as unknown as Record<string, Record<string, OpenApiOperation>>;
 
     expect(paths["/api/v1/jobs"].get.security).toEqual([]);
+    expect(paths["/api/v1/jobs/{slug}"].get.security).toEqual([]);
     expect(paths["/api/v1/jobs"].post.security).toEqual([
       { oauth2: ["jobs:write"] },
       { bearerToken: [] },
@@ -121,6 +125,15 @@ describe("OpenAPI document", () => {
     ]);
   });
 
+  it("documents immediate publication for authenticated job submissions", () => {
+    const paths = getOpenApiDocument().paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation>
+    >;
+
+    expect(paths["/api/v1/jobs"].post.description).toContain("published immediately");
+  });
+
   it("documents stable authentication, authorization, ownership, and validation errors", () => {
     const paths = getOpenApiDocument().paths as unknown as Record<string, Record<string, OpenApiOperation>>;
     const securedOperations = operations(paths).filter(
@@ -134,6 +147,7 @@ describe("OpenAPI document", () => {
     }
 
     for (const [path, method] of [
+      ["/api/v1/jobs/{slug}", "get"],
       ["/api/v1/jobs", "post"],
       ["/api/v1/tracker/applications", "post"],
       ["/api/v1/tracker/applications/{id}", "get"],
@@ -230,6 +244,156 @@ describe("OpenAPI document", () => {
     expect(schemas.ApplicationStatus.enum).toEqual([...applicationStatuses]);
     expect(schemas.ApplicationPriority.enum).toEqual([...applicationPriorities]);
     expect(schemas.ApiScope.enum).toEqual(Object.keys(apiScopes));
+  });
+
+  it("documents stable navigation links for jobs, tracker applications, and events", () => {
+    const schemas = getOpenApiDocument().components.schemas;
+    const job = schemas.Job as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const application = schemas.Application as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const applicationJob = schemas.ApplicationJobSummary as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const submittedJob = schemas.SubmittedJob as unknown as {
+      allOf: Array<Record<string, unknown>>;
+    };
+    const event = schemas.ApplicationEvent as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+
+    expect(job.required).toEqual(expect.arrayContaining(["permalink", "seasonPermalink"]));
+    expect(job.properties.url).toMatchObject({
+      type: "string",
+      format: "uri",
+      description: expect.stringContaining("Original employer posting"),
+    });
+    expect(job.properties.permalink).toMatchObject({
+      oneOf: [{ type: "string", format: "uri" }, { type: "null" }],
+    });
+    expect(job.properties.seasonPermalink).toMatchObject({
+      oneOf: [{ type: "string", format: "uri" }, { type: "null" }],
+    });
+    expect(job.required).not.toContain("submissionPermalink");
+    expect(job.properties.submissionPermalink).toMatchObject({
+      type: "string",
+      format: "uri",
+    });
+    expect(submittedJob.allOf).toEqual([
+      { $ref: "#/components/schemas/Job" },
+      expect.objectContaining({ required: ["submissionPermalink"] }),
+    ]);
+    expect(schemas.JobSubmissionResponse).toMatchObject({
+      properties: { job: { $ref: "#/components/schemas/SubmittedJob" } },
+    });
+
+    expect(application.required).toEqual(
+      expect.arrayContaining(["permalink", "jobPermalink"]),
+    );
+    expect(application.properties.permalink).toMatchObject({ type: "string", format: "uri" });
+    expect(application.properties.jobPermalink).toMatchObject({
+      oneOf: [{ type: "string", format: "uri" }, { type: "null" }],
+    });
+    expect(applicationJob.required).toContain("status");
+    expect(applicationJob.properties.status).toEqual({ $ref: "#/components/schemas/JobStatus" });
+
+    expect(event.required).toContain("applicationPermalink");
+    expect(event.properties.applicationPermalink).toMatchObject({
+      type: "string",
+      format: "uri",
+    });
+  });
+
+  it("documents the public single-job read contract", () => {
+    const paths = getOpenApiDocument().paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation | Array<Record<string, unknown>>>
+    >;
+    const jobPath = paths["/api/v1/jobs/{slug}"];
+    const operation = jobPath.get as OpenApiOperation;
+
+    expect(jobPath.parameters).toEqual([
+      expect.objectContaining({
+        name: "slug",
+        in: "path",
+        required: true,
+        schema: {
+          type: "string",
+          minLength: 1,
+          maxLength: 240,
+          pattern: "^[a-z0-9]+(?:[-_][a-z0-9]+)*$",
+        },
+      }),
+    ]);
+    expect(operation).toMatchObject({
+      operationId: "getJob",
+      security: [],
+      responses: {
+        "200": {
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/JobResponse" },
+            },
+          },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "422": { $ref: "#/components/responses/ValidationError" },
+      },
+    });
+    expect(getOpenApiDocument().components.schemas.JobResponse).toMatchObject({
+      required: ["job"],
+      properties: { job: { $ref: "#/components/schemas/Job" } },
+    });
+  });
+
+  it("documents offset pagination for published job search", () => {
+    const operation = getOpenApiDocument().paths["/api/v1/jobs"].get;
+
+    expect(operation.parameters).toContainEqual(
+      expect.objectContaining({
+        name: "offset",
+        in: "query",
+        schema: {
+          type: "integer",
+          minimum: 0,
+          maximum: 10000,
+          default: 0,
+        },
+      }),
+    );
+  });
+
+  it("documents MCP protocol negotiation and bounded legacy batches", () => {
+    const operation = getOpenApiDocument().paths["/mcp"].post;
+    const schemas = getOpenApiDocument().components.schemas;
+
+    expect(operation.parameters).toContainEqual(
+      expect.objectContaining({
+        name: "MCP-Protocol-Version",
+        in: "header",
+        schema: expect.objectContaining({
+          enum: expect.arrayContaining(["2025-11-25", "2025-06-18", "2025-03-26"]),
+        }),
+      }),
+    );
+    expect(operation.requestBody).toMatchObject({
+      content: { "application/json": { schema: { $ref: "#/components/schemas/McpRequest" } } },
+    });
+    expect(operation.responses["200"]).toMatchObject({
+      content: { "application/json": { schema: { $ref: "#/components/schemas/McpResponse" } } },
+    });
+    expect(schemas.McpRequest).toMatchObject({
+      oneOf: [
+        { $ref: "#/components/schemas/JsonRpcRequest" },
+        expect.objectContaining({ type: "array", maxItems: 10 }),
+      ],
+    });
   });
 
   it("defines every referenced request and response schema", () => {

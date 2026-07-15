@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  apiJobFiltersSchema,
+  apiScopes,
+  apiJobSlugSchema,
+  apiTokenCreateSchema,
   applicationSchema,
   canModerateJobs,
   canPublishJobDirectly,
@@ -124,6 +128,26 @@ describe("job identity", () => {
         id: "abc123",
       }),
     ).toBe("assistant-professor-in-information-systems-university-of-minnesota-abc123");
+    expect(
+      slugifyJob({
+        positionName: "教授",
+        university: "東京大学",
+        id: "job_abc123",
+      }),
+    ).toBe("job_abc123");
+  });
+
+  it("accepts canonical job slugs and rejects unsafe path values", () => {
+    expect(apiJobSlugSchema.parse("assistant-professor-example-university-job-1")).toBe(
+      "assistant-professor-example-university-job-1",
+    );
+    expect(apiJobSlugSchema.parse("airtable_0123456789abcdef")).toBe(
+      "airtable_0123456789abcdef",
+    );
+    expect(apiJobSlugSchema.safeParse("../private").success).toBe(false);
+    expect(apiJobSlugSchema.safeParse("UPPERCASE").success).toBe(false);
+    expect(apiJobSlugSchema.safeParse("double--separator").success).toBe(false);
+    expect(apiJobSlugSchema.safeParse(" assistant-professor-job-1 ").success).toBe(false);
   });
 });
 
@@ -150,6 +174,31 @@ describe("application lifecycle", () => {
 });
 
 describe("form validation", () => {
+  it("validates bounded job-search pagination", () => {
+    expect(apiJobFiltersSchema.parse({ limit: 250, offset: 500 })).toMatchObject({
+      limit: 250,
+      offset: 500,
+    });
+    expect(apiJobFiltersSchema.safeParse({ offset: -1 }).success).toBe(false);
+    expect(apiJobFiltersSchema.safeParse({ offset: 10001 }).success).toBe(false);
+  });
+
+  it("supports a least-privilege published-job read scope", () => {
+    expect(apiScopes).toEqual([
+      "jobs:read",
+      "jobs:write",
+      "tracker:read",
+      "tracker:write",
+    ]);
+    expect(
+      apiTokenCreateSchema.safeParse({
+        name: "Read-only MCP client",
+        scopes: ["jobs:read"],
+        expiresInDays: 90,
+      }).success,
+    ).toBe(true);
+  });
+
   it.each(["javascript:alert(1)", "data:text/html,hello", "ftp://example.edu/job"])(
     "rejects non-HTTP job URL %s",
     (url) => {

@@ -84,7 +84,7 @@ export function JobSubmissionForm({
           <p id="university-guidance" className="text-xs leading-5 text-muted-foreground">
             {publicSubmission
               ? "Existing universities infer location and region automatically. For a new institution, select its region."
-              : "Existing universities infer location and region automatically. New institutions can be submitted with a region for moderation."}
+              : "Existing universities infer location and region automatically. New institutions use the selected region."}
           </p>
         </Field>
 
@@ -252,7 +252,7 @@ export function JobSubmissionForm({
         >
           {!publicSubmission ? (
             <p className="text-xs leading-5 text-muted-foreground">
-              Regular accounts submit to review; trusted submitters publish immediately.
+              Public jobs appear immediately. Keep private saves only to your tracker.
             </p>
           ) : null}
           <SubmissionButton />

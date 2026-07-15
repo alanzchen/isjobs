@@ -39,6 +39,15 @@ export type PasskeyCredentialWithUser = PasskeyCredentialRecord & {
   user: PublicUser;
 };
 
+export type PasswordCredentialWithUser = {
+  userId: string;
+  username: string;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+  user: PublicUser;
+};
+
 export type WebAuthnCeremony = "registration" | "authentication";
 
 export type WebAuthnChallengeRecord = {
@@ -132,7 +141,7 @@ export type ApplicationRecord = {
   priority: ApplicationPriority;
   deadline: string;
   notes: string;
-  job?: Pick<JobRecord, "slug" | "positionName" | "university" | "region"> | null;
+  job?: Pick<JobRecord, "slug" | "positionName" | "university" | "region" | "status"> | null;
   createdAt: string;
   updatedAt: string;
 };

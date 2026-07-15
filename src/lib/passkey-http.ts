@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
+import { clientAddressFromHeaders } from "@/lib/client-address";
 import { PasskeyAuthError } from "@/lib/passkey-auth";
 
 export function clientAddress(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip") || "unknown";
+  return clientAddressFromHeaders(request.headers);
 }
 
 export function passkeyErrorResponse(

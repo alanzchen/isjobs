@@ -11,7 +11,6 @@ describe("job submission workflow", () => {
   it("publishes guest submissions immediately without an owner", async () => {
     const result = await createJobSubmission({
       actor: undefined,
-      publishImmediately: true,
       input: {
         positionName: "Assistant Professor in Information Systems",
         university: "Example University",
@@ -31,10 +30,9 @@ describe("job submission workflow", () => {
     expect(result.auditAction).toBe("job.published.direct");
   });
 
-  it("publishes signed-in member submissions immediately when requested", async () => {
+  it("publishes signed-in member submissions immediately", async () => {
     const result = await createJobSubmission({
       actor: { id: "user_1", role: "member" },
-      publishImmediately: true,
       input: {
         positionName: "Assistant Professor in Information Systems",
         university: "Example University",
@@ -54,7 +52,7 @@ describe("job submission workflow", () => {
     expect(result.auditAction).toBe("job.published.direct");
   });
 
-  it("keeps regular member submissions pending", async () => {
+  it("publishes regular member submissions immediately", async () => {
     const result = await createJobSubmission({
       actor: { id: "user_1", role: "member" },
       input: {
@@ -70,8 +68,8 @@ describe("job submission workflow", () => {
       existingJobs: [],
     });
 
-    expect(result.status).toBe("pending");
-    expect(result.auditAction).toBe("job.submitted");
+    expect(result.status).toBe("published");
+    expect(result.auditAction).toBe("job.published.direct");
   });
 
   it("publishes trusted submitter jobs immediately", async () => {

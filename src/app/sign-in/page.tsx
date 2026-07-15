@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { signInWithPasswordAction } from "@/app/actions/auth";
 import { AuthForm } from "@/components/auth-form";
 import { safeReturnTo } from "@/lib/domain";
 
@@ -21,7 +22,11 @@ export default async function SignInPage({
           Sign in to save jobs and manage your private application tracker. You’ll return to the
           page you were viewing.
         </p>
-        <AuthForm mode="sign-in" returnTo={returnTo} />
+        <AuthForm
+          mode="sign-in"
+          passwordAction={signInWithPasswordAction}
+          returnTo={returnTo}
+        />
       </div>
     </main>
   );

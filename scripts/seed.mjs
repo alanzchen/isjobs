@@ -172,6 +172,7 @@ try {
       truncate table
         webauthn_challenges,
         passkey_credentials,
+        password_credentials,
         auth_rate_limits,
         audit_log,
         job_reports,
@@ -278,7 +279,7 @@ try {
   });
 
   console.log("Seed data loaded");
-  console.log("Loaded public fixtures; passkey accounts are created through the application");
+  console.log("Loaded public fixtures; accounts are created through the application");
 } finally {
   await sql.end();
 }

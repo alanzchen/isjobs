@@ -61,6 +61,7 @@ const applications: ApplicationRecord[] = [
       positionName: "Assistant Professor in Information Systems",
       university: "University of Minnesota",
       region: "North America",
+      status: "published",
     },
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
@@ -146,6 +147,20 @@ describe("TrackerView", () => {
       "href",
       "/jobs/assistant-professor-information-systems",
     );
+  });
+
+  it("does not link archived database jobs to a public page that no longer resolves", () => {
+    const archived = {
+      ...applications[0],
+      id: "app_archived",
+      job: { ...applications[0].job!, status: "archived" as const },
+    };
+    render(<TrackerView applications={[archived]} onMoveStatus={successfulMove} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+
+    expect(screen.queryByRole("link", { name: "Public post" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Public database").length).toBeGreaterThan(0);
   });
 
   it("requires an explicit terminal status when a card is dropped into Closed", async () => {

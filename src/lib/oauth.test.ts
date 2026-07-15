@@ -63,7 +63,7 @@ describe("OAuth authorization server", () => {
     const request = await validateAuthorizationRequest(authorizationInput());
 
     expect(request.client).toEqual(client);
-    expect(request.scopes).toEqual(["tracker:read", "tracker:write"]);
+    expect(request.scopes).toEqual(["jobs:read", "tracker:read", "tracker:write"]);
   });
 
   it("issues a hashed one-time authorization code and preserves state", async () => {
@@ -177,7 +177,7 @@ function authorizationInput(): Record<string, string> {
     redirect_uri: client.redirectUris[0],
     code_challenge: pkceChallenge(verifier),
     code_challenge_method: "S256",
-    scope: "tracker:read tracker:write tracker:read",
+    scope: "jobs:read tracker:read tracker:write tracker:read",
     state: "opaque-state",
     resource: "https://isjobs.test/mcp",
   };

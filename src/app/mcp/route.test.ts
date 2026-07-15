@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
       createdAt: "2026-07-01T00:00:00.000Z",
       updatedAt: "2026-07-01T00:00:00.000Z",
     },
-    scopes: ["tracker:read"],
+    scopes: ["jobs:read", "tracker:read"],
     tokenId: "550e8400-e29b-41d4-a716-446655440020",
   },
 }));
@@ -32,31 +32,37 @@ vi.mock("@/lib/api-auth", () => ({
     }
   }),
 }));
-vi.mock("@/lib/api-errors", () => ({
-  apiErrorResponse: vi.fn((error: unknown, options?: { resource?: string }) =>
-    Response.json(
-      {
-        error: {
-          code: error && typeof error === "object" && "code" in error ? error.code : "unauthorized",
-          message: error instanceof Error ? error.message : "Bearer authentication is required.",
+vi.mock("@/lib/api-errors", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api-errors")>();
+
+  return {
+    ...actual,
+    apiErrorResponse: vi.fn((error: unknown, options?: { resource?: string }) =>
+      Response.json(
+        {
+          error: {
+            code: error && typeof error === "object" && "code" in error ? error.code : "unauthorized",
+            message: error instanceof Error ? error.message : "Bearer authentication is required.",
+          },
         },
-      },
-      {
-        status: error && typeof error === "object" && "status" in error && typeof error.status === "number"
-          ? error.status
-          : 401,
-        headers: {
-          "www-authenticate": `Bearer resource_metadata="https://isjobs.test/.well-known/oauth-protected-resource/${options?.resource}"${error && typeof error === "object" && "requiredScope" in error ? `, scope="${error.requiredScope}"` : ""}`,
+        {
+          status: error && typeof error === "object" && "status" in error && typeof error.status === "number"
+            ? error.status
+            : 401,
+          headers: {
+            "www-authenticate": `Bearer resource_metadata="https://isjobs.test/.well-known/oauth-protected-resource/${options?.resource}"${error && typeof error === "object" && "requiredScope" in error ? `, scope="${error.requiredScope}"` : ""}`,
+          },
         },
-      },
+      ),
     ),
-  ),
-}));
+  };
+});
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
   getAllowedMcpOrigins: () => new Set(["https://isjobs.test"]),
 }));
 vi.mock("@/lib/services/jobs", () => ({
+  getApiJobBySlug: vi.fn(),
   listApiJobs: vi.fn(),
   submitJobForActor: vi.fn(),
 }));
@@ -72,11 +78,12 @@ vi.mock("@/lib/services/tracker", () => ({
 
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { apiErrorResponse } from "@/lib/api-errors";
-import { DELETE, GET, OPTIONS, POST } from "@/app/mcp/route";
+import { DELETE, GET, OPTIONS, POST, supportsMcpResourceLinks } from "@/app/mcp/route";
 
 describe("/mcp Streamable HTTP route", () => {
   beforeEach(() => {
     mocks.authenticationError = undefined;
+    mocks.principal.scopes = ["jobs:read", "tracker:read"];
     vi.clearAllMocks();
   });
 
@@ -104,19 +111,20 @@ describe("/mcp Streamable HTTP route", () => {
       result: {
         protocolVersion: expect.any(String),
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: "isjobs", version: "1.0.0" },
+        serverInfo: { name: "isjobs", version: "1.1.0" },
       },
     });
     expect(authenticateApiRequest).toHaveBeenCalledOnce();
   });
 
-  it("serves tool discovery and unscoped tool calls in stateless follow-up requests", async () => {
+  it("serves tool discovery and read-scoped tool calls in stateless follow-up requests", async () => {
     const listResponse = await POST(
       mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
     );
     const listBody = await listResponse.json();
     expect(listResponse.status).toBe(200);
     expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("search_jobs");
+    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("get_job");
 
     const callResponse = await POST(
       mcpRequest({
@@ -130,6 +138,91 @@ describe("/mcp Streamable HTTP route", () => {
     expect(callResponse.status).toBe(200);
     expect(callBody.result).toMatchObject({
       content: [expect.objectContaining({ type: "text" })],
+    });
+  });
+
+  it("returns a scope-upgrade challenge for database reads without jobs:read", async () => {
+    mocks.principal.scopes = ["tracker:read"];
+
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "search_jobs", arguments: {} },
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toContain('scope="jobs:read"');
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "insufficient_scope" },
+    });
+  });
+
+  it("emits resource links only for protocol versions that define them", () => {
+    expect(supportsMcpResourceLinks("2025-11-25")).toBe(true);
+    expect(supportsMcpResourceLinks("2025-06-18")).toBe(true);
+    expect(supportsMcpResourceLinks("2025-03-26")).toBe(false);
+    expect(supportsMcpResourceLinks(null)).toBe(false);
+  });
+
+  it("rejects JSON-RPC batches for current MCP protocol versions", async () => {
+    const response = await POST(
+      mcpRequest([
+        { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+        { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+      ]),
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: {
+        code: "invalid_request",
+        message: expect.stringContaining("batching is not supported"),
+      },
+    });
+  });
+
+  it("caps legacy JSON-RPC batches before transport fan-out", async () => {
+    const batch = Array.from({ length: 11 }, (_, index) => ({
+      jsonrpc: "2.0",
+      id: index + 1,
+      method: "tools/list",
+      params: {},
+    }));
+
+    const response = await POST(
+      mcpRequest(batch, { "mcp-protocol-version": "2025-03-26" }),
+    );
+
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toMatchObject({
+      error: {
+        code: "payload_too_large",
+        message: "Legacy MCP batches may contain at most 10 messages.",
+      },
+    });
+  });
+
+  it("caps aggregate database search work in a legacy batch", async () => {
+    const batch = Array.from({ length: 3 }, (_, index) => ({
+      jsonrpc: "2.0",
+      id: index + 1,
+      method: "tools/call",
+      params: { name: "search_jobs", arguments: {} },
+    }));
+
+    const response = await POST(
+      mcpRequest(batch, { "mcp-protocol-version": "2025-03-26" }),
+    );
+
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toMatchObject({
+      error: {
+        code: "payload_too_large",
+        message: "An MCP request may search at most 1000 job rows in aggregate.",
+      },
     });
   });
 

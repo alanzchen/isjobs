@@ -30,6 +30,29 @@ describe("migration manifest", () => {
     expect(sql).toContain("create index webauthn_challenges_expires_idx");
   });
 
+  it("adds username and password credentials without changing passkey users", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0008_password_credentials.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("create table password_credentials");
+    expect(sql).toContain("user_id uuid primary key references users(id) on delete cascade");
+    expect(sql).toContain("constraint password_credentials_username_unique unique (username)");
+    expect(sql).toContain("username = lower(username)");
+    expect(sql).toContain("char_length(username) between 3 and 32");
+    expect(sql).toContain("alter table password_credentials enable row level security");
+    expect(sql).toContain("revoke all privileges on table password_credentials from public");
+    expect(sql).toContain("rolname = 'anon'");
+    expect(sql).toContain("rolname = 'authenticated'");
+    expect(sql).not.toContain("delete from users");
+    expect(sql).not.toContain("alter table passkey_credentials");
+  });
+
   it("includes the season-scoped Airtable history migration", async () => {
     const migrationsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../src/lib/db/migrations");
     const sql = await readFile(path.join(migrationsDirectory, "0003_airtable_history_import.sql"), "utf8");
@@ -119,5 +142,34 @@ create unique index if not exists import_batches_source_file_idx
         "0002",
       ),
     ).toThrow("Applied migration version corrupt is invalid");
+  });
+
+  it("rejects known or future applied migrations after a ledger gap", () => {
+    const manifest = createMigrationManifest([
+      { filename: "0001_initial.sql", sql: "select 1;" },
+      { filename: "0002_second.sql", sql: "select 2;" },
+      { filename: "0003_third.sql", sql: "select 3;" },
+    ]);
+
+    expect(() =>
+      verifyAppliedMigrations(
+        manifest,
+        [
+          { version: "0001", checksum: migrationChecksum("select 1;") },
+          { version: "0003", checksum: migrationChecksum("select 3;") },
+        ],
+        "0003",
+      ),
+    ).toThrow("Applied migration 0003 appears after missing migration 0002");
+    expect(() =>
+      verifyAppliedMigrations(
+        manifest,
+        [
+          { version: "0001", checksum: migrationChecksum("select 1;") },
+          { version: "0004", checksum: migrationChecksum("future") },
+        ],
+        "0003",
+      ),
+    ).toThrow("Applied future migration 0004 appears before pending migration 0002");
   });
 });

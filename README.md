@@ -24,10 +24,11 @@ During development and tests, public pages can render sample jobs when `DATABASE
 
 ## Authentication
 
-Accounts use one discoverable passkey and a display name. The application does not collect an
-email address or password, and it has no self-service recovery flow. Losing access to the only
-passkey means losing access to the account unless an operator performs an exceptional database
-repair.
+Passkeys are the recommended account method and always appear first in the sign-up and sign-in
+flows. A user can instead create a standalone account with a display name, username, and password.
+The application does not collect email addresses and has no self-service account recovery or
+password-reset flow, so password users should use a password manager. Existing passkey accounts are
+not automatically linked to password accounts.
 
 Local development defaults to the `localhost` WebAuthn relying party. Production must set
 `WEBAUTHN_RP_NAME`, `WEBAUTHN_RP_ID`, and `WEBAUTHN_ORIGIN`; the origin must use HTTPS and match
@@ -36,10 +37,15 @@ the relying-party domain. Passkeys remain bound to that relying-party ID, so it 
 it must be an HTTPS origin with no path, query string, or fragment.
 Browser-based OpenAPI/REST/MCP/OAuth clients must also be listed as exact origins in `MCP_ALLOWED_ORIGINS`;
 native clients normally omit the `Origin` header.
+Authentication rate limits use the `X-Forwarded-For` value that Vercel overwrites before invoking
+the application. Revisit the client-address trust rules before adding another proxy or moving the
+application to a different platform.
 
 Migration `0004_passkey_only_authentication.sql` intentionally deletes all existing users and
 their dependent private account data before removing email/password columns. Public jobs remain,
 with deleted user references cleared by their foreign-key rules.
+Migration `0008_password_credentials.sql` additively introduces username/password credentials and
+does not alter or delete existing passkey users.
 
 ## Verification
 
@@ -71,7 +77,7 @@ npm run db:migrations:check
 
 ## Local fixture data
 
-Seeding is deliberately destructive and is restricted to a loopback Postgres host and a database whose name ends in `_dev` or `_test`. It creates public fixtures only; passkey accounts are created through the application.
+Seeding is deliberately destructive and is restricted to a loopback Postgres host and a database whose name ends in `_dev` or `_test`. It creates public fixtures only; accounts are created through the application.
 
 ```bash
 ALLOW_DESTRUCTIVE_SEED=ISJOBS_LOCAL_ONLY npm run db:seed
@@ -82,8 +88,9 @@ database. It requires `BROWSER_EXECUTABLE_PATH`, creates temporary member and mo
 accounts with Chromium virtual authenticators, and writes captures under ignored
 `tmp/screenshots` by default.
 
-With a migrated disposable database and local server running, exercise registration, sign-out,
-and identifier-free sign-in through a Chromium virtual authenticator:
+With a migrated disposable database and local server running, exercise passkey registration and
+identifier-free sign-in through a Chromium virtual authenticator, followed by real username/password
+registration, sign-out, mixed-case username sign-in, session issuance, and safe return paths:
 
 ```bash
 DATABASE_URL='postgres://user:password@127.0.0.1:5432/isjobs_test' \
@@ -99,7 +106,8 @@ npm run test:passkey:browser
 - `/api/jobs` public JSON export
 - `/api/jobs.csv` public CSV export
 - `/api/health` database readiness check
-- `/api/v1/jobs` OpenAPI job discovery and authenticated submission
+- `/api/v1/jobs` OpenAPI job search and authenticated submission
+- `/api/v1/jobs/{slug}` public read access for one published database record
 - `/api/v1/tracker/applications` private tracker CRUD and event management
 - `/openapi.json` OpenAPI 3.1 contract
 - `/mcp` authenticated stateless Streamable HTTP MCP server
@@ -113,21 +121,31 @@ npm run test:passkey:browser
 
 ## API, MCP, and OAuth
 
-Personal API tokens are created after passkey sign-in at `/dashboard/settings/api`. Token secrets
+Personal API tokens are created after sign-in at `/dashboard/settings/api`. Token secrets
 are returned once, stored only as SHA-256 hashes, limited to selected scopes, and expire after at
 most one year. The same page lists OAuth grant families so a user can revoke a whole connection,
 including its access and refresh tokens. Send a token as `Authorization: Bearer <token>`. Available
 scopes are:
 
-- `jobs:write` — submit jobs; publication remains controlled by the account role and moderation policy
+- `jobs:read` — search and read published jobs without job-submission or private-tracker access
+- `jobs:write` — submit jobs for immediate public publication
 - `tracker:read` — list applications and timeline events owned by the account
 - `tracker:write` — create, update, delete, and append events to owned tracker applications
 
 Remote MCP clients connect to `/mcp`. IS Jobs implements dynamic client registration,
 authorization-code flow with mandatory S256 PKCE, audience-bound one-hour access tokens, rotating
 30-day refresh tokens, token revocation, authorization-server metadata, and RFC 9728 protected
-resource metadata. The human approval step uses the existing passkey session; OAuth clients never
-receive passkey credentials.
+resource metadata. The human approval step uses the existing browser session; OAuth clients never
+receive browser credentials.
+
+The read-only `search_jobs` and `get_job` MCP tools require only `jobs:read` and search or read
+published database records.
+`search_jobs` returns 500 records by default, accepts at most 1,000 per call, and supports `offset`
+pagination; the REST collection also supports `limit` and `offset`.
+Job results keep the original employer posting in `url` and return a separate canonical
+`permalink`; tracker applications and events likewise return authenticated dashboard permalinks.
+MCP clients using protocol version 2025-06-18 or newer also receive these HTTPS URLs as clickable
+`resource_link` content blocks; older clients retain the same URLs in structured JSON.
 
 The REST and MCP surfaces call the same service layer, so validation, duplicate-job checks, user
 ownership, and audit behavior are consistent. Run migrations before enabling either surface:
