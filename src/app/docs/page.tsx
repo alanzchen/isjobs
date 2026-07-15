@@ -380,7 +380,8 @@ export default function DocsPage() {
                   </div>
                   <p className="mt-2 text-sm leading-6 text-muted-foreground">
                     Use the fingerprint, face scan, screen lock, or password manager already
-                    connected to your device. You do not create an IS Jobs username or password.
+                    connected to your device. You do not create an IS Jobs username or password
+                    during sign-up, but you can add one later.
                   </p>
                 </article>
 
@@ -404,8 +405,15 @@ export default function DocsPage() {
                       passkey available or save your password in a password manager.
                     </p>
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                      Passkey and password accounts are separate. Creating a new password account
-                      will not open a tracker that belongs to an existing passkey account.
+                      After signing in, open{" "}
+                      <Link
+                        href="/dashboard/settings/sign-in"
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Dashboard → Sign-in methods
+                      </Link>{" "}
+                      to connect the other method. Both methods will open this same account and
+                      private tracker.
                     </p>
                   </div>
                 </div>

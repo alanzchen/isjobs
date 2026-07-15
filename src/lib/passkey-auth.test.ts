@@ -8,11 +8,13 @@ import {
 } from "@simplewebauthn/server";
 
 import {
+  beginPasskeyAddition,
   beginPasskeyAuthentication,
   beginPasskeyRegistration,
   consumeCeremony,
   createCeremony,
   finishPasskeyAuthentication,
+  finishPasskeyAddition,
   finishPasskeyRegistration,
   PasskeyAuthError,
 } from "@/lib/passkey-auth";
@@ -22,6 +24,8 @@ import {
   consumeAuthRateLimit,
   createPasskeyUser,
   findPasskeyCredential,
+  getAccountCredentialSummary,
+  insertPasskeyCredentialForUser,
   storeWebAuthnChallenge,
   updatePasskeyCredential,
 } from "@/lib/db/queries";
@@ -42,6 +46,8 @@ vi.mock("@/lib/db/queries", () => ({
   consumeWebAuthnChallenge: vi.fn(),
   createPasskeyUser: vi.fn(),
   findPasskeyCredential: vi.fn(),
+  getAccountCredentialSummary: vi.fn(),
+  insertPasskeyCredentialForUser: vi.fn(),
   storeWebAuthnChallenge: vi.fn(),
   updatePasskeyCredential: vi.fn(),
 }));
@@ -142,6 +148,11 @@ describe("passkey registration", () => {
     vi.mocked(generateRegistrationOptions).mockResolvedValue({
       challenge: "registration-challenge",
     } as never);
+    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
+      hasPasskey: false,
+      passwordUsername: "maya.chen",
+    });
+    vi.mocked(insertPasskeyCredentialForUser).mockResolvedValue();
   });
 
   it("requests one discoverable, verified credential for an opaque user handle", async () => {
@@ -170,6 +181,41 @@ describe("passkey registration", () => {
         pendingName: "Maya Chen",
       }),
     );
+  });
+
+  it("binds an added passkey ceremony to the authenticated account", async () => {
+    await beginPasskeyAddition(user, "203.0.113.10");
+
+    expect(generateRegistrationOptions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userID: expect.any(Uint8Array),
+        userName: "Maya Chen",
+      }),
+    );
+    const generatedUserId = vi.mocked(generateRegistrationOptions).mock.calls[0][0].userID;
+    expect(generatedUserId).toBeDefined();
+    expect(Buffer.from(generatedUserId!)).toEqual(
+      Buffer.from(pendingUserId.replaceAll("-", ""), "hex"),
+    );
+    expect(storeWebAuthnChallenge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pendingUserId,
+        pendingName: "Maya Chen",
+        returnTo: "/dashboard/settings/sign-in?added=passkey",
+      }),
+    );
+  });
+
+  it("does not start another passkey ceremony for an account that already has one", async () => {
+    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
+      hasPasskey: true,
+      passwordUsername: null,
+    });
+
+    await expect(beginPasskeyAddition(user, "203.0.113.10")).rejects.toEqual(
+      new PasskeyAuthError("This account already has a passkey", 409),
+    );
+    expect(generateRegistrationOptions).not.toHaveBeenCalled();
   });
 
   it("creates the account only after verified registration", async () => {
@@ -254,6 +300,83 @@ describe("passkey registration", () => {
     );
     expect(createPasskeyUser).not.toHaveBeenCalled();
     expect(issueSession).not.toHaveBeenCalled();
+  });
+
+  it("adds a verified passkey to the authenticated user without creating another account", async () => {
+    cookieStore.get.mockReturnValue({ value: "ceremony-token" });
+    vi.mocked(consumeWebAuthnChallenge).mockResolvedValue({
+      tokenHash: "hash",
+      challenge: "registration-challenge",
+      ceremony: "registration",
+      pendingUserId,
+      pendingName: "Maya Chen",
+      returnTo: "/dashboard/settings/sign-in?added=passkey",
+      expiresAt: "2026-07-13T12:05:00.000Z",
+      createdAt: "2026-07-13T12:00:00.000Z",
+    });
+    vi.mocked(verifyRegistrationResponse).mockResolvedValue({
+      verified: true,
+      registrationInfo: {
+        credential: {
+          id: "credential-id",
+          publicKey: new Uint8Array([1, 2, 3]),
+          counter: 0,
+        },
+        credentialDeviceType: "multiDevice",
+        credentialBackedUp: true,
+      },
+    } as never);
+
+    await expect(
+      finishPasskeyAddition(
+        {
+          id: "credential-id",
+          rawId: "credential-id",
+          response: {
+            clientDataJSON: "client-data",
+            attestationObject: "attestation",
+            transports: ["internal"],
+          },
+          type: "public-key",
+          clientExtensionResults: {},
+        },
+        user,
+      ),
+    ).resolves.toEqual({
+      redirectTo: "/dashboard/settings/sign-in?added=passkey",
+    });
+
+    expect(insertPasskeyCredentialForUser).toHaveBeenCalledWith({
+      userId: pendingUserId,
+      credential: expect.objectContaining({ id: "credential-id" }),
+    });
+    expect(createPasskeyUser).not.toHaveBeenCalled();
+    expect(issueSession).not.toHaveBeenCalled();
+  });
+
+  it("rejects an added-passkey ceremony if the signed-in account changes", async () => {
+    cookieStore.get.mockReturnValue({ value: "ceremony-token" });
+    vi.mocked(consumeWebAuthnChallenge).mockResolvedValue({
+      tokenHash: "hash",
+      challenge: "registration-challenge",
+      ceremony: "registration",
+      pendingUserId,
+      pendingName: "Maya Chen",
+      returnTo: "/dashboard/settings/sign-in?added=passkey",
+      expiresAt: "2026-07-13T12:05:00.000Z",
+      createdAt: "2026-07-13T12:00:00.000Z",
+    });
+
+    await expect(
+      finishPasskeyAddition(
+        {} as never,
+        { ...user, id: "00000000-0000-4000-8000-000000000002" },
+      ),
+    ).rejects.toEqual(
+      new PasskeyAuthError("Unable to add a passkey to this account", 400),
+    );
+    expect(verifyRegistrationResponse).not.toHaveBeenCalled();
+    expect(insertPasskeyCredentialForUser).not.toHaveBeenCalled();
   });
 });
 

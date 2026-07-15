@@ -32,8 +32,9 @@ export async function SignUpContent({
       <div className="rounded-md border bg-card p-4 sm:p-6">
         <h1 className="text-2xl font-semibold">Create account</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          A passkey is the recommended way to create your account. You can also use a username and
-          password. There is no self-service account recovery or password reset.
+          A passkey is recommended, but you can start with either method and add the other later.
+          Both methods open the same account and private tracker. There is no self-service account
+          recovery or password reset.
         </p>
         <AuthForm
           mode="sign-up"

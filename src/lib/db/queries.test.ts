@@ -457,6 +457,30 @@ describe("db queries", () => {
     expect(db.calls[1].values).toContain("credential-id");
   });
 
+  it("adds a passkey credential to an existing user without inserting another user", async () => {
+    db.rowQueue = [[]];
+    const { insertPasskeyCredentialForUser } = await import("@/lib/db/queries");
+
+    await insertPasskeyCredentialForUser({
+      userId: "user_1",
+      credential: {
+        id: "credential-id",
+        publicKey: new Uint8Array([1, 2, 3]),
+        counter: 0,
+        transports: ["internal"],
+        deviceType: "multiDevice",
+        backedUp: true,
+      },
+    });
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("insert into passkey_credentials");
+    expect(db.calls[0].query).not.toContain("insert into users");
+    expect(db.calls[0].values).toEqual(
+      expect.arrayContaining(["user_1", "credential-id"]),
+    );
+  });
+
   it("creates a user and password credential in one transaction without exposing the hash", async () => {
     db.rowQueue = [[makeUserRow()], []];
     const { createPasswordUser } = await import("@/lib/db/queries");
@@ -481,6 +505,39 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("insert into users");
     expect(db.calls[1].query).toContain("insert into password_credentials");
     expect(db.calls[1].values).toContain("scrypt-encoded-hash");
+  });
+
+  it("adds a password credential to an existing user without inserting another user", async () => {
+    db.rowQueue = [[]];
+    const { insertPasswordCredentialForUser } = await import("@/lib/db/queries");
+
+    await insertPasswordCredentialForUser({
+      userId: "user_1",
+      username: "maya.chen",
+      passwordHash: "scrypt-encoded-hash",
+    });
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("insert into password_credentials");
+    expect(db.calls[0].query).not.toContain("insert into users");
+    expect(db.calls[0].values).toEqual([
+      "user_1",
+      "maya.chen",
+      "scrypt-encoded-hash",
+    ]);
+  });
+
+  it("returns only the public sign-in method summary for an account", async () => {
+    db.rowQueue = [[{ has_passkey: true, password_username: "maya.chen" }]];
+    const { getAccountCredentialSummary } = await import("@/lib/db/queries");
+
+    await expect(getAccountCredentialSummary("user_1")).resolves.toEqual({
+      hasPasskey: true,
+      passwordUsername: "maya.chen",
+    });
+    expect(db.calls[0].query).toContain("from passkey_credentials");
+    expect(db.calls[0].query).toContain("from password_credentials");
+    expect(db.calls[0].query).not.toContain("password_hash");
   });
 
   it("looks up a private password credential with an explicitly mapped public user", async () => {

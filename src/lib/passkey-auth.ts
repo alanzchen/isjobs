@@ -19,14 +19,17 @@ import {
   consumeWebAuthnChallenge,
   createPasskeyUser,
   findPasskeyCredential,
+  getAccountCredentialSummary,
+  insertPasskeyCredentialForUser,
   storeWebAuthnChallenge,
   updatePasskeyCredential,
 } from "@/lib/db/queries";
 import type {
+  PasskeyCredentialRecord,
+  PublicUser,
   WebAuthnCeremony,
   WebAuthnChallengeRecord,
 } from "@/lib/db/types";
-import type { PublicUser } from "@/lib/db/types";
 import { getPasskeyConfig } from "@/lib/passkey-config";
 
 const ceremonyCookieName = "isjobs_webauthn";
@@ -49,14 +52,46 @@ export async function beginPasskeyRegistration(
   clientAddress: string,
 ): Promise<PublicKeyCredentialCreationOptionsJSON> {
   await enforceRateLimit("registration", clientAddress);
-  const config = getPasskeyConfig();
   const pendingUserId = randomUUID();
+  return createRegistrationOptions({
+    userId: pendingUserId,
+    name: input.name,
+    returnTo: input.returnTo,
+  });
+}
+
+export async function beginPasskeyAddition(
+  user: PublicUser,
+  clientAddress: string,
+): Promise<PublicKeyCredentialCreationOptionsJSON> {
+  await enforceRateLimit("registration", clientAddress);
+  const credentialSummary = await getAccountCredentialSummary(user.id);
+  if (credentialSummary.hasPasskey) {
+    throw existingPasskeyError();
+  }
+  return createRegistrationOptions({
+    userId: user.id,
+    name: user.name,
+    returnTo: "/dashboard/settings/sign-in?added=passkey",
+  });
+}
+
+async function createRegistrationOptions({
+  userId,
+  name,
+  returnTo,
+}: {
+  userId: string;
+  name: string;
+  returnTo: string;
+}): Promise<PublicKeyCredentialCreationOptionsJSON> {
+  const config = getPasskeyConfig();
   const options = await generateRegistrationOptions({
     rpName: config.rpName,
     rpID: config.rpID,
-    userID: uuidToBytes(pendingUserId),
-    userName: input.name,
-    userDisplayName: input.name,
+    userID: uuidToBytes(userId),
+    userName: name,
+    userDisplayName: name,
     attestationType: "none",
     authenticatorSelection: {
       residentKey: "required",
@@ -66,9 +101,9 @@ export async function beginPasskeyRegistration(
   await createCeremony({
     challenge: options.challenge,
     ceremony: "registration",
-    pendingUserId,
-    pendingName: input.name,
-    returnTo: input.returnTo,
+    pendingUserId: userId,
+    pendingName: name,
+    returnTo,
   });
   return options;
 }
@@ -81,6 +116,60 @@ export async function finishPasskeyRegistration(
     throw invalidRegistrationError();
   }
 
+  const credential = await verifiedRegistrationCredential(
+    response,
+    ceremony,
+    invalidRegistrationError,
+  );
+  let user: PublicUser;
+  try {
+    user = await createPasskeyUser({
+      id: ceremony.pendingUserId,
+      name: ceremony.pendingName,
+      credential,
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw invalidRegistrationError();
+    }
+    throw error;
+  }
+  await issueSession(user.id);
+  return { redirectTo: ceremony.returnTo, user };
+}
+
+export async function finishPasskeyAddition(
+  response: RegistrationResponseJSON,
+  user: PublicUser,
+): Promise<{ redirectTo: string }> {
+  const ceremony = await consumeCeremony("registration");
+  if (ceremony.pendingUserId !== user.id || !ceremony.pendingName) {
+    throw invalidPasskeyAdditionError();
+  }
+  const credential = await verifiedRegistrationCredential(
+    response,
+    ceremony,
+    invalidPasskeyAdditionError,
+  );
+  try {
+    await insertPasskeyCredentialForUser({ userId: user.id, credential });
+  } catch (error) {
+    if (isUniqueViolationForConstraint(error, "passkey_credentials_user_id_key")) {
+      throw existingPasskeyError();
+    }
+    if (isUniqueViolation(error)) {
+      throw invalidPasskeyAdditionError();
+    }
+    throw error;
+  }
+  return { redirectTo: ceremony.returnTo };
+}
+
+async function verifiedRegistrationCredential(
+  response: RegistrationResponseJSON,
+  ceremony: WebAuthnChallengeRecord,
+  invalidError: () => PasskeyAuthError,
+): Promise<Omit<PasskeyCredentialRecord, "userId" | "createdAt" | "updatedAt">> {
   const config = getPasskeyConfig();
   let verification;
   try {
@@ -92,35 +181,21 @@ export async function finishPasskeyRegistration(
       requireUserVerification: true,
     });
   } catch {
-    throw invalidRegistrationError();
+    throw invalidError();
   }
   if (!verification.verified || !verification.registrationInfo) {
-    throw invalidRegistrationError();
+    throw invalidError();
   }
 
   const info = verification.registrationInfo;
-  let user: PublicUser;
-  try {
-    user = await createPasskeyUser({
-      id: ceremony.pendingUserId,
-      name: ceremony.pendingName,
-      credential: {
-        id: info.credential.id,
-        publicKey: info.credential.publicKey,
-        counter: info.credential.counter,
-        transports: response.response.transports ?? [],
-        deviceType: info.credentialDeviceType,
-        backedUp: info.credentialBackedUp,
-      },
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw invalidRegistrationError();
-    }
-    throw error;
-  }
-  await issueSession(user.id);
-  return { redirectTo: ceremony.returnTo, user };
+  return {
+    id: info.credential.id,
+    publicKey: info.credential.publicKey,
+    counter: info.credential.counter,
+    transports: response.response.transports ?? [],
+    deviceType: info.credentialDeviceType,
+    backedUp: info.credentialBackedUp,
+  };
 }
 
 export async function beginPasskeyAuthentication(
@@ -282,10 +357,29 @@ function invalidRegistrationError(): PasskeyAuthError {
   return new PasskeyAuthError("Unable to create an account with that passkey", 400);
 }
 
+function invalidPasskeyAdditionError(): PasskeyAuthError {
+  return new PasskeyAuthError("Unable to add a passkey to this account", 400);
+}
+
+function existingPasskeyError(): PasskeyAuthError {
+  return new PasskeyAuthError("This account already has a passkey", 409);
+}
+
 function invalidAuthenticationError(): PasskeyAuthError {
   return new PasskeyAuthError("Unable to sign in with that passkey", 400);
 }
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+}
+
+function isUniqueViolationForConstraint(error: unknown, constraintName: string): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "23505" &&
+    "constraint_name" in error &&
+    error.constraint_name === constraintName
+  );
 }
