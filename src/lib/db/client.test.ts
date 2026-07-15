@@ -35,13 +35,13 @@ describe("database configuration", () => {
     expect(shouldUseSampleData()).toBe(false);
   });
 
-  it("uses a bounded serverless connection pool", () => {
+  it("uses a bounded serverless pool with short-lived idle connections", () => {
     vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
 
     getSql();
 
     expect(postgresMock).toHaveBeenCalledWith("postgres://localhost/isjobs_test", {
-      max: 1,
+      max: 5,
       prepare: false,
       idle_timeout: 20,
       connect_timeout: 10,
