@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowRight } from "lucide-react";
 import { Suspense } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
   deferPublicDataToRequestWhenDatabaseUnavailable,
-  getPublicCurrentSeason,
   listPublicSeasons,
 } from "@/lib/public-data";
+import { resolveCurrentSeason } from "@/lib/seasons";
 
 export const metadata: Metadata = {
   title: "Seasons",
@@ -25,10 +26,9 @@ export default function SeasonsPage() {
 
 export async function SeasonsPageContent() {
   await deferPublicDataToRequestWhenDatabaseUnavailable();
-  const [seasons, currentSeason] = await Promise.all([
-    listPublicSeasons(),
-    getPublicCurrentSeason(),
-  ]);
+  await connection();
+  const seasons = await listPublicSeasons();
+  const currentSeason = resolveCurrentSeason(seasons);
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
