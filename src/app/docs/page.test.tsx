@@ -1,15 +1,18 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import DocsPage, { metadata } from "@/app/docs/page";
 
 describe("DocsPage", () => {
-  it("guides candidates through finding, tracking, and contributing jobs", () => {
+  it("guides candidates through the site in the order they need it", () => {
     render(<DocsPage />);
 
     expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");
     expect(
       screen.getByRole("heading", { level: 1, name: "How to use IS Jobs" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "What do you need help with?" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "Find jobs that fit your search" }),
@@ -18,30 +21,70 @@ describe("DocsPage", () => {
       screen.getByRole("heading", { level: 2, name: "Keep your search organized" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "Help keep the shared list complete" }),
+      screen.getByRole("heading", { level: 2, name: "Add or correct a listing" }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: "How would you like to add a job?" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "Your account and privacy" }),
+      screen.getByText(/Start with one question: is the opening already listed/i),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 4, name: "Add it from the public listing" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 4, name: "Keep it only in your tracker" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Browse public jobs/i })).toHaveAttribute(
+      "href",
+      "/jobs",
+    );
+    for (const link of screen.getAllByRole("link", { name: /Add a private job/i })) {
+      expect(link).toHaveAttribute("href", "/dashboard/jobs/new?private=true");
+    }
+    expect(screen.getByRole("link", { name: /Add it to the community list/i })).toHaveAttribute(
+      "href",
+      "#contribute",
+    );
 
     expect(screen.getByText("Your tracker is not public")).toBeInTheDocument();
-    expect(screen.getByText("No account", { selector: "h3" })).toBeInTheDocument();
-    expect(screen.getByText(/does not send email alerts or notifications/i)).toBeInTheDocument();
-    expect(screen.getByText(/leave Keep private checked/i)).toBeInTheDocument();
+    expect(screen.getByText(/Then update it as your search changes/i)).toBeInTheDocument();
+    expect(screen.getByText(/does not send alerts/i)).toBeInTheDocument();
+  });
 
-    for (const link of screen.getAllByRole("link", { name: /Browse current jobs/i })) {
-      expect(link).toHaveAttribute("href", "/jobs");
-    }
-    for (const link of screen.getAllByRole("link", { name: /Submit a missing job/i })) {
-      expect(link).toHaveAttribute("href", "/jobs/new");
-    }
-    expect(screen.getByRole("link", { name: /View past seasons/i })).toHaveAttribute(
+  it("explains public contributions and account choices without mixing outcomes", () => {
+    render(<DocsPage />);
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: "How to add a public listing" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/there is no review step/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Choose whether your name appears" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Submit without signing in")).toBeInTheDocument();
+    expect(screen.getByText("Submit while signed in")).toBeInTheDocument();
+
+    const accountTable = screen.getByRole("table", { name: "Account requirements" });
+    expect(within(accountTable).getAllByText("No account needed")).toHaveLength(2);
+    expect(within(accountTable).getAllByText("Sign in required")).toHaveLength(4);
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Choose how you want to sign in" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 4, name: "Passkey" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 4, name: "Username and password" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/password of at least 15 characters/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/no password reset or self-service account recovery/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Passkey and password accounts are separate/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Create an account/i })).toHaveAttribute(
       "href",
-      "/seasons",
-    );
-    expect(screen.getByRole("link", { name: /Add a private job/i })).toHaveAttribute(
-      "href",
-      "/dashboard/jobs/new?private=true",
+      "/sign-up",
     );
   });
 
@@ -51,13 +94,18 @@ describe("DocsPage", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "MCP & API setup" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/You can skip this section if you only use the website/i)).toBeInTheDocument();
+    expect(screen.getByText(/Most people can stop here/i)).toBeInTheDocument();
 
-    for (const permission of ["jobs:write", "tracker:read", "tracker:write"]) {
-      expect(screen.getByText(permission)).toBeInTheDocument();
+    const permissionsTable = screen.getByRole("table", {
+      name: "Connected tool permissions",
+    });
+    for (const permission of ["jobs:read", "jobs:write", "tracker:read", "tracker:write"]) {
+      expect(within(permissionsTable).getByText(permission)).toBeInTheDocument();
     }
-    expect(screen.queryByText("jobs:read")).not.toBeInTheDocument();
-    expect(screen.queryByText(/get_job/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/does not receive your passkey, username, or password/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Successful submissions appear immediately/i)).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: /Open API access settings/i })).toHaveAttribute(
       "href",

@@ -11,7 +11,6 @@ import {
   Plug,
   Search,
   ShieldCheck,
-  UserRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -24,45 +23,52 @@ export const metadata: Metadata = {
 };
 
 const pageSections = [
-  { href: "#find-jobs", label: "Find jobs" },
-  { href: "#tracker", label: "Use your tracker" },
-  { href: "#contribute", label: "Contribute" },
-  { href: "#permissions", label: "Account & privacy" },
-  { href: "#mcp-api-setup", label: "Technical tools" },
+  { href: "#find-jobs", label: "Find a job" },
+  { href: "#tracker", label: "Track applications" },
+  { href: "#contribute", label: "Add or correct a listing" },
+  { href: "#permissions", label: "Sign in & privacy" },
+  { href: "#mcp-api-setup", label: "Connect another tool (optional)" },
 ] as const;
 
 const trackerStages = [
-  { title: "Watch", statuses: "Saved" },
-  { title: "Prepare", statuses: "Preparing" },
+  { title: "Watch", statuses: "Jobs you may apply to" },
+  { title: "Prepare", statuses: "Applications in progress" },
   { title: "Submitted", statuses: "Applied · Screening" },
   { title: "Interview", statuses: "Interview · Campus visit · Offer" },
   { title: "Closed", statuses: "Accepted · Rejected · Withdrawn" },
 ] as const;
 
 const accessRows = [
-  { action: "Browse current and past job-market seasons", account: "No" },
-  { action: "Submit a missing public job", account: "No" },
-  { action: "Save a set of search filters", account: "Yes" },
-  { action: "Use the private application tracker", account: "Yes" },
-  { action: "See your contribution history", account: "Yes" },
-  { action: "Let a connected tool use your tracker or submit jobs", account: "Yes" },
+  { action: "Browse current and past job-market seasons", requirement: "No account needed" },
+  { action: "Submit a missing public job", requirement: "No account needed" },
+  { action: "Save a set of search filters", requirement: "Sign in required" },
+  { action: "Use the private application tracker", requirement: "Sign in required" },
+  { action: "See your contribution history", requirement: "Sign in required" },
+  { action: "Connect an AI assistant through MCP", requirement: "Sign in required" },
 ] as const;
 
 const integrationPermissions = [
   {
+    permission: "jobs:read",
+    label: "Read jobs",
+    description:
+      "Search and open published jobs through MCP. Public REST job reads do not need a token.",
+  },
+  {
     permission: "jobs:write",
     label: "Submit jobs",
-    description: "Let a connected tool submit a job using your account.",
+    description:
+      "Submit a job to the shared list using your account. Successful submissions appear immediately.",
   },
   {
     permission: "tracker:read",
     label: "Read tracker",
-    description: "Let a connected tool view your private tracker and its history.",
+    description: "View your private tracker and its history.",
   },
   {
     permission: "tracker:write",
     label: "Manage tracker",
-    description: "Let a connected tool add, update, or remove tracker information.",
+    description: "Add, edit, or permanently delete tracker entries and their history.",
   },
 ] as const;
 
@@ -88,8 +94,8 @@ export default function DocsPage() {
             organize your own search.
           </p>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground sm:text-base">
-            You can browse and contribute without an account. Sign in only when you want personal
-            features such as saved searches or the tracker. Technical setup is optional.
+            You can browse and contribute without an account. Sign in when you want to save a
+            search, track applications, or connect an AI assistant to your account.
           </p>
           <div className="mt-6 grid gap-2 sm:flex sm:flex-wrap">
             <Button asChild className="w-full sm:w-auto">
@@ -105,31 +111,13 @@ export default function DocsPage() {
             </Button>
           </div>
         </div>
-
-        <div className="mt-8 grid gap-3 md:grid-cols-3">
-          <WelcomeCard
-            icon={Search}
-            title="Browse freely"
-            description="Search every public season without creating an account."
-          />
-          <WelcomeCard
-            icon={LockKeyhole}
-            title="Keep your search private"
-            description="Save opportunities, statuses, and notes in your own tracker."
-          />
-          <WelcomeCard
-            icon={HeartHandshake}
-            title="Share what you find"
-            description="Add a missing opening so the next candidate can find it too."
-          />
-        </div>
       </section>
 
-      <div className="grid gap-8 py-8 sm:py-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+      <div className="grid gap-8 py-8 sm:py-10 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
         <aside className="lg:sticky lg:top-5 lg:h-fit">
-          <nav aria-label="On this page" className="rounded-md border bg-card p-3">
+          <nav aria-label="What do you need help with?" className="rounded-md border bg-card p-3">
             <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              On this page
+              What do you need help with?
             </p>
             <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
               {pageSections.map((section) => (
@@ -150,36 +138,28 @@ export default function DocsPage() {
           <section id="find-jobs" className="scroll-mt-6 pb-10 sm:pb-12">
             <SectionHeading
               icon={Search}
-              eyebrow="01 · Start here"
+              eyebrow="Browse"
               title="Find jobs that fit your search"
-              description="The current season is the best place to begin. Past seasons stay available when you want to look back at earlier markets."
+              description="IS Jobs groups openings by academic job-market season. The Jobs link opens the current season. Seasons lets you look back at earlier years, though those openings may no longer be active."
             />
 
-            <ol className="mt-6 grid gap-3 md:grid-cols-3">
-              <StepCard
+            <ol className="mt-6 divide-y border-y">
+              <StepRow
                 number="1"
-                title="Open the current season"
-                description="The Jobs link takes you to this academic year’s public list of openings."
+                title="Start with the current season"
+                description="Open Jobs to see positions published for this academic hiring year."
               />
-              <StepCard
+              <StepRow
                 number="2"
-                title="Narrow the list"
-                description="Open Filters, then search by position, university, or department, or choose a job type and region. Select Show results when you are ready."
+                title="Narrow the results"
+                description="Open Filters, search by position, university, or department, or choose a job type and region. Select Show results when you are ready. If you sign in, Save filter keeps that search for later; it does not send alerts."
               />
-              <StepCard
+              <StepRow
                 number="3"
-                title="Check the original posting"
-                description="Open a job to review its details, then follow the employer’s posting to confirm the deadline, requirements, and application instructions."
+                title="Check the employer’s posting"
+                description="Open a job on IS Jobs, then follow the original posting to confirm the deadline, requirements, and application instructions."
               />
             </ol>
-
-            <div className="mt-5 rounded-md border bg-muted/25 p-4 text-sm leading-6 sm:p-5">
-              <strong className="font-semibold text-foreground">Want to come back to a search?</strong>{" "}
-              <span className="text-muted-foreground">
-                Sign in, apply your filters, and choose Save filter. This saves the search on IS
-                Jobs; it does not send email alerts or notifications.
-              </span>
-            </div>
 
             <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
               <Button asChild variant="outline" className="w-full sm:w-auto">
@@ -196,9 +176,9 @@ export default function DocsPage() {
           <section id="tracker" className="scroll-mt-6 py-10 sm:py-12">
             <SectionHeading
               icon={ListChecks}
-              eyebrow="02 · Your workspace"
+              eyebrow="Private tracker"
               title="Keep your search organized"
-              description="When a position interests you, add it to your tracker. It gives you one place for your shortlist, application stage, deadline, notes, and history."
+              description="The tracker is your private application list. Use it to keep jobs, stages, deadlines, notes, and history together. You need an account to use it."
             />
 
             <div className="mt-6 rounded-md border border-primary/20 bg-primary/5 p-4 sm:p-5">
@@ -209,118 +189,134 @@ export default function DocsPage() {
                 <div>
                   <h3 className="font-semibold">Your tracker is not public</h3>
                   <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                    IS Jobs limits tracker access to your signed-in account and any connected tools
-                    you authorize. Adding a public job to your tracker does not reveal your interest,
-                    status, or notes on the public listing.
+                    Jobs you save, application stages, deadlines, notes, and history do not appear
+                    on public listings. The website shows your tracker only in your signed-in
+                    account.
                   </p>
                 </div>
               </div>
             </div>
 
-            <h3 className="mt-7 font-semibold">Move at your own pace</h3>
+            <div className="mt-8">
+              <h3 className="font-semibold">How would you like to add a job?</h3>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Start with one question: is the opening already listed on IS Jobs?
+              </p>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <TrackerPath
+                  eyebrow="Already listed on IS Jobs"
+                  title="Add it from the public listing"
+                  description="Open the job and select Add to tracker. If you are not signed in, select Sign in to track. After signing in, you will return to the listing; select Add to tracker once more."
+                  href="/jobs"
+                  linkLabel="Browse public jobs"
+                />
+                <TrackerPath
+                  eyebrow="Not listed on IS Jobs"
+                  title="Keep it only in your tracker"
+                  description="Select Add private job. If you need to sign in first, open Tracker afterward and choose Add private job. Keep private is already selected, so the job will not be added to the community list."
+                  href="/dashboard/jobs/new?private=true"
+                  linkLabel="Add a private job"
+                />
+              </div>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                Want other candidates to find an unlisted job too?{" "}
+                <a href="#contribute" className="font-medium text-primary hover:underline">
+                  Add it to the community list
+                </a>
+                .
+              </p>
+            </div>
+
+            <h3 className="mt-8 font-semibold">Then update it as your search changes</h3>
             <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
-              The board groups each opportunity by stage. Drag a card or use its status menu when
-              something changes. You can move backward to correct a mistake, and the table view is
-              there when you prefer a compact list.
+              Every tracked job starts in Watch. On the board, drag a card or use its status menu
+              when something changes; switch to the table for a compact list. You can move a job
+              backward to correct a mistake, and open it to add a note or review its history.
             </p>
-            <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-              {trackerStages.map((stage, index) => (
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+              {trackerStages.map((stage) => (
                 <li key={stage.title} className="rounded-md border bg-card p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">{stage.title}</span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                  </div>
+                  <span className="text-sm font-semibold">{stage.title}</span>
                   <p className="mt-2 text-xs leading-5 text-muted-foreground">{stage.statuses}</p>
                 </li>
               ))}
-            </ol>
+            </ul>
 
-            <div className="mt-6 grid gap-3 md:grid-cols-2">
-              <article className="rounded-md border bg-card p-4">
-                <h3 className="font-semibold">From the public list</h3>
-                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
-                  Open a listing and choose Add to tracker. If you had to sign in first, return to
-                  the listing and choose Add to tracker once more.
-                </p>
-              </article>
-              <article className="rounded-md border bg-card p-4">
-                <h3 className="font-semibold">A job that is not listed</h3>
-                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
-                  Choose Add private job from the tracker and leave Keep private checked. It will be
-                  saved only to your tracker, not added to the community list.
-                </p>
-              </article>
-            </div>
-
-            <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
-              <Button asChild variant="outline" className="w-full sm:w-auto">
-                <Link href="/dashboard/tracker">
-                  Open my tracker <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              </Button>
-              <Button asChild variant="ghost" className="w-full sm:w-auto">
-                <Link href="/dashboard/jobs/new?private=true">Add a private job</Link>
-              </Button>
-            </div>
+            <Button asChild variant="outline" className="mt-5 w-full sm:w-auto">
+              <Link href="/dashboard/tracker">
+                Open my tracker <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Button>
           </section>
 
           <section id="contribute" className="scroll-mt-6 py-10 sm:py-12">
             <SectionHeading
               icon={HeartHandshake}
-              eyebrow="03 · Community"
-              title="Help keep the shared list complete"
-              description="IS Jobs becomes more useful when people share openings they find. If an Information Systems job is missing, you can add it for the rest of the community—with or without an account."
+              eyebrow="Community list"
+              title="Add or correct a listing"
+              description="If an Information Systems job is missing, you can share it with the community. You do not need an account to submit a public listing."
             />
 
-            <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-              <div>
-                <h3 className="font-semibold">Before you submit</h3>
-                <ul className="mt-3 grid gap-3 text-sm leading-6 text-muted-foreground">
-                  <ChecklistItem>Search the current season so you do not add a second copy.</ChecklistItem>
-                  <ChecklistItem>
-                    Use the original university or employer posting, rather than a social media or
-                    search-result link.
-                  </ChecklistItem>
-                  <ChecklistItem>
-                    Copy the position title and university carefully, and include the deadline when
-                    the posting gives one.
-                  </ChecklistItem>
-                </ul>
+            <p className="mt-4 text-sm leading-6 text-muted-foreground">
+              Only saving a job for yourself? Use{" "}
+              <Link
+                href="/dashboard/jobs/new?private=true"
+                className="font-medium text-primary hover:underline"
+              >
+                Add a private job
+              </Link>{" "}
+              instead.
+            </p>
+
+            <h3 className="mt-7 font-semibold">How to add a public listing</h3>
+            <ol className="mt-3 divide-y border-y">
+              <StepRow
+                number="1"
+                title="Check whether it is already listed"
+                description="Search the current season first. The form also checks for likely duplicates."
+              />
+              <StepRow
+                number="2"
+                title="Use the original employer posting"
+                description="Copy the position title and university carefully. Include the original posting link and the deadline when one is provided."
+              />
+              <StepRow
+                number="3"
+                title="Submit the form"
+                description="After the form accepts the submission, the listing appears immediately—there is no review step."
+              />
+            </ol>
+
+            <Button asChild className="mt-5 w-full sm:w-auto">
+              <Link href="/jobs/new">
+                Submit a missing job <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Button>
+
+            <div className="mt-8">
+              <h3 className="font-semibold">Choose whether your name appears</h3>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Signing in is optional. It changes how your contribution is credited, not whether
+                the job can be published.
+              </p>
+              <div className="mt-3 divide-y rounded-md border bg-card">
+                <InfoRow
+                  title="Submit without signing in"
+                  description="The listing is published without your name. It cannot be added to an account’s contribution history later."
+                />
+                <InfoRow
+                  title="Submit while signed in"
+                  description="The listing shows your display name by default, and the submission appears in your account’s contribution history. Select Submit anonymously to hide your name from the public listing."
+                />
               </div>
-
-              <aside className="rounded-md border bg-card p-4" aria-label="What happens next">
-                <h3 className="font-semibold">What happens next</h3>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  The public submission form publishes a valid listing right away. If the same
-                  posting link is already in the current season, the form asks you not to submit it
-                  again.
-                </p>
-              </aside>
             </div>
 
-            <div className="mt-7 grid gap-3 md:grid-cols-3">
-              <SmallInfoCard
-                title="No account"
-                description="Your contribution is anonymous and still helps everyone using the list."
-              />
-              <SmallInfoCard
-                title="Signed in"
-                description="You can receive public credit and keep the contribution in your history, or choose Submit anonymously."
-              />
-              <SmallInfoCard
-                title="Just for you"
-                description="Choose Keep private while signed in to save the job only to your tracker."
-              />
-            </div>
-
-            <div className="mt-7 rounded-md border bg-muted/25 p-4 sm:p-5">
-              <h3 className="font-semibold">Found something outdated or incorrect?</h3>
-              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
-                Open the existing listing and follow its Season maintainers link. When a contact
-                link is available, send the IS Jobs listing, the exact correction, and the original
-                employer source. Please do not submit the same job again as a correction.
+            <div className="mt-8 border-t pt-6">
+              <h3 className="font-semibold">Correct an existing listing</h3>
+              <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Open the listing and follow its Season maintainers link. If a contact link is
+                available, send the IS Jobs listing, the exact correction, and the employer’s
+                original posting. Do not submit the same job again as a correction.
               </p>
               <Link
                 href="/seasons"
@@ -329,108 +325,153 @@ export default function DocsPage() {
                 Find the relevant season <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
-
-            <Button asChild className="mt-5 w-full sm:w-auto">
-              <Link href="/jobs/new">
-                Submit a missing job <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </Button>
           </section>
 
           <section id="permissions" className="scroll-mt-6 py-10 sm:py-12">
             <SectionHeading
               icon={ShieldCheck}
-              eyebrow="04 · Permissions"
-              title="Your account and privacy"
-              description="Most of the shared job list is open to everyone. An account is for the parts that belong to you."
+              eyebrow="Account & privacy"
+              title="Sign in for the parts that belong to you"
+              description="The shared job list is open to everyone. An account is for saved searches, your private tracker, contribution history, and connecting an AI assistant through MCP."
             />
 
-            <div className="mt-6 overflow-hidden rounded-md border bg-card">
-              <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] border-b bg-muted/30 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                <span>What you want to do</span>
-                <span className="text-right">Account?</span>
-              </div>
-              <dl className="divide-y">
-                {accessRows.map((row) => (
-                  <div
-                    key={row.action}
-                    className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3 px-4 py-3 text-sm"
-                  >
-                    <dt>{row.action}</dt>
-                    <dd className="text-right font-medium">{row.account}</dd>
-                  </div>
-                ))}
-              </dl>
+            <h3 className="mt-6 font-semibold">What needs an account?</h3>
+            <div className="mt-3 overflow-hidden rounded-md border bg-card">
+              <table aria-label="Account requirements" className="w-full text-left text-sm">
+                <thead className="border-b bg-muted/30 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-4 py-2.5">
+                      What you want to do
+                    </th>
+                    <th scope="col" className="w-36 px-4 py-2.5 text-right sm:w-44">
+                      Access
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {accessRows.map((row) => (
+                    <tr key={row.action}>
+                      <th scope="row" className="px-4 py-3 font-normal">
+                        {row.action}
+                      </th>
+                      <td className="px-4 py-3 text-right font-medium">{row.requirement}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
 
-            <div className="mt-6 grid gap-3 md:grid-cols-2">
-              <article className="rounded-md border bg-card p-4 sm:p-5">
-                <div className="flex items-center gap-2">
-                  <UserRound className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <h3 className="font-semibold">Your account uses a passkey</h3>
-                </div>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  A passkey usually uses your fingerprint, face scan, device screen lock, or password
-                  manager. IS Jobs does not ask you to create an email-and-password login.
-                </p>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  There is no self-service account recovery, so create the passkey on a device or
-                  in a password manager you expect to keep using.
-                </p>
-                <Link
-                  href="/sign-up"
-                  className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                >
-                  Create an account <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              </article>
+            <div className="mt-8">
+              <h3 className="font-semibold">Choose how you want to sign in</h3>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Both choices create a full IS Jobs account. Passkey appears first because it avoids
+                creating another password, but you can use a username and password instead.
+              </p>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <article className="rounded-md border bg-card p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-semibold">Passkey</h4>
+                    <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                      Recommended
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    Use the fingerprint, face scan, screen lock, or password manager already
+                    connected to your device. You do not create an IS Jobs username or password.
+                  </p>
+                </article>
 
-              <article className="rounded-md border bg-card p-4 sm:p-5">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <h3 className="font-semibold">Public and private stay separate</h3>
+                <article className="rounded-md border bg-card p-4 sm:p-5">
+                  <h4 className="font-semibold">Username and password</h4>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    On the sign-in or sign-up page, choose Use username and password. Pick a
+                    password of at least 15 characters; a long passphrase works well. IS Jobs does
+                    not collect an email address for login.
+                  </p>
+                </article>
+              </div>
+
+              <div className="mt-3 rounded-md border border-primary/20 bg-primary/5 p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <div>
+                    <h4 className="font-semibold">Plan for how you will get back in</h4>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                      IS Jobs has no password reset or self-service account recovery. Keep your
+                      passkey available or save your password in a password manager.
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                      Passkey and password accounts are separate. Creating a new password account
+                      will not open a tracker that belongs to an existing passkey account.
+                    </p>
+                  </div>
                 </div>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Public job listings are visible to everyone. Your display name appears on a
-                  contribution only when you submit while signed in and do not choose Submit
-                  anonymously.
-                </p>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Tracker pages and tracker APIs are tied to their owner. Moderator permissions are
-                  for maintaining the public list; they do not provide a way to browse another
-                  candidate’s tracker.
-                </p>
-              </article>
+              </div>
+
+              <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
+                <Button asChild variant="outline" className="w-full sm:w-auto">
+                  <Link href="/sign-up">
+                    Create an account <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+                <Button asChild variant="ghost" className="w-full sm:w-auto">
+                  <Link href="/sign-in">Sign in</Link>
+                </Button>
+              </div>
+            </div>
+
+            <div className="mt-8">
+              <h3 className="font-semibold">What other people can see</h3>
+              <ul className="mt-3 grid gap-3 rounded-md border bg-card p-4 text-sm leading-6 text-muted-foreground sm:p-5">
+                <PrivacyItem>
+                  Public job listings are visible to everyone. Your display name appears only when
+                  you submit while signed in and do not select Submit anonymously.
+                </PrivacyItem>
+                <PrivacyItem>
+                  Your tracker stays tied to your account and does not appear on public job pages.
+                  Moderator access is for maintaining the public list, not browsing candidate
+                  trackers.
+                </PrivacyItem>
+                <PrivacyItem>
+                  A connected tool can reach your tracker only when you approve tracker permissions
+                  for that connection.
+                </PrivacyItem>
+              </ul>
             </div>
           </section>
 
           <section id="mcp-api-setup" className="scroll-mt-6 pt-10 sm:pt-12">
             <SectionHeading
               icon={Plug}
-              eyebrow="05 · Optional"
+              eyebrow="Optional"
               title="MCP & API setup"
-              description="You can skip this section if you only use the website. These tools are for connecting an AI assistant, research tool, or script to IS Jobs."
+              description="Most people can stop here. This section is only for connecting an AI assistant, research tool, or script to IS Jobs."
             />
 
-            <div className="mt-6 grid gap-3 lg:grid-cols-2">
+            <h3 className="mt-6 font-semibold">Choose the option that matches your tool</h3>
+            <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+              Use MCP for a compatible AI assistant. Use the REST API when you are writing code or
+              working with a research script.
+            </p>
+            <div className="mt-4 grid gap-3 lg:grid-cols-2">
               <details className="group rounded-md border bg-card p-4 open:bg-card sm:p-5">
                 <summary className="cursor-pointer font-semibold marker:text-primary">
                   Connect an AI assistant with MCP
                 </summary>
                 <div className="mt-4 border-t pt-4 text-sm leading-6 text-muted-foreground">
                   <p>
-                    MCP lets a compatible assistant search published jobs and, with your permission,
-                    work with your private tracker.
+                    MCP lets a compatible assistant search and open published jobs and, with your
+                    permission, work with your private tracker.
                   </p>
                   <p className="mt-3">
                     Add this site’s address followed by <code className="text-foreground">/mcp</code>{" "}
-                    to your MCP client. If it supports OAuth, IS Jobs opens in your browser so you can
-                    sign in and review the requested permissions. The client does not receive your
-                    passkey.
+                    to your MCP client. If it supports OAuth, IS Jobs opens in your browser so you
+                    can sign in and approve access. The connected tool does not receive your
+                    passkey, username, or password.
                   </p>
                   <p className="mt-3">
                     If the client asks for a personal token instead, create one in API access
-                    settings and follow that client’s instructions for adding a bearer token.
+                    settings and follow the client’s instructions for adding a bearer token.
                   </p>
                 </div>
               </details>
@@ -443,7 +484,8 @@ export default function DocsPage() {
                   <p>
                     Published jobs are available from{" "}
                     <code className="text-foreground">/api/v1/jobs</code> without a token. Submitting
-                    a job or accessing a tracker requires an OAuth connection or personal token.
+                    a job through the REST API or accessing a tracker requires an OAuth connection
+                    or personal token.
                   </p>
                   <p className="mt-3">
                     The full list of routes, filters, request fields, and responses is in the{" "}
@@ -457,36 +499,52 @@ export default function DocsPage() {
             </div>
 
             <div className="mt-7">
-              <h3 className="font-semibold">Permissions for connected tools</h3>
+              <h3 className="font-semibold">When a tool asks for access</h3>
               <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
-                Choose only what the tool needs. Reading and changing your tracker are separate
-                permissions.
+                Choose only the permissions it needs. Job access and tracker access are separate,
+                and reading does not automatically include changing anything.
               </p>
-              <dl className="mt-3 grid gap-3 md:grid-cols-3">
-                {integrationPermissions.map((item) => (
-                  <div key={item.permission} className="rounded-md border bg-card p-4">
-                    <dt>
-                      <span className="block text-sm font-semibold">{item.label}</span>
-                      <code className="mt-2 inline-block rounded bg-primary/10 px-2 py-1 text-xs text-primary">
-                        {item.permission}
-                      </code>
-                    </dt>
-                    <dd className="mt-2 text-sm leading-6 text-muted-foreground">
-                      {item.description}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <div className="mt-3 overflow-hidden rounded-md border bg-card">
+                <table aria-label="Connected tool permissions" className="w-full text-left text-sm">
+                  <thead className="border-b bg-muted/30 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="w-40 px-4 py-2.5 sm:w-48">
+                        Permission
+                      </th>
+                      <th scope="col" className="px-4 py-2.5">
+                        What it allows
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {integrationPermissions.map((item) => (
+                      <tr key={item.permission}>
+                        <th scope="row" className="px-4 py-3 align-top font-normal">
+                          <span className="block font-medium text-foreground">{item.label}</span>
+                          <code className="mt-1 inline-block rounded bg-primary/10 px-2 py-1 text-xs text-primary">
+                            {item.permission}
+                          </code>
+                        </th>
+                        <td className="px-4 py-3 align-top leading-6 text-muted-foreground">
+                          {item.description}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
-            <div className="mt-6 rounded-md border border-primary/20 bg-primary/5 p-4 text-sm leading-6 sm:p-5">
+            <div className="mt-6 rounded-md border border-primary/20 bg-primary/5 p-4 sm:p-5">
               <div className="flex items-start gap-3">
-                <KeyRound className="mt-1 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <p className="text-muted-foreground">
-                  Personal tokens are shown once. Treat one like a password, keep it out of shared
-                  documents and source code, and revoke it from API access settings when you no
-                  longer use that connection.
-                </p>
+                <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <div>
+                  <h3 className="font-semibold">Keep your token private</h3>
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                    A personal token is shown once. Treat it like a password, keep it out of shared
+                    documents and source code, and revoke it when you no longer use the connection.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -532,39 +590,64 @@ function SectionHeading({
   );
 }
 
-function WelcomeCard({
-  icon: Icon,
+function StepRow({
+  number,
   title,
   description,
 }: {
-  icon: LucideIcon;
+  number: string;
   title: string;
   description: string;
 }) {
   return (
-    <article className="rounded-md border bg-card p-4">
-      <div className="flex items-center gap-2">
-        <div className="rounded-md bg-primary/10 p-2 text-primary" aria-hidden="true">
-          <Icon className="h-4 w-4" />
-        </div>
-        <h2 className="text-sm font-semibold">{title}</h2>
-      </div>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
-    </article>
-  );
-}
-
-function StepCard({ number, title, description }: { number: string; title: string; description: string }) {
-  return (
-    <li className="rounded-md border bg-card p-4">
+    <li className="grid gap-2 py-4 sm:grid-cols-[2rem_minmax(0,1fr)] sm:gap-3">
       <span className="font-mono text-xs text-primary">0{number}</span>
-      <h3 className="mt-2 text-sm font-semibold">{title}</h3>
-      <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{description}</p>
+      <div>
+        <p className="text-sm font-semibold text-foreground">{title}</p>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
+      </div>
     </li>
   );
 }
 
-function ChecklistItem({ children }: { children: React.ReactNode }) {
+function TrackerPath({
+  eyebrow,
+  title,
+  description,
+  href,
+  linkLabel,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  href: string;
+  linkLabel: string;
+}) {
+  return (
+    <article className="flex flex-col rounded-md border bg-card p-4 sm:p-5">
+      <p className="text-xs font-semibold uppercase tracking-wide text-primary">{eyebrow}</p>
+      <h4 className="mt-2 font-semibold">{title}</h4>
+      <p className="mt-1.5 flex-1 text-sm leading-6 text-muted-foreground">{description}</p>
+      <Link
+        href={href}
+        className="mt-4 inline-flex items-center gap-1 self-start text-sm font-medium text-primary hover:underline"
+      >
+        {linkLabel} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </Link>
+    </article>
+  );
+}
+
+function InfoRow({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="grid gap-1 px-4 py-3 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-4">
+      <h4 className="text-sm font-semibold">{title}</h4>
+      <p className="text-sm leading-6 text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
+function PrivacyItem({ children }: { children: React.ReactNode }) {
   return (
     <li className="flex items-start gap-3">
       <span className="mt-1 rounded-full bg-primary/10 p-1 text-primary" aria-hidden="true">
@@ -572,14 +655,5 @@ function ChecklistItem({ children }: { children: React.ReactNode }) {
       </span>
       <span>{children}</span>
     </li>
-  );
-}
-
-function SmallInfoCard({ title, description }: { title: string; description: string }) {
-  return (
-    <article className="rounded-md border bg-card p-4">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{description}</p>
-    </article>
   );
 }
