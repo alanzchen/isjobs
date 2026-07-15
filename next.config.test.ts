@@ -43,9 +43,9 @@ describe("Next configuration", () => {
     expect(nextConfig.cacheComponents).toBe(true);
   });
 
-  it("blocks on metadata so metadata redirects and 404s retain their status", async () => {
+  it("uses Next.js bot defaults so browser navigations receive HTML", async () => {
     const nextConfig = await loadNextConfig("production");
 
-    expect(nextConfig.htmlLimitedBots).toEqual(/.*/);
+    expect(nextConfig.htmlLimitedBots).toBeUndefined();
   });
 });
