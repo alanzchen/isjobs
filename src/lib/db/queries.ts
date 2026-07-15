@@ -1,4 +1,5 @@
 import type postgres from "postgres";
+import { cache } from "react";
 
 import {
   canonicalizeUrl,
@@ -70,7 +71,7 @@ function oauthAccessTokenName(clientName: string): string {
   return `OAuth: ${clientName}`.slice(0, maximumApiTokenNameLength);
 }
 
-export async function listSeasons(): Promise<SeasonRecord[]> {
+async function listSeasonsForRequest(): Promise<SeasonRecord[]> {
   if (shouldUseSampleData()) {
     return [...sampleSeasons].sort(compareSeasonsDescending);
   }
@@ -98,6 +99,10 @@ export async function listSeasons(): Promise<SeasonRecord[]> {
   }
   return seasonRows.map((row) => mapSeason(row, maintainersBySeasonId.get(String(row.id)) ?? []));
 }
+
+// Layouts and pages render in parallel. Request-scoped memoization prevents
+// each consumer from opening its own duplicate season queries.
+export const listSeasons = cache(listSeasonsForRequest);
 
 export async function getSeasonBySlug(slug: string): Promise<SeasonRecord | undefined> {
   const seasons = await listSeasons();
