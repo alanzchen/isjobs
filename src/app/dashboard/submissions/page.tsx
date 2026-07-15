@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
+import { CollectionPagination } from "@/components/collection-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,17 +15,32 @@ import {
 } from "@/components/ui/table";
 import { requirePageUser } from "@/lib/auth";
 import { listSubmittedJobsForUser } from "@/lib/db/queries";
+import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
 import { formatDate } from "@/lib/utils";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Submissions",
   description: "Review the moderation status of jobs you submitted.",
 };
 
-export default async function SubmissionsPage() {
+const submissionsPageSize = 50;
+const maximumCollectionPage = 200;
+
+export default async function SubmissionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, SearchParamValue>>;
+}) {
   const user = await requirePageUser("/dashboard/submissions");
-  const jobs = await listSubmittedJobsForUser(user.id);
+  const page = normalizeJobPage((await searchParams).page);
+  if (page > maximumCollectionPage) notFound();
+  const pageRows = await listSubmittedJobsForUser(user.id, {
+    limit: submissionsPageSize + 1,
+    offset: (page - 1) * submissionsPageSize,
+  });
+  const hasNextPage = pageRows.length > submissionsPageSize;
+  const jobs = pageRows.slice(0, submissionsPageSize);
+  if (page > 1 && jobs.length === 0) notFound();
 
   return (
     <div className="grid gap-5">
@@ -37,64 +54,65 @@ export default async function SubmissionsPage() {
         </Button>
       </div>
       <div className="overflow-hidden rounded-md border bg-card">
-        <div className="divide-y sm:hidden">
-          {jobs.map((job) => (
-            <article key={job.id} className="grid gap-3 p-3">
-              <div className="min-w-0">
-                <h2 className="line-clamp-2 text-sm font-semibold leading-5">{job.positionName}</h2>
-                <div className="mt-2">
+        <Table className="block sm:table">
+          <caption className="sr-only">Submitted jobs</caption>
+          <TableHeader className="hidden sm:table-header-group">
+            <TableRow>
+              <TableHead>Position</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Deadline</TableHead>
+              <TableHead>Created</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="block divide-y sm:table-row-group sm:divide-y-0">
+            {jobs.map((job) => (
+              <TableRow key={job.id} className="grid gap-3 p-3 sm:table-row sm:p-0">
+                <TableCell className="block p-0 sm:table-cell sm:px-3 sm:py-2">
+                  <h2 className="line-clamp-2 text-sm font-semibold leading-5 sm:font-normal">
+                    {job.positionName}
+                  </h2>
+                </TableCell>
+                <ResponsiveSubmissionCell label="Status">
                   <Badge variant={job.status === "published" ? "success" : "warning"}>{job.status}</Badge>
-                </div>
-              </div>
-              <dl className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <dt className="font-semibold uppercase text-muted-foreground">Deadline</dt>
-                  <dd className="mt-0.5">{formatDate(job.deadline)}</dd>
-                </div>
-                <div>
-                  <dt className="font-semibold uppercase text-muted-foreground">Created</dt>
-                  <dd className="mt-0.5">{formatDate(job.createdAt.slice(0, 10))}</dd>
-                </div>
-              </dl>
-            </article>
-          ))}
-          {jobs.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-muted-foreground">No submissions yet.</div>
-          ) : null}
-        </div>
-
-        <div className="hidden sm:block">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Position</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Deadline</TableHead>
-                <TableHead>Created</TableHead>
+                </ResponsiveSubmissionCell>
+                <ResponsiveSubmissionCell label="Deadline">
+                  {formatDate(job.deadline)}
+                </ResponsiveSubmissionCell>
+                <ResponsiveSubmissionCell label="Created">
+                  {formatDate(job.createdAt.slice(0, 10))}
+                </ResponsiveSubmissionCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {jobs.map((job) => (
-                <TableRow key={job.id}>
-                  <TableCell>{job.positionName}</TableCell>
-                  <TableCell>
-                    <Badge variant={job.status === "published" ? "success" : "warning"}>{job.status}</Badge>
-                  </TableCell>
-                  <TableCell>{formatDate(job.deadline)}</TableCell>
-                  <TableCell>{formatDate(job.createdAt.slice(0, 10))}</TableCell>
-                </TableRow>
-              ))}
-              {jobs.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
-                    No submissions yet.
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-        </div>
+            ))}
+            {jobs.length === 0 ? (
+              <TableRow className="block sm:table-row">
+                <TableCell colSpan={4} className="block py-10 text-center text-muted-foreground sm:table-cell">
+                  No submissions yet.
+                </TableCell>
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </Table>
       </div>
+      <CollectionPagination
+        basePath="/dashboard/submissions"
+        currentPage={page}
+        hasNextPage={hasNextPage}
+      />
     </div>
+  );
+}
+
+function ResponsiveSubmissionCell({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <TableCell className="flex items-center justify-between gap-3 p-0 text-xs sm:table-cell sm:px-3 sm:py-2 sm:text-sm">
+      <span className="font-semibold uppercase text-muted-foreground sm:hidden">{label}: </span>
+      <span className="sm:whitespace-nowrap">{children}</span>
+    </TableCell>
   );
 }

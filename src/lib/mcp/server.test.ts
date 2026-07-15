@@ -94,6 +94,17 @@ describe("IS Jobs MCP server", () => {
         offset: expect.objectContaining({ default: 0, maximum: 10000 }),
       },
     });
+    const trackerListSchema = tools.tools.find(
+      (tool) => tool.name === "list_tracker",
+    )?.inputSchema;
+    expect(trackerListSchema).toMatchObject({
+      properties: {
+        limit: expect.objectContaining({ maximum: 200 }),
+        offset: expect.objectContaining({ maximum: 10000 }),
+      },
+    });
+    expect(trackerListSchema?.properties?.limit).not.toHaveProperty("default");
+    expect(trackerListSchema?.properties?.offset).not.toHaveProperty("default");
     expect(tools.tools.find((tool) => tool.name === "submit_job")?.description).toContain(
       "published immediately",
     );
@@ -114,7 +125,8 @@ describe("IS Jobs MCP server", () => {
   });
 
   it("routes tools through the authenticated user and enforces operation scopes", async () => {
-    const { client } = await connectClient();
+    const onPublicJobsChanged = vi.fn();
+    const { client } = await connectClient({ onPublicJobsChanged });
     const searchInput = { q: "information systems", limit: 25 };
     await client.callTool({ name: "search_jobs", arguments: searchInput });
     await client.callTool({
@@ -174,6 +186,7 @@ describe("IS Jobs MCP server", () => {
       user,
       expect.objectContaining({ positionName: "Assistant Professor" }),
     );
+    expect(onPublicJobsChanged).toHaveBeenCalledOnce();
     expect(listTrackerApplications).toHaveBeenCalledWith(user.id);
     expect(getTrackerApplication).toHaveBeenCalledWith(user.id, applicationId);
     expect(createTrackerApplication).toHaveBeenCalledWith(
@@ -237,6 +250,10 @@ describe("IS Jobs MCP server", () => {
         name: "Season: 2026-27",
       }),
     );
+    expect(result.content).toContainEqual({
+      type: "text",
+      text: "The complete result is available in structuredContent.",
+    });
     expect(JSON.stringify(result)).toContain("https://example.edu/jobs/1");
   });
 
@@ -252,6 +269,7 @@ describe("IS Jobs MCP server", () => {
 
     expect(result.structuredContent).toEqual({ result: [job] });
     expect(result.content).toEqual([expect.objectContaining({ type: "text" })]);
+    expect(result.content).toContainEqual({ type: "text", text: JSON.stringify([job]) });
     expect(JSON.stringify(result)).toContain(job.permalink);
   });
 
@@ -288,6 +306,39 @@ describe("IS Jobs MCP server", () => {
         name: "Assistant Professor at Example University",
       }),
     );
+    expect(result.structuredContent).toEqual({ result: [application] });
+  });
+
+  it("adds pagination metadata only when a private collection page is requested", async () => {
+    const applications = [{ id: applicationId }];
+    const events = [{ id: "event_1", applicationId }];
+    vi.mocked(listTrackerApplications).mockResolvedValue(applications as never);
+    vi.mocked(listTrackerEvents).mockResolvedValue(events as never);
+    const { client } = await connectClient();
+
+    const trackerResult = await client.callTool({
+      name: "list_tracker",
+      arguments: { offset: 25 },
+    });
+    const eventResult = await client.callTool({
+      name: "list_tracker_events",
+      arguments: { applicationId, limit: 10 },
+    });
+
+    expect(listTrackerApplications).toHaveBeenCalledWith(user.id, {
+      limit: 50,
+      offset: 25,
+    });
+    expect(trackerResult.structuredContent).toEqual({
+      result: { applications, count: 1, limit: 50, offset: 25 },
+    });
+    expect(listTrackerEvents).toHaveBeenCalledWith(user.id, applicationId, {
+      limit: 10,
+      offset: 0,
+    });
+    expect(eventResult.structuredContent).toEqual({
+      result: { events, count: 1, limit: 10, offset: 0 },
+    });
   });
 
   it("returns safe tool errors without leaking unexpected service details", async () => {
@@ -338,10 +389,19 @@ describe("IS Jobs MCP server", () => {
 });
 
 async function connectClient(
-  { includeResourceLinks = true }: { includeResourceLinks?: boolean } = {},
+  {
+    includeResourceLinks = true,
+    onPublicJobsChanged,
+  }: {
+    includeResourceLinks?: boolean;
+    onPublicJobsChanged?: () => void | Promise<void>;
+  } = {},
 ): Promise<{ client: Client }> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = createMcpServer(principal as never, { includeResourceLinks });
+  const server = createMcpServer(principal as never, {
+    includeResourceLinks,
+    onPublicJobsChanged,
+  });
   const client = new Client({ name: "isjobs-mcp-test", version: "1.0.0" });
   connections.push({ client, server });
   await server.connect(serverTransport);

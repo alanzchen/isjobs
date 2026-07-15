@@ -4,7 +4,6 @@ import { ApiTokenManager } from "@/components/api-token-manager";
 import { requirePageUser } from "@/lib/auth";
 import { listApiTokensForUser } from "@/lib/db/queries";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "API access",
   description: "Create tokens and revoke OAuth access for IS Jobs API and MCP integrations.",

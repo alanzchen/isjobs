@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import { Download, FileJson } from "lucide-react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import Link from "next/link";
-import { cache } from "react";
+import { Suspense } from "react";
 
 import { JobFilters } from "@/components/job-filters";
 import { JobPagination } from "@/components/job-pagination";
-import { JobTable } from "@/components/job-table";
+import { JobTable, type JobTableEmptyState } from "@/components/job-table";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  getSeasonBySlug,
-  listPublishedJobsPageForSeason,
   listSavedJobFiltersForUser,
   listTrackedPublicApplicationsForUser,
   publicJobsPageSize,
@@ -19,12 +18,15 @@ import {
 import {
   normalizeJobFilters,
   normalizeJobPage,
+  type NormalizedJobFilters,
   type SearchParamValue,
 } from "@/lib/job-filter-utils";
+import {
+  getPublicSeasonBySlug,
+  listPublicJobsPageForSeason,
+} from "@/lib/public-data";
+import type { PublicJobRecord } from "@/lib/public-records";
 import { getPublicSeasonArchiveNote } from "@/lib/seasons";
-
-export const dynamic = "force-dynamic";
-const getSeason = cache(getSeasonBySlug);
 
 export async function generateMetadata({
   params,
@@ -32,9 +34,9 @@ export async function generateMetadata({
   params: Promise<{ year: string }>;
 }): Promise<Metadata> {
   const { year } = await params;
-  const season = await getSeason(year);
+  const season = await getPublicSeasonBySlug(year);
   if (!season) {
-    return { title: "Season not found" };
+    notFound();
   }
   return {
     title: season.name,
@@ -49,8 +51,21 @@ export default async function SeasonPage({
   params: Promise<{ year: string }>;
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
+  // Keep request-only filters out of the static shell. Missing seasons are
+  // rejected from blocking metadata before content streaming begins.
+  await connection();
+  return SeasonPageContent({ params, searchParams });
+}
+
+export async function SeasonPageContent({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ year: string }>;
+  searchParams: Promise<Record<string, SearchParamValue>>;
+}) {
   const [{ year }, rawSearchParams] = await Promise.all([params, searchParams]);
-  const season = await getSeason(year);
+  const season = await getPublicSeasonBySlug(year);
   if (!season) {
     notFound();
   }
@@ -58,19 +73,14 @@ export default async function SeasonPage({
   const filters = normalizeJobFilters(rawSearchParams);
   const page = normalizeJobPage(rawSearchParams.page);
   const archiveNote = getPublicSeasonArchiveNote(season);
-  const [{ jobs, totalCount }, currentUser] = await Promise.all([
-    listPublishedJobsPageForSeason(season.slug, filters, page),
-    getCurrentUser(),
-  ]);
+  const { jobs, totalCount } = await listPublicJobsPageForSeason(
+    season.slug,
+    filters,
+    page,
+  );
   if (page > 1 && jobs.length === 0) {
     notFound();
   }
-  const [trackedApplications, savedFilters] = currentUser
-    ? await Promise.all([
-        listTrackedPublicApplicationsForUser(currentUser.id),
-        listSavedJobFiltersForUser(currentUser.id),
-      ])
-    : [[], []];
   const basePath = `/seasons/${season.slug}`;
   const firstResult = jobs.length > 0 ? (page - 1) * publicJobsPageSize + 1 : 0;
   const lastResult = firstResult + jobs.length - 1;
@@ -131,22 +141,34 @@ export default async function SeasonPage({
           </Button>
         </div>
       </div>
-      <JobFilters
-        q={filters.q}
-        types={filters.types}
-        regions={filters.regions}
-        savedFilters={savedFilters}
-        canSave={Boolean(currentUser)}
-        basePath={basePath}
-      />
+      <Suspense
+        fallback={(
+          <JobFilters
+            q={filters.q}
+            types={filters.types}
+            regions={filters.regions}
+            basePath={basePath}
+          />
+        )}
+      >
+        <PersonalizedJobFilters filters={filters} basePath={basePath} />
+      </Suspense>
       <div className="mt-4">
-        <JobTable
-          jobs={jobs}
-          currentUser={currentUser}
-          trackedApplications={trackedApplications}
-          caption={`${season.name} openings`}
-          emptyState={emptyState}
-        />
+        <Suspense
+          fallback={(
+            <JobTable
+              jobs={jobs}
+              caption={`${season.name} openings`}
+              emptyState={emptyState}
+            />
+          )}
+        >
+          <PersonalizedJobTable
+            jobs={jobs}
+            caption={`${season.name} openings`}
+            emptyState={emptyState}
+          />
+        </Suspense>
         <JobPagination
           basePath={basePath}
           filters={filters}
@@ -156,6 +178,56 @@ export default async function SeasonPage({
         />
       </div>
     </main>
+  );
+}
+
+async function PersonalizedJobFilters({
+  filters,
+  basePath,
+}: {
+  filters: NormalizedJobFilters;
+  basePath: string;
+}) {
+  const currentUser = await getCurrentUser();
+  const savedFilters = currentUser
+    ? await listSavedJobFiltersForUser(currentUser.id)
+    : [];
+  return (
+    <JobFilters
+      q={filters.q}
+      types={filters.types}
+      regions={filters.regions}
+      savedFilters={savedFilters}
+      canSave={Boolean(currentUser)}
+      basePath={basePath}
+    />
+  );
+}
+
+async function PersonalizedJobTable({
+  jobs,
+  caption,
+  emptyState,
+}: {
+  jobs: PublicJobRecord[];
+  caption: string;
+  emptyState: JobTableEmptyState;
+}) {
+  const currentUser = await getCurrentUser();
+  const trackedApplications = currentUser
+    ? await listTrackedPublicApplicationsForUser(
+        currentUser.id,
+        jobs.map((job) => job.id),
+      )
+    : [];
+  return (
+    <JobTable
+      jobs={jobs}
+      currentUser={currentUser}
+      trackedApplications={trackedApplications}
+      caption={caption}
+      emptyState={emptyState}
+    />
   );
 }
 

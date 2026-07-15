@@ -1,16 +1,19 @@
 "use client";
 
 import { Columns3, TableProperties } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import type { MoveApplicationStatusResult } from "@/app/actions/applications";
-import { TrackerBoard } from "@/components/tracker-board";
 import { TrackerTable } from "@/components/tracker-table";
 import { Button } from "@/components/ui/button";
 import type { ApplicationRecord } from "@/lib/db/types";
-import type { ApplicationStatus } from "@/lib/domain";
+import type { ApplicationStatus } from "@/lib/domain-values";
 
 type TrackerViewMode = "board" | "table";
+
+const LazyTrackerBoard = lazy(() =>
+  import("@/components/tracker-board").then((module) => ({ default: module.TrackerBoard })),
+);
 
 type MoveApplicationStatus = (
   applicationId: string,
@@ -24,10 +27,7 @@ export function TrackerView({
   applications: ApplicationRecord[];
   onMoveStatus: MoveApplicationStatus;
 }) {
-  const [mode, setMode] = useState<TrackerViewMode>("board");
-  const boardStateKey = applications
-    .map((application) => `${application.id}:${application.status}:${application.updatedAt}`)
-    .join("|");
+  const [mode, setMode] = useState<TrackerViewMode>("table");
 
   return (
     <div className="grid gap-4">
@@ -57,7 +57,15 @@ export function TrackerView({
       </div>
 
       {mode === "board" ? (
-        <TrackerBoard key={boardStateKey} applications={applications} onMoveStatus={onMoveStatus} />
+        <Suspense
+          fallback={(
+            <div role="status" className="rounded-md border bg-card p-6 text-center text-sm text-muted-foreground">
+              Loading board…
+            </div>
+          )}
+        >
+          <LazyTrackerBoard applications={applications} onMoveStatus={onMoveStatus} />
+        </Suspense>
       ) : (
         <TrackerTable applications={applications} />
       )}

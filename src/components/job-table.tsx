@@ -61,136 +61,103 @@ export function JobTable({
 
   return (
     <div className="overflow-hidden rounded-md border bg-card">
-      <div data-testid="mobile-job-list" className="divide-y xl:hidden">
-        {jobs.map((job) => {
-          const trackedApplicationId = trackedApplicationByJobId.get(job.id);
-          return (
-            <article key={job.id} data-testid={`mobile-job-card-${job.id}`} className="grid gap-3 p-3">
-              <div className="min-w-0">
-                <h3>
-                  <Link
-                    href={`/jobs/${job.slug}`}
-                    className="line-clamp-2 text-sm font-semibold leading-5 text-foreground hover:underline"
-                  >
-                    {job.positionName}
-                  </Link>
-                </h3>
-                <p className="mt-1 text-sm font-medium leading-5">{job.university}</p>
-                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                  {job.schoolDepartment || "Department not specified"}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {job.type.map((type) => (
-                  <Badge key={type} variant="blue">
-                    {type}
-                  </Badge>
-                ))}
-                <Badge variant={job.tenureTrack === "tenure_track" ? "success" : "neutral"}>
-                  {titleize(job.tenureTrack)}
-                </Badge>
-              </div>
-
-              <dl className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <dt className="font-semibold uppercase text-muted-foreground">Region</dt>
-                  <dd className="mt-0.5">{job.region}</dd>
-                </div>
-                <div>
-                  <dt className="font-semibold uppercase text-muted-foreground">Deadline</dt>
-                  <dd className="mt-0.5">{formatDate(job.deadline)}</dd>
-                </div>
-              </dl>
-
-              {showTrackerAction ? (
-                <TrackerAction
-                  currentUser={currentUser}
-                  jobId={job.id}
-                  returnTo={`/jobs/${job.slug}`}
-                  trackedApplicationId={trackedApplicationId}
-                  className="w-full"
-                  buttonClassName="w-full"
-                />
-              ) : null}
-            </article>
-          );
-        })}
-      </div>
-
-      <div data-testid="desktop-job-table" className="hidden overflow-x-auto xl:block">
-        <Table className="min-w-[1120px] table-fixed">
-          <caption className="sr-only">{caption}</caption>
-          <colgroup>
-            <col className={showTrackerAction ? "w-[27%]" : "w-[31%]"} />
-            <col className={showTrackerAction ? "w-[27%]" : "w-[36%]"} />
-            <col className="w-[10%]" />
-            <col className={showTrackerAction ? "w-[12%]" : "w-[13%]"} />
-            <col className={showTrackerAction ? "w-[10%]" : "w-[10%]"} />
-            {showTrackerAction ? <col className="w-[14%]" /> : null}
-          </colgroup>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Position</TableHead>
-              <TableHead>Institution</TableHead>
-              <TableHead className="whitespace-nowrap">Region</TableHead>
-              <TableHead className="whitespace-nowrap">Track</TableHead>
-              <TableHead className="whitespace-nowrap">Deadline</TableHead>
-              {showTrackerAction ? (
-                <TableHead className="whitespace-nowrap text-right">My tracker</TableHead>
-              ) : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {jobs.map((job) => {
-              const trackedApplicationId = trackedApplicationByJobId.get(job.id);
-              return (
-                <TableRow key={job.id}>
-                  <TableCell>
-                    <Link href={`/jobs/${job.slug}`} className="font-medium text-foreground hover:underline">
+      <Table data-testid="job-list" className="block xl:table xl:min-w-[1120px] xl:table-fixed">
+        <caption className="sr-only">{caption}</caption>
+        <colgroup className="hidden xl:table-column-group">
+          <col className={showTrackerAction ? "w-[27%]" : "w-[31%]"} />
+          <col className={showTrackerAction ? "w-[27%]" : "w-[36%]"} />
+          <col className="w-[10%]" />
+          <col className={showTrackerAction ? "w-[12%]" : "w-[13%]"} />
+          <col className="w-[10%]" />
+          {showTrackerAction ? <col className="w-[14%]" /> : null}
+        </colgroup>
+        <TableHeader className="hidden xl:table-header-group">
+          <TableRow>
+            <TableHead>Position</TableHead>
+            <TableHead>Institution</TableHead>
+            <TableHead className="whitespace-nowrap">Region</TableHead>
+            <TableHead className="whitespace-nowrap">Track</TableHead>
+            <TableHead className="whitespace-nowrap">Deadline</TableHead>
+            {showTrackerAction ? (
+              <TableHead className="whitespace-nowrap text-right">My tracker</TableHead>
+            ) : null}
+          </TableRow>
+        </TableHeader>
+        <TableBody className="block divide-y xl:table-row-group xl:divide-y-0">
+          {jobs.map((job) => {
+            const trackedApplicationId = trackedApplicationByJobId.get(job.id);
+            return (
+              <TableRow
+                key={job.id}
+                data-testid={`job-row-${job.id}`}
+                className="grid gap-3 p-3 xl:table-row xl:p-0"
+              >
+                <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
+                  <h3>
+                    <Link
+                      href={`/jobs/${job.slug}`}
+                      className="line-clamp-2 text-sm font-semibold leading-5 text-foreground hover:underline xl:font-medium"
+                    >
                       {job.positionName}
                     </Link>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {job.type.map((type) => (
-                        <Badge key={type} variant="blue">
-                          {type}
-                        </Badge>
-                      ))}
-                    </div>
+                  </h3>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {job.type.map((type) => (
+                      <Badge key={type} variant="blue">
+                        {type}
+                      </Badge>
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
+                  <div className="font-medium">{job.university}</div>
+                  <div className="text-xs leading-5 text-muted-foreground xl:truncate">
+                    {job.schoolDepartment || "Department not specified"}
+                  </div>
+                </TableCell>
+                <ResponsiveTableCell label="Region">{job.region}</ResponsiveTableCell>
+                <ResponsiveTableCell label="Track">
+                  <Badge
+                    variant={job.tenureTrack === "tenure_track" ? "success" : "neutral"}
+                    className="whitespace-nowrap"
+                  >
+                    {titleize(job.tenureTrack)}
+                  </Badge>
+                </ResponsiveTableCell>
+                <ResponsiveTableCell label="Deadline">{formatDate(job.deadline)}</ResponsiveTableCell>
+                {showTrackerAction ? (
+                  <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2 xl:text-right">
+                    <TrackerAction
+                      currentUser={currentUser}
+                      jobId={job.id}
+                      returnTo={`/jobs/${job.slug}`}
+                      trackedApplicationId={trackedApplicationId}
+                      className="w-full xl:inline-flex xl:w-auto"
+                      buttonClassName="w-full xl:w-auto"
+                    />
                   </TableCell>
-                  <TableCell>
-                    <div className="font-medium">{job.university}</div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {job.schoolDepartment || "Department not specified"}
-                    </div>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{job.region}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <Badge
-                      variant={job.tenureTrack === "tenure_track" ? "success" : "neutral"}
-                      className="whitespace-nowrap"
-                    >
-                      {titleize(job.tenureTrack)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{formatDate(job.deadline)}</TableCell>
-                  {showTrackerAction ? (
-                    <TableCell className="whitespace-nowrap text-right">
-                      <TrackerAction
-                        currentUser={currentUser}
-                        jobId={job.id}
-                        returnTo={`/jobs/${job.slug}`}
-                        trackedApplicationId={trackedApplicationId}
-                      />
-                    </TableCell>
-                  ) : null}
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+                ) : null}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
     </div>
+  );
+}
+
+function ResponsiveTableCell({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <TableCell className="flex items-center justify-between gap-3 p-0 text-xs xl:table-cell xl:px-3 xl:py-2 xl:text-sm">
+      <span className="font-semibold uppercase text-muted-foreground xl:hidden">{label}: </span>
+      <span className="xl:whitespace-nowrap">{children}</span>
+    </TableCell>
   );
 }
 

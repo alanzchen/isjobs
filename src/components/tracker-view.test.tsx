@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TrackerView } from "@/components/tracker-view";
 import type { ApplicationRecord } from "@/lib/db/types";
 
 const dndKit = vi.hoisted(() => ({
+  mountCount: 0,
   providerProps: [] as Array<{
     onDragStart?: (event: DndKitEvent) => void;
     onDragOver?: (event: DndKitEvent) => void;
@@ -25,6 +26,9 @@ vi.mock("@dnd-kit/react", () => ({
     onDragOver?: (event: DndKitEvent) => void;
     onDragEnd?: (event: DndKitEvent) => void;
   }) => {
+    useEffect(() => {
+      dndKit.mountCount += 1;
+    }, []);
     dndKit.providerProps.push({ onDragStart, onDragOver, onDragEnd });
     return <div data-testid="dnd-kit-provider">{children}</div>;
   },
@@ -87,14 +91,27 @@ const successfulMove = vi.fn(async () => ({ ok: true as const }));
 
 describe("TrackerView", () => {
   beforeEach(() => {
+    dndKit.mountCount = 0;
     dndKit.providerProps.length = 0;
     successfulMove.mockClear();
   });
 
-  it("renders the kanban board by default with grouped lanes and exact status badges", () => {
+  it("renders the lightweight table by default without loading drag and drop", () => {
     render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
 
-    expect(screen.getByTestId("dnd-kit-provider")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("tracker-table")).toBeInTheDocument();
+    expect(screen.queryByTestId("dnd-kit-provider")).not.toBeInTheDocument();
+    expect(dndKit.mountCount).toBe(0);
+  });
+
+  it("loads the kanban board on demand with grouped lanes and exact status badges", async () => {
+    render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
+
+    expect(screen.queryByTestId("dnd-kit-provider")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    expect(await screen.findByTestId("dnd-kit-provider")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Watch" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Prepare" })).toBeInTheDocument();
@@ -121,19 +138,21 @@ describe("TrackerView", () => {
     expect(within(externalCard).getAllByText("Campus Visit")[0]).toBeInTheDocument();
   });
 
-  it("switches to the fallback table view", () => {
+  it("switches back to the table view", async () => {
     render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
     fireEvent.click(screen.getByRole("button", { name: "Table" }));
 
     expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("columnheader", { name: "Opportunity" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Deadline" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "High" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Priority:High" })).toBeInTheDocument();
 
-    const mobileList = screen.getByTestId("mobile-tracker-table-list");
-    expect(mobileList).toHaveClass("sm:hidden");
-    const publicCard = within(mobileList).getByTestId("mobile-tracker-table-card-app_public");
+    const trackerTable = screen.getByTestId("tracker-table");
+    expect(trackerTable).toHaveClass("block", "sm:table");
+    const publicCard = within(trackerTable).getByTestId("tracker-table-row-app_public");
     expect(within(publicCard).getByRole("link", { name: "Assistant Professor in Information Systems" })).toHaveAttribute(
       "href",
       "/dashboard/tracker/app_public",
@@ -149,6 +168,37 @@ describe("TrackerView", () => {
     );
   });
 
+  it("reconciles refreshed application props without remounting the board", async () => {
+    const { rerender } = render(
+      <TrackerView applications={applications} onMoveStatus={successfulMove} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
+    expect(dndKit.mountCount).toBe(1);
+
+    const refreshedApplications = applications.map((application) =>
+      application.id === "app_public"
+        ? {
+            ...application,
+            status: "applied" as const,
+            updatedAt: "2026-05-03T00:00:00.000Z",
+          }
+        : application,
+    );
+    rerender(
+      <TrackerView applications={refreshedApplications} onMoveStatus={successfulMove} />,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("combobox", {
+          name: /Change status for Assistant Professor in Information Systems/i,
+        }),
+      ).toHaveValue("applied");
+    });
+    expect(dndKit.mountCount).toBe(1);
+  });
+
   it("does not link archived database jobs to a public page that no longer resolves", () => {
     const archived = {
       ...applications[0],
@@ -157,8 +207,6 @@ describe("TrackerView", () => {
     };
     render(<TrackerView applications={[archived]} onMoveStatus={successfulMove} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Table" }));
-
     expect(screen.queryByRole("link", { name: "Public post" })).not.toBeInTheDocument();
     expect(screen.getAllByText("Public database").length).toBeGreaterThan(0);
   });
@@ -166,6 +214,8 @@ describe("TrackerView", () => {
   it("requires an explicit terminal status when a card is dropped into Closed", async () => {
     const onMoveStatus = vi.fn().mockResolvedValue({ ok: true });
     render(<TrackerView applications={applications} onMoveStatus={onMoveStatus} />);
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
 
     act(() => {
       dndKit.providerProps[0]?.onDragStart?.(createDndKitEvent("app_public"));
@@ -182,8 +232,10 @@ describe("TrackerView", () => {
     });
   });
 
-  it("shows a shadow drop preview while hovering a card over another lane", () => {
+  it("shows a shadow drop preview while hovering a card over another lane", async () => {
     render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
 
     act(() => {
       dndKit.providerProps[0]?.onDragStart?.(createDndKitEvent("app_public"));
@@ -204,6 +256,8 @@ describe("TrackerView", () => {
   it("rolls back only the affected card and announces rejected requests", async () => {
     const onMoveStatus = vi.fn().mockRejectedValue(new Error("network detail"));
     render(<TrackerView applications={applications} onMoveStatus={onMoveStatus} />);
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
 
     fireEvent.change(
       screen.getByRole("combobox", { name: /Change status for Assistant Professor in Information Systems/i }),

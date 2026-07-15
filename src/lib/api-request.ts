@@ -3,8 +3,68 @@ import { NextResponse } from "next/server";
 import { ApiError } from "@/lib/api-errors";
 import { getAppUrl } from "@/lib/app-url";
 import { uuidSchema } from "@/lib/domain";
+import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 
 const maximumJsonBytes = 128 * 1024;
+
+export const publicReadCacheControl = "public, s-maxage=60, stale-while-revalidate=300";
+export const defaultPrivateListLimit = 100;
+export const maximumPrivateListLimit = 200;
+export const maximumPrivateListOffset = 10_000;
+
+export function parseApiListPagination(searchParams: URLSearchParams): {
+  limit: number;
+  offset: number;
+} | undefined {
+  const rawLimit = searchParams.get("limit");
+  const rawOffset = searchParams.get("offset");
+  if (rawLimit === null && rawOffset === null) {
+    return undefined;
+  }
+
+  return {
+    limit: parseBoundedInteger(
+      rawLimit,
+      "limit",
+      1,
+      maximumPrivateListLimit,
+      defaultPrivateListLimit,
+    ),
+    offset: parseBoundedInteger(
+      rawOffset,
+      "offset",
+      0,
+      maximumPrivateListOffset,
+      0,
+    ),
+  };
+}
+
+function parseBoundedInteger(
+  rawValue: string | null,
+  label: string,
+  minimum: number,
+  maximum: number,
+  fallback: number,
+): number {
+  if (rawValue === null) return fallback;
+  if (!/^\d+$/.test(rawValue)) {
+    throw new ApiError(
+      422,
+      "validation_error",
+      `${label} must be an integer between ${minimum} and ${maximum}.`,
+    );
+  }
+  const value = Number(rawValue);
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new ApiError(
+      422,
+      "validation_error",
+      `${label} must be an integer between ${minimum} and ${maximum}.`,
+    );
+  }
+  return value;
+}
 
 export async function readJsonBody(request: Request): Promise<unknown> {
   const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
@@ -46,6 +106,27 @@ export function requireSameOrigin(request: Request): void {
 
 export function apiJson(data: unknown, init: ResponseInit = {}): NextResponse {
   const headers = new Headers(init.headers);
-  headers.set("cache-control", "no-store");
+  if (!headers.has("cache-control")) {
+    headers.set("cache-control", "no-store");
+  }
   return NextResponse.json(data, { ...init, headers });
+}
+
+export function publicApiJson(data: unknown, init: ResponseInit = {}): NextResponse {
+  const headers = new Headers(init.headers);
+  applyPublicCacheHeaders(headers, [publicJobsCacheTag]);
+  return apiJson(data, { ...init, headers });
+}
+
+export function publicCacheHeaders(cacheTags: readonly string[]): Headers {
+  const headers = new Headers();
+  applyPublicCacheHeaders(headers, cacheTags);
+  return headers;
+}
+
+function applyPublicCacheHeaders(headers: Headers, cacheTags: readonly string[]): void {
+  headers.set("cache-control", publicReadCacheControl);
+  if (cacheTags.length > 0) {
+    headers.set("vercel-cache-tag", cacheTags.join(","));
+  }
 }

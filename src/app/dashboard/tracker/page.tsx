@@ -1,22 +1,40 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Database, Plus } from "lucide-react";
+import { notFound } from "next/navigation";
 
 import { moveApplicationStatusAction } from "@/app/actions/applications";
+import { CollectionPagination } from "@/components/collection-pagination";
 import { TrackerView } from "@/components/tracker-view";
 import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
 import { listApplicationsForUser } from "@/lib/db/queries";
+import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Tracker",
   description: "Manage your private job-market application tracker.",
 };
 
-export default async function TrackerPage() {
+const trackerPageSize = 50;
+const maximumCollectionPage = 200;
+
+export default async function TrackerPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, SearchParamValue>>;
+}) {
   const user = await requirePageUser("/dashboard/tracker");
-  const applications = await listApplicationsForUser(user.id);
+  const page = normalizeJobPage((await searchParams).page);
+  if (page > maximumCollectionPage) notFound();
+  const pageRows = await listApplicationsForUser(user.id, {
+    notesPreviewLength: 500,
+    limit: trackerPageSize + 1,
+    offset: (page - 1) * trackerPageSize,
+  });
+  const hasNextPage = pageRows.length > trackerPageSize;
+  const applications = pageRows.slice(0, trackerPageSize);
+  if (page > 1 && applications.length === 0) notFound();
 
   return (
     <div className="grid gap-5">
@@ -44,6 +62,11 @@ export default async function TrackerPage() {
       </div>
 
       <TrackerView applications={applications} onMoveStatus={moveApplicationStatusAction} />
+      <CollectionPagination
+        basePath="/dashboard/tracker"
+        currentPage={page}
+        hasNextPage={hasNextPage}
+      />
     </div>
   );
 }

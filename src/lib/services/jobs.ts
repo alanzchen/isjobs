@@ -4,7 +4,6 @@ import { ApiError, notFoundError, validationApiError } from "@/lib/api-errors";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
-  getExistingJobIdentities,
   getJobById,
   getPublishedJobBySlug,
   getUniversityById,
@@ -84,7 +83,10 @@ export async function submitJobForActor(actor: PublicUser, input: unknown): Prom
     };
     const result = await createJobSubmission({
       actor: { id: actor.id, role: actor.role },
-      existingJobs: await getExistingJobIdentities(normalized.seasonId || null),
+      // The repository performs the authoritative duplicate check under a
+      // transaction-scoped season lock. Avoid scanning the same season once
+      // here and then again for the atomic recheck.
+      existingJobs: [],
       input: normalized,
     });
     const saved = await insertJobSubmission(result);

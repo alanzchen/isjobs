@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
 import type { ModerationActionState } from "@/lib/action-states";
@@ -10,7 +10,6 @@ import { getCurrentUser, requireModerator, requireUser } from "@/lib/auth";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
-  getExistingJobIdentities,
   insertApplication,
   insertJobSubmission,
   moderateJob,
@@ -21,6 +20,8 @@ import type {
   JobSubmissionFieldErrors,
   JobSubmissionValues,
 } from "@/lib/job-submission-state";
+import { publicJobsCacheTag } from "@/lib/public-cache-tags";
+import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { createJobSubmission, createPrivateJobApplicationDraft } from "@/lib/workflows";
 
 export async function submitJobAction(
@@ -75,10 +76,12 @@ export async function submitJobAction(
     } else {
       const result = await createJobSubmission({
         actor: user ? { id: user.id, role: user.role } : undefined,
-        existingJobs: await getExistingJobIdentities(parsed.data.seasonId || null),
+        existingJobs: [],
         input: parsed.data,
       });
       await insertJobSubmission(result);
+      updateTag(publicJobsCacheTag);
+      await invalidateVercelCdnTag(publicJobsCacheTag);
       revalidatePath("/");
       revalidatePath("/jobs");
       if (currentSeason) {
@@ -162,6 +165,8 @@ async function runModerationAction(
   }
 
   if (action !== "reject") {
+    updateTag(publicJobsCacheTag);
+    await invalidateVercelCdnTag(publicJobsCacheTag);
     revalidatePath("/");
     revalidatePath("/jobs");
   }

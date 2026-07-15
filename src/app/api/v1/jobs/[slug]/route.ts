@@ -1,9 +1,7 @@
 import { apiErrorResponse } from "@/lib/api-errors";
 import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
-import { apiJson } from "@/lib/api-request";
+import { publicApiJson } from "@/lib/api-request";
 import { getApiJobBySlug } from "@/lib/services/jobs";
-
-export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
@@ -12,7 +10,7 @@ export async function GET(request: Request, context: RouteContext) {
   if (originFailure) return originFailure;
   try {
     const job = await getApiJobBySlug((await context.params).slug);
-    return withApiCors(request, apiJson({ job }));
+    return withApiCors(request, publicApiJson({ job }));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));
   }

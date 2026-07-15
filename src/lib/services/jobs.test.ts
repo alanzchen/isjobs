@@ -6,7 +6,6 @@ import type { PublicJobRecord } from "@/lib/public-records";
 const mocks = vi.hoisted(() => ({
   findUniversityByNameOrAlias: vi.fn(),
   getCurrentSeason: vi.fn(),
-  getExistingJobIdentities: vi.fn(),
   getJobById: vi.fn(),
   getPublishedJobBySlug: vi.fn(),
   getUniversityById: vi.fn(),
@@ -22,7 +21,6 @@ vi.mock("@/lib/app-url", () => ({
 vi.mock("@/lib/db/queries", () => ({
   findUniversityByNameOrAlias: mocks.findUniversityByNameOrAlias,
   getCurrentSeason: mocks.getCurrentSeason,
-  getExistingJobIdentities: mocks.getExistingJobIdentities,
   getJobById: mocks.getJobById,
   getPublishedJobBySlug: mocks.getPublishedJobBySlug,
   getUniversityById: mocks.getUniversityById,
@@ -79,7 +77,6 @@ describe("job read service", () => {
       updatedAt: "2026-05-01T00:00:00.000Z",
     });
     mocks.findUniversityByNameOrAlias.mockResolvedValue(undefined);
-    mocks.getExistingJobIdentities.mockResolvedValue([]);
     mocks.insertJobSubmission.mockResolvedValue(publishedJob);
     mocks.getJobById.mockResolvedValue(publishedJob);
 
@@ -107,6 +104,7 @@ describe("job read service", () => {
         auditAction: "job.published.direct",
       }),
     );
+    expect(mocks.insertJobSubmission).toHaveBeenCalledTimes(1);
     expect(job).toMatchObject({
       status: "published",
       url: "https://example.edu/jobs/1",

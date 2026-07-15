@@ -27,7 +27,9 @@ describe("SiteHeader", () => {
     const trigger = screen.getByRole("button", { name: "Open menu" });
     fireEvent.click(trigger);
 
-    const menu = screen.getByRole("dialog", { name: "Site menu" });
+    expect(screen.getByRole("status")).toHaveTextContent("Opening menu…");
+    const menu = await screen.findByRole("dialog", { name: "Site menu" });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(menu).toHaveClass("sm:hidden");
     expect(within(menu).getByRole("link", { name: "2025 Jobs" })).toHaveAttribute(
       "href",
@@ -48,7 +50,7 @@ describe("SiteHeader", () => {
 
     fireEvent.click(trigger);
 
-    const reopenedMenu = screen.getByRole("dialog", { name: "Site menu" });
+    const reopenedMenu = await screen.findByRole("dialog", { name: "Site menu" });
     await waitFor(() => {
       expect(within(reopenedMenu).getByRole("button", { name: "Close menu" })).toHaveFocus();
     });

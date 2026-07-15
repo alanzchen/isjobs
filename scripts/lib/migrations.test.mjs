@@ -53,6 +53,28 @@ describe("migration manifest", () => {
     expect(sql).not.toContain("alter table passkey_credentials");
   });
 
+  it("adds query-path indexes without rewriting historical search migrations", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0009_query_performance.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("create schema if not exists extensions");
+    expect(sql).toContain("create extension if not exists pg_trgm with schema extensions");
+    expect(sql).toContain("set local search_path = public, extensions");
+    expect(sql).toContain("create index jobs_published_season_order_idx");
+    expect(sql).toContain("create index applications_user_created_idx");
+    expect(sql).toContain("create index application_events_application_occurred_id_idx");
+    expect(sql).toContain("create index sessions_expires_idx");
+    expect(sql).toContain("gin_trgm_ops");
+    expect(sql).not.toContain("drop index");
+    expect(sql).not.toContain("jobs_search_idx");
+  });
+
   it("includes the season-scoped Airtable history migration", async () => {
     const migrationsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../src/lib/db/migrations");
     const sql = await readFile(path.join(migrationsDirectory, "0003_airtable_history_import.sql"), "utf8");

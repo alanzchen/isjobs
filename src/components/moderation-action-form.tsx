@@ -32,12 +32,10 @@ const actionLabels = {
 export function ModerationActionForm({
   action,
   jobId,
-  mobile = false,
   initialState = initialModerationActionState,
 }: {
   action: ModerationAction;
   jobId: string;
-  mobile?: boolean;
   initialState?: ModerationActionState;
 }) {
   const [state, formAction] = useActionState(actionFunctions[action], initialState);
@@ -45,10 +43,10 @@ export function ModerationActionForm({
   return (
     <form
       action={formAction}
-      className={cn("grid gap-1", mobile && action === "archive" && "col-span-2")}
+      className={cn("grid gap-1", action === "archive" && "col-span-2 sm:col-span-1")}
     >
       <input type="hidden" name="jobId" value={jobId} />
-      <ModerationSubmitButton action={action} mobile={mobile} />
+      <ModerationSubmitButton action={action} />
       {state.message ? (
         <p
           role={state.status === "error" ? "alert" : "status"}
@@ -65,22 +63,16 @@ export function ModerationActionForm({
   );
 }
 
-function ModerationSubmitButton({
-  action,
-  mobile,
-}: {
-  action: ModerationAction;
-  mobile: boolean;
-}) {
+function ModerationSubmitButton({ action }: { action: ModerationAction }) {
   const { pending } = useFormStatus();
   const label = actionLabels[action];
-  const variant = action === "reject" || (action === "archive" && mobile) ? "outline" : action === "archive" ? "ghost" : "default";
+  const variant = action === "approve" ? "default" : "outline";
   return (
     <Button
       type="submit"
       size="sm"
       variant={variant}
-      className={mobile ? "w-full" : undefined}
+      className="w-full sm:w-auto"
       disabled={pending}
       aria-disabled={pending}
     >

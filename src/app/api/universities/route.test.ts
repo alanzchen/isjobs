@@ -23,6 +23,11 @@ describe("GET /api/universities", () => {
 
     const response = await GET(new Request("https://isjobs.test/api/universities?q=UMN"));
 
+    expect(response.headers.get("cache-control")).toBe(
+      "public, s-maxage=60, stale-while-revalidate=300",
+    );
+    expect(response.headers.get("vercel-cache-tag")).toBe("public-universities");
+
     expect(listUniversityOptions).toHaveBeenCalledWith("UMN");
     await expect(response.json()).resolves.toEqual({
       universities: [expect.objectContaining({

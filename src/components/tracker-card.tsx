@@ -5,7 +5,7 @@ import { GripVertical } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/select";
 import type { ApplicationRecord } from "@/lib/db/types";
-import { applicationStatuses, type ApplicationStatus } from "@/lib/domain";
+import { applicationStatuses, type ApplicationStatus } from "@/lib/domain-values";
 import { getApplicationOrganization, getApplicationTitle } from "@/lib/tracker-board";
 import { cn, formatDate, titleize } from "@/lib/utils";
 

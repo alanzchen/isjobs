@@ -4,8 +4,6 @@ import { NextResponse } from "next/server";
 
 import { getSql, hasDatabaseUrl } from "@/lib/db/client";
 
-export const dynamic = "force-dynamic";
-
 export async function GET() {
   if (!hasDatabaseUrl()) {
     return healthResponse({ status: "unavailable" }, 503);

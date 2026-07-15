@@ -1,8 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import HomePage from "@/app/page";
+import { HomePageContent } from "@/app/page";
 import type { SeasonRecord } from "@/lib/db/types";
+
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 
 vi.mock("@/components/job-table", () => ({
   JobTable: ({
@@ -25,10 +27,13 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/lib/db/queries", () => ({
-  getCurrentSeason: vi.fn(async () => season),
-  listCurrentSeasonPublishedJobs: vi.fn(async () => []),
-  listSeasons: vi.fn(async () => [season]),
   listTrackedPublicApplicationsForUser: vi.fn(async () => []),
+}));
+
+vi.mock("@/lib/public-data", () => ({
+  deferPublicDataToRequestWhenDatabaseUnavailable: vi.fn(async () => undefined),
+  listPublicHomepageJobs: vi.fn(async () => []),
+  listPublicSeasons: vi.fn(async () => [season]),
 }));
 
 const season: SeasonRecord = {
@@ -46,7 +51,7 @@ const season: SeasonRecord = {
 
 describe("HomePage", () => {
   it("uses the product name as the hero heading", async () => {
-    render(await HomePage());
+    render(await HomePageContent());
 
     expect(screen.getByRole("heading", { level: 1, name: "IS Jobs" })).toBeInTheDocument();
     expect(

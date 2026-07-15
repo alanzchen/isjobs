@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DashboardShell } from "@/components/dashboard-shell";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { PublicUser } from "@/lib/db/types";
 
@@ -44,5 +45,11 @@ describe("navigation and table semantics", () => {
     );
 
     expect(screen.getByRole("columnheader", { name: "Position" })).toHaveAttribute("scope", "col");
+  });
+
+  it("renders badges as inline elements", () => {
+    render(<Badge>Published</Badge>);
+
+    expect(screen.getByText("Published").tagName).toBe("SPAN");
   });
 });

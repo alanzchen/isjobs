@@ -1,10 +1,13 @@
 import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
-import { apiJson, parseUuid, readJsonBody } from "@/lib/api-request";
+import {
+  apiJson,
+  parseApiListPagination,
+  parseUuid,
+  readJsonBody,
+} from "@/lib/api-request";
 import { createTrackerEvent, listTrackerEvents } from "@/lib/services/tracker";
-
-export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -14,11 +17,15 @@ export async function GET(request: Request, context: RouteContext) {
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "tracker:read");
-    const events = await listTrackerEvents(
-      principal.user.id,
-      parseUuid((await context.params).id, "Application"),
+    const pagination = parseApiListPagination(new URL(request.url).searchParams);
+    const applicationId = parseUuid((await context.params).id, "Application");
+    const events = pagination
+      ? await listTrackerEvents(principal.user.id, applicationId, pagination)
+      : await listTrackerEvents(principal.user.id, applicationId);
+    return withApiCors(
+      request,
+      apiJson({ events, count: events.length, ...(pagination ?? {}) }),
     );
-    return withApiCors(request, apiJson({ events, count: events.length }));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));
   }

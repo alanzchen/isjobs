@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
 import { approveOAuthAction, denyOAuthAction } from "@/app/actions/oauth";
 import { Button } from "@/components/ui/button";
@@ -11,13 +12,22 @@ import {
   validateAuthorizationRequest,
 } from "@/lib/oauth";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Authorize application",
   description: "Review an OAuth request for IS Jobs.",
 };
 
 export default async function OAuthAuthorizePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // Authorization parameters and the signed-in user are request-scoped.
+  await connection();
+  return OAuthAuthorizeContent({ searchParams });
+}
+
+export async function OAuthAuthorizeContent({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

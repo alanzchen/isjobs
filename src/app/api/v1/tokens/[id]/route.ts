@@ -3,8 +3,6 @@ import { parseUuid, requireSameOrigin } from "@/lib/api-request";
 import { getCurrentUser } from "@/lib/auth";
 import { revokeApiToken } from "@/lib/db/queries";
 
-export const dynamic = "force-dynamic";
-
 export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },

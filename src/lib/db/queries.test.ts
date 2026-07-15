@@ -86,11 +86,12 @@ describe("db queries", () => {
     expect(call.query).toContain("limit");
     expect(call.query).toContain("order by jobs.deadline nulls last, jobs.created_at desc, jobs.id");
     expect(call.query).toContain("offset");
+    expect(call.query).not.toContain("jobs.*");
     expect(call.values.slice(-2)).toEqual([25, 75]);
   });
 
   it("pages a filtered season query and returns the total match count", async () => {
-    db.rowQueue = [[makeJobRow({ total_count: 620 })]];
+    db.rowQueue = [[{ total_count: 620 }], [makeJobRow()]];
     const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
 
     await expect(
@@ -101,8 +102,13 @@ describe("db queries", () => {
       ),
     ).resolves.toMatchObject({ totalCount: 620, jobs: [{ id: "job_1" }] });
 
-    const call = db.calls[0];
-    expect(call.query).toContain("count(*) over()");
+    expect(db.calls).toHaveLength(2);
+    const countCall = db.calls.find((call) => call.query.includes("select count(*)"));
+    const pageCall = db.calls.find((call) => call.query.includes("order by jobs.deadline"));
+    expect(countCall?.query).not.toContain("jobs.*");
+    expect(countCall?.query).not.toContain("count(*) over()");
+    expect(pageCall).toBeDefined();
+    const call = pageCall!;
     for (let index = 1; index <= 6; index += 1) {
       expect(call.query).toContain(`coalesce(jobs.job_types[${index}], '')`);
     }
@@ -113,6 +119,7 @@ describe("db queries", () => {
     );
     expect(call.query).toContain("limit");
     expect(call.query).toContain("offset");
+    expect(call.query).not.toContain("jobs.*");
     expect(call.values.slice(-2)).toEqual([50, 50]);
   });
 
@@ -151,6 +158,37 @@ describe("db queries", () => {
     ]) {
       expect(migration).toContain(`update ${table}\nset scopes = array_append(scopes, 'jobs:read')`);
     }
+  });
+
+  it("adds indexes aligned with the public, tracker, autocomplete, and foreign-key hot paths", async () => {
+    const migration = await readFile(
+      path.join(process.cwd(), "src/lib/db/migrations/0009_query_performance.sql"),
+      "utf8",
+    );
+
+    expect(migration).toContain("create extension if not exists pg_trgm");
+    expect(migration).toContain("set local search_path = public, extensions");
+    expect(migration).toContain("jobs_published_season_order_idx");
+    expect(migration).toContain("where status = 'published'");
+    expect(migration).toContain("jobs_moderation_created_idx");
+    expect(migration).toContain("applications_user_created_idx");
+    expect(migration).toContain("application_events_application_occurred_id_idx");
+    expect(migration).toContain("universities_autocomplete_trgm_idx");
+    expect(migration).toContain("gin_trgm_ops");
+    expect(migration).toContain("sessions_expires_idx");
+    expect(migration).toContain("applications_job_idx");
+    expect(migration).toContain("oauth_refresh_tokens_user_idx");
+    const normalizedMigration = migration.replace(/\s+/g, " ");
+    expect(normalizedMigration).toContain("on jobs (created_at desc, id desc)");
+    expect(normalizedMigration).toContain(
+      "on jobs (submitted_by, created_at desc, id desc)",
+    );
+    expect(normalizedMigration).toContain(
+      "on applications (user_id, created_at desc, id desc)",
+    );
+    expect(normalizedMigration).toContain(
+      "on application_events (application_id, occurred_at desc, id desc)",
+    );
   });
 
   it("counts filtered sample jobs before slicing without querying SQL", async () => {
@@ -202,8 +240,33 @@ describe("db queries", () => {
     ]);
 
     expect(db.calls[0].query).toContain("jobs.season_id is not distinct from");
+    expect(db.calls[0].query).not.toContain("jobs.*");
+    expect(db.calls[0].query).not.toContain("join seasons");
+    expect(db.calls[0].query).toContain(
+      "coalesce(universities.name, jobs.university) as university",
+    );
+    expect(db.calls[0].query).toContain("left join universities");
     expect(db.calls[0].query).not.toContain("5000");
     expect(db.calls[0].values).toContain("season_2026");
+  });
+
+  it("uses deterministic timestamp and ID ordering for paginated private collections", async () => {
+    db.rowQueue = [[], [], []];
+    const {
+      listApplicationEvents,
+      listModerationJobs,
+      listSubmittedJobsForUser,
+    } = await import("@/lib/db/queries");
+
+    await listModerationJobs(makeUser({ role: "moderator" }), { limit: 51 });
+    await listSubmittedJobsForUser("user_1", { limit: 51 });
+    await listApplicationEvents("app_1", "user_1", { limit: 51 });
+
+    expect(db.calls[0].query).toContain("order by jobs.created_at desc, jobs.id desc");
+    expect(db.calls[1].query).toContain("order by jobs.created_at desc, jobs.id desc");
+    expect(db.calls[2].query).toContain(
+      "order by application_events.occurred_at desc, application_events.id desc",
+    );
   });
 
   it("locks and rechecks the candidate season in the transaction before inserting", async () => {
@@ -354,6 +417,9 @@ describe("db queries", () => {
     ).resolves.toBe(false);
 
     expect(db.calls[0].query).toContain("insert into auth_rate_limits");
+    expect(db.calls[0].query).toContain("stale_rate_limits");
+    expect(db.calls[0].query).toContain("limit");
+    expect(db.calls[0].query).toContain("for update skip locked");
     expect(db.calls[0].query).toContain("on conflict (rate_key) do update");
     expect(db.calls[0].query).toContain("returning attempt_count <=");
   });
@@ -458,8 +524,47 @@ describe("db queries", () => {
     expect(db.calls[0].values).toEqual(["token-hash", "authentication"]);
   });
 
-  it("resolves only active API tokens and throttles last-used writes", async () => {
-    db.rowQueue = [[makeApiTokenRow()], []];
+  it("stores WebAuthn challenges with bounded, skip-locked expiry cleanup", async () => {
+    db.rowQueue = [[]];
+    const { storeWebAuthnChallenge } = await import("@/lib/db/queries");
+
+    await storeWebAuthnChallenge({
+      tokenHash: "token-hash",
+      challenge: "challenge-value",
+      ceremony: "authentication",
+      pendingUserId: null,
+      pendingName: null,
+      returnTo: "/dashboard",
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    });
+
+    expect(db.beginCalls).toBe(0);
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("insert into webauthn_challenges");
+    expect(db.calls[0].query).toContain("delete from webauthn_challenges");
+    expect(db.calls[0].query).toContain("limit");
+    expect(db.calls[0].query).toContain("for update skip locked");
+  });
+
+  it("creates a session with bounded, skip-locked expiry cleanup", async () => {
+    db.rowQueue = [[]];
+    const { createSession } = await import("@/lib/db/queries");
+
+    await createSession({
+      userId: "user_1",
+      tokenHash: "session-token-hash",
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    });
+
+    expect(db.beginCalls).toBe(0);
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("delete from sessions");
+    expect(db.calls[0].query).toContain("insert into sessions");
+    expect(db.calls[0].query).toContain("for update skip locked");
+  });
+
+  it("resolves active API tokens and throttles last-used writes in one round trip", async () => {
+    db.rowQueue = [[makeApiTokenRow()]];
     const { findApiTokenByHash } = await import("@/lib/db/queries");
 
     await expect(findApiTokenByHash("a".repeat(64))).resolves.toMatchObject({
@@ -469,10 +574,12 @@ describe("db queries", () => {
       user: { id: "user_1", role: "member" },
     });
 
-    expect(db.beginCalls).toBe(1);
+    expect(db.beginCalls).toBe(0);
+    expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("api_tokens.revoked_at is null");
     expect(db.calls[0].query).toContain("api_tokens.expires_at > now()");
-    expect(db.calls[1].query).toContain("last_used_at < now() - interval '5 minutes'");
+    expect(db.calls[0].query).toContain("last_used_at < now() - interval '5 minutes'");
+    expect(db.calls[0].query).toContain("touched_token");
   });
 
   it("lists personal tokens and one representative per OAuth grant family", async () => {
@@ -493,8 +600,7 @@ describe("db queries", () => {
     await expect(listApiTokensForUser("user_1")).resolves.toHaveLength(2);
     expect(db.calls[0].query).toContain("distinct on (credential_key)");
     expect(db.calls[0].query).toContain("oauth_refresh_family_id::text");
-    expect(db.calls[0].query).toContain("max(oauth_refresh_tokens.expires_at)");
-    expect(db.calls[0].query).toContain("min(oauth_refresh_tokens.created_at)");
+    expect(db.calls[0].query).not.toContain("oauth_refresh_tokens");
     expect(db.calls[0].query).not.toContain("token_kind = 'personal'");
   });
 
@@ -570,6 +676,79 @@ describe("db queries", () => {
     }
   });
 
+  it("filters and paginates tracker applications in SQL", async () => {
+    db.rowQueue = [[makeApplicationRow({ status: "interview" })]];
+    const { listApplicationsForUser } = await import("@/lib/db/queries");
+
+    await expect(
+      listApplicationsForUser("user_1", {
+        statuses: ["interview", "campus_visit"],
+        notesPreviewLength: 500,
+        limit: 25,
+        offset: 50,
+      }),
+    ).resolves.toHaveLength(1);
+
+    expect(db.calls[0].query).toContain("applications.status = any");
+    expect(db.calls[0].query).toContain("left(applications.notes");
+    expect(db.calls[0].query).not.toContain("applications.*");
+    expect(db.calls[0].query).toContain(
+      "order by applications.created_at desc, applications.id desc",
+    );
+    expect(db.calls[0].query).toContain("limit");
+    expect(db.calls[0].query).toContain("offset");
+    expect(db.calls[0].values).toEqual(
+      expect.arrayContaining([
+        ["interview", "campus_visit"],
+        500,
+        25,
+        50,
+      ]),
+    );
+  });
+
+  it("uses count-only queries for dashboard totals", async () => {
+    db.rowQueue = [[{ count: 7 }], [{ count: 3 }]];
+    const { countApplicationsForUser, countSubmittedJobsForUser } = await import("@/lib/db/queries");
+
+    await expect(countApplicationsForUser("user_1")).resolves.toBe(7);
+    await expect(countSubmittedJobsForUser("user_1")).resolves.toBe(3);
+
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls.every((call) => call.query.includes("count(*)"))).toBe(true);
+    expect(db.calls.every((call) => !call.query.includes("join"))).toBe(true);
+  });
+
+  it("scopes tracked application pairs to the visible public jobs", async () => {
+    db.rowQueue = [[{ job_id: "550e8400-e29b-41d4-a716-446655440002", id: "app_1" }]];
+    const { listTrackedPublicApplicationsForUser } = await import("@/lib/db/queries");
+    const jobIds = ["550e8400-e29b-41d4-a716-446655440002"];
+
+    await expect(listTrackedPublicApplicationsForUser("user_1", jobIds)).resolves.toEqual([
+      { jobId: jobIds[0], applicationId: "app_1" },
+    ]);
+    expect(db.calls[0].query).toContain("job_id = any");
+    expect(db.calls[0].values).toContainEqual(jobIds);
+  });
+
+  it("distinguishes an empty owned timeline from a missing application in one query", async () => {
+    db.rowQueue = [[{ id: null, owner_application_id: "app_1" }], []];
+    const { listOwnedApplicationEvents } = await import("@/lib/db/queries");
+
+    await expect(
+      listOwnedApplicationEvents("app_1", "user_1", { limit: 20, offset: 0 }),
+    ).resolves.toEqual([]);
+    await expect(
+      listOwnedApplicationEvents("missing", "user_1", { limit: 20, offset: 0 }),
+    ).resolves.toBeUndefined();
+
+    expect(db.calls[0].query).toContain("left join lateral");
+    expect(db.calls[0].query).toContain("applications.user_id =");
+    expect(db.calls[0].query).toContain(
+      "order by application_events.occurred_at desc, application_events.id desc",
+    );
+  });
+
   it("checks tracker ownership before inserting an event", async () => {
     db.rowQueue = [
       [{ id: "app_1" }],
@@ -615,6 +794,29 @@ describe("db queries", () => {
     expect(db.calls[1].query).toContain("replaced_by_hash");
     expect(db.calls[2].query).toContain("insert into api_tokens");
     expect(db.calls[3].query).toContain("insert into oauth_refresh_tokens");
+  });
+
+  it("stores OAuth authorization codes with bounded, skip-locked expiry cleanup", async () => {
+    db.rowQueue = [[]];
+    const { insertOAuthAuthorizationCode } = await import("@/lib/db/queries");
+
+    await insertOAuthAuthorizationCode({
+      codeHash: "a".repeat(64),
+      clientId: "isj_client_1234567890abcdef",
+      userId: "user_1",
+      redirectUri: "http://127.0.0.1/callback",
+      codeChallenge: "b".repeat(43),
+      scopes: ["tracker:read"],
+      resource: "https://isjobs.test/mcp",
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    });
+
+    expect(db.beginCalls).toBe(0);
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("insert into oauth_authorization_codes");
+    expect(db.calls[0].query).toContain("delete from oauth_authorization_codes");
+    expect(db.calls[0].query).toContain("limit");
+    expect(db.calls[0].query).toContain("for update skip locked");
   });
 
   it("validates and consumes an authorization code atomically with token issuance", async () => {

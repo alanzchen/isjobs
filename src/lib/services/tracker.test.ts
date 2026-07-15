@@ -8,7 +8,7 @@ const queries = vi.hoisted(() => ({
   getApplicationForUser: vi.fn(),
   insertApplication: vi.fn(),
   insertApplicationEventForUser: vi.fn(),
-  listApplicationEvents: vi.fn(),
+  listOwnedApplicationEvents: vi.fn(),
   listApplicationsForUser: vi.fn(),
   updateApplicationForUser: vi.fn(),
 }));
@@ -19,6 +19,7 @@ import {
   createTrackerApplication,
   listTrackerApplications,
   listTrackerEvents,
+  updateTrackerApplication,
 } from "@/lib/services/tracker";
 
 const actor = {
@@ -81,7 +82,7 @@ describe("tracker service creation boundaries", () => {
 
     const applications = await listTrackerApplications(actor.id);
 
-    expect(queries.listApplicationsForUser).toHaveBeenCalledWith(actor.id);
+    expect(queries.listApplicationsForUser).toHaveBeenCalledWith(actor.id, {});
     expect(applications[0]).toMatchObject({
       permalink: "https://isjobs.example/dashboard/tracker/application%2Fid%20with%20spaces",
       jobPermalink: "https://isjobs.example/jobs/faculty%20role%2F2026",
@@ -120,17 +121,68 @@ describe("tracker service creation boundaries", () => {
   it("adds the owner-scoped application link to tracker events", async () => {
     const application = makeApplication({ id: "application/id" });
     const event = makeEvent({ applicationId: application.id });
-    queries.getApplicationForUser.mockResolvedValueOnce(application);
-    queries.listApplicationEvents.mockResolvedValueOnce([event]);
+    queries.listOwnedApplicationEvents.mockResolvedValueOnce([event]);
 
     const [result] = await listTrackerEvents(actor.id, application.id);
 
-    expect(queries.getApplicationForUser).toHaveBeenCalledWith(application.id, actor.id);
-    expect(queries.listApplicationEvents).toHaveBeenCalledWith(application.id, actor.id);
+    expect(queries.getApplicationForUser).not.toHaveBeenCalled();
+    expect(queries.listOwnedApplicationEvents).toHaveBeenCalledWith(
+      application.id,
+      actor.id,
+      {},
+    );
     expect(result).toEqual({
       ...event,
       applicationPermalink: "https://isjobs.example/dashboard/tracker/application%2Fid",
     });
+  });
+
+  it("passes status and pagination filters through to the repository", async () => {
+    queries.listApplicationsForUser.mockResolvedValueOnce([]);
+
+    await listTrackerApplications(actor.id, {
+      statuses: ["interview", "campus_visit"],
+      limit: 25,
+      offset: 50,
+    });
+
+    expect(queries.listApplicationsForUser).toHaveBeenCalledWith(actor.id, {
+      statuses: ["interview", "campus_visit"],
+      limit: 25,
+      offset: 50,
+    });
+  });
+
+  it("returns the repository's complete updated record without redundant reads", async () => {
+    const updated = makeApplication({ priority: "high", notes: "Updated" });
+    queries.updateApplicationForUser.mockResolvedValueOnce(updated);
+
+    await expect(
+      updateTrackerApplication(actor, updated.id, { priority: "high", notes: "Updated" }),
+    ).resolves.toMatchObject({ priority: "high", notes: "Updated" });
+
+    expect(queries.updateApplicationForUser).toHaveBeenCalledOnce();
+    expect(queries.getApplicationForUser).not.toHaveBeenCalled();
+  });
+
+  it("preserves tracker patch validation errors from the locked repository read", async () => {
+    queries.updateApplicationForUser.mockRejectedValueOnce(
+      new Error("Public-job title, organization, and URL are managed by the public job record."),
+    );
+
+    await expect(
+      updateTrackerApplication(actor, jobId, { externalTitle: "Private title" }),
+    ).rejects.toMatchObject({ status: 422, code: "validation_error" });
+  });
+
+  it("returns not found when the owner-scoped event query finds no application", async () => {
+    queries.listOwnedApplicationEvents.mockResolvedValueOnce(undefined);
+
+    await expect(listTrackerEvents(actor.id, "missing")).rejects.toMatchObject({
+      status: 404,
+      code: "not_found",
+    });
+    expect(queries.getApplicationForUser).not.toHaveBeenCalled();
   });
 });
 

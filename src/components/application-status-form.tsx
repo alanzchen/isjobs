@@ -15,7 +15,7 @@ import {
   initialApplicationStatusActionState,
   type ApplicationStatusActionState,
 } from "@/lib/action-states";
-import { applicationStatuses, type ApplicationStatus } from "@/lib/domain";
+import { applicationStatuses, type ApplicationStatus } from "@/lib/domain-values";
 import { titleize } from "@/lib/utils";
 
 export function ApplicationStatusForm({

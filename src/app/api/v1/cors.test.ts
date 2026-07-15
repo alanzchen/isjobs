@@ -32,9 +32,10 @@ vi.mock("@/lib/services/tracker", () => ({
   deleteTrackerApplication: vi.fn(),
   getTrackerApplication: vi.fn(),
   listTrackerApplications: vi.fn(async () => []),
-  listTrackerEvents: vi.fn(),
+  listTrackerEvents: vi.fn(async () => []),
   updateTrackerApplication: vi.fn(),
 }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 
 import {
   GET as getJobs,
@@ -46,13 +47,16 @@ import {
   OPTIONS as optionsTrackerApplications,
 } from "@/app/api/v1/tracker/applications/route";
 import { OPTIONS as optionsTrackerApplication } from "@/app/api/v1/tracker/applications/[id]/route";
+import { GET as getTrackerEvents } from "@/app/api/v1/tracker/applications/[id]/events/route";
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { ApiError } from "@/lib/api-errors";
 import { listApiJobs, submitJobForActor } from "@/lib/services/jobs";
-import { listTrackerApplications } from "@/lib/services/tracker";
+import { listTrackerApplications, listTrackerEvents } from "@/lib/services/tracker";
+import { revalidateTag } from "next/cache";
 
 const allowedOrigin = "https://browser-client.example";
 const foreignOrigin = "https://foreign.example";
+const applicationId = "550e8400-e29b-41d4-a716-446655440030";
 
 describe("REST API browser CORS", () => {
   beforeEach(() => {
@@ -136,7 +140,26 @@ describe("REST API browser CORS", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("access-control-allow-origin")).toBe(allowedOrigin);
     expect(response.headers.get("vary")).toContain("Origin");
+    expect(response.headers.get("cache-control")).toBe(
+      "public, s-maxage=60, stale-while-revalidate=300",
+    );
+    expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs");
     expect(listApiJobs).toHaveBeenCalledWith({ limit: 50, offset: 0 });
+  });
+
+  it("expires cached public jobs after an API submission", async () => {
+    vi.mocked(submitJobForActor).mockResolvedValue({ id: "job_1" } as never);
+
+    const response = await postJob(
+      new Request("https://isjobs.test/api/v1/jobs", {
+        method: "POST",
+        headers: { origin: allowedOrigin, "content-type": "application/json" },
+        body: JSON.stringify({ positionName: "Synthetic job" }),
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
   });
 
   it("adds the configured Origin to tracker bearer-auth errors", async () => {
@@ -155,6 +178,104 @@ describe("REST API browser CORS", () => {
     );
     expect(response.headers.get("access-control-expose-headers")).toContain("WWW-Authenticate");
     expect(authenticateApiRequest).toHaveBeenCalledOnce();
+    expect(listTrackerApplications).not.toHaveBeenCalled();
+  });
+
+  it("pushes tracker filters and bounded pagination into the service query", async () => {
+    const response = await getTrackerApplications(
+      new Request(
+        "https://isjobs.test/api/v1/tracker/applications?status=applied&limit=25&offset=50",
+        { headers: { origin: allowedOrigin } },
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      applications: [],
+      count: 0,
+      limit: 25,
+      offset: 50,
+    });
+    expect(listTrackerApplications).toHaveBeenCalledWith("user_1", {
+      statuses: ["applied"],
+      limit: 25,
+      offset: 50,
+    });
+  });
+
+  it("preserves the unpaginated tracker response when pagination is omitted", async () => {
+    const response = await getTrackerApplications(
+      new Request("https://isjobs.test/api/v1/tracker/applications", {
+        headers: { origin: allowedOrigin },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ applications: [], count: 0 });
+    expect(listTrackerApplications).toHaveBeenCalledWith("user_1");
+  });
+
+  it("fills the missing tracker pagination field after a client opts in", async () => {
+    const response = await getTrackerApplications(
+      new Request("https://isjobs.test/api/v1/tracker/applications?offset=25", {
+        headers: { origin: allowedOrigin },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      applications: [],
+      count: 0,
+      limit: 100,
+      offset: 25,
+    });
+    expect(listTrackerApplications).toHaveBeenCalledWith("user_1", {
+      limit: 100,
+      offset: 25,
+    });
+  });
+
+  it("preserves unpaginated events and adds metadata to requested pages", async () => {
+    const unpaginatedResponse = await getTrackerEvents(
+      new Request(`https://isjobs.test/api/v1/tracker/applications/${applicationId}/events`, {
+        headers: { origin: allowedOrigin },
+      }),
+      { params: Promise.resolve({ id: applicationId }) },
+    );
+
+    expect(unpaginatedResponse.status).toBe(200);
+    await expect(unpaginatedResponse.json()).resolves.toEqual({ events: [], count: 0 });
+    expect(listTrackerEvents).toHaveBeenLastCalledWith("user_1", applicationId);
+
+    const paginatedResponse = await getTrackerEvents(
+      new Request(
+        `https://isjobs.test/api/v1/tracker/applications/${applicationId}/events?limit=25`,
+        { headers: { origin: allowedOrigin } },
+      ),
+      { params: Promise.resolve({ id: applicationId }) },
+    );
+
+    expect(paginatedResponse.status).toBe(200);
+    await expect(paginatedResponse.json()).resolves.toEqual({
+      events: [],
+      count: 0,
+      limit: 25,
+      offset: 0,
+    });
+    expect(listTrackerEvents).toHaveBeenLastCalledWith("user_1", applicationId, {
+      limit: 25,
+      offset: 0,
+    });
+  });
+
+  it("rejects invalid tracker pagination before service work", async () => {
+    const response = await getTrackerApplications(
+      new Request("https://isjobs.test/api/v1/tracker/applications?limit=1000", {
+        headers: { origin: allowedOrigin },
+      }),
+    );
+
+    expect(response.status).toBe(422);
     expect(listTrackerApplications).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { GET, dynamic } from "@/app/openapi.json/route";
+import { GET } from "@/app/openapi.json/route";
 import { getOpenApiDocument } from "@/lib/openapi";
 
 const document = {
@@ -23,7 +23,6 @@ describe("GET /openapi.json", () => {
       }),
     );
 
-    expect(dynamic).toBe("force-dynamic");
     expect(getOpenApiDocument).toHaveBeenCalledOnce();
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");

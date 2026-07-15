@@ -36,4 +36,16 @@ describe("Next configuration", () => {
 
     expect(nextConfig.experimental?.appNewScrollHandler).toBe(true);
   });
+
+  it("enables Cache Components for partial prerendering", async () => {
+    const nextConfig = await loadNextConfig("production");
+
+    expect(nextConfig.cacheComponents).toBe(true);
+  });
+
+  it("blocks on metadata so metadata redirects and 404s retain their status", async () => {
+    const nextConfig = await loadNextConfig("production");
+
+    expect(nextConfig.htmlLimitedBots).toEqual(/.*/);
+  });
 });

@@ -17,7 +17,7 @@ import type { MoveApplicationStatusResult } from "@/app/actions/applications";
 import { TrackerCard } from "@/components/tracker-card";
 import { Button } from "@/components/ui/button";
 import type { ApplicationRecord } from "@/lib/db/types";
-import type { ApplicationStatus } from "@/lib/domain";
+import type { ApplicationStatus } from "@/lib/domain-values";
 import {
   getApplicationTitle,
   getDefaultStatusForLane,
@@ -48,6 +48,7 @@ export function TrackerBoard({
   onMoveStatus: MoveApplicationStatus;
 }) {
   const [applications, setApplications] = useState(initialApplications);
+  const [sourceApplications, setSourceApplications] = useState(initialApplications);
   const [activeApplicationId, setActiveApplicationId] = useState<string | null>(null);
   const [hoverLaneId, setHoverLaneId] = useState<TrackerLaneId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,22 +56,23 @@ export function TrackerBoard({
   const [pendingApplicationIds, setPendingApplicationIds] = useState<Set<string>>(() => new Set());
   const [isPending, startTransition] = useTransition();
 
+  if (!haveSameApplicationVersions(sourceApplications, initialApplications)) {
+    setSourceApplications(initialApplications);
+    setApplications(initialApplications);
+  }
+
   const applicationsByLane = useMemo(() => {
-    return trackerLanes.reduce<Record<TrackerLaneId, ApplicationRecord[]>>(
-      (groups, lane) => {
-        groups[lane.id] = applications.filter(
-          (application) => getLaneForApplicationStatus(application.status).id === lane.id,
-        );
-        return groups;
-      },
-      {
-        watch: [],
-        prepare: [],
-        submitted: [],
-        interview: [],
-        closed: [],
-      },
-    );
+    const groups: Record<TrackerLaneId, ApplicationRecord[]> = {
+      watch: [],
+      prepare: [],
+      submitted: [],
+      interview: [],
+      closed: [],
+    };
+    for (const application of applications) {
+      groups[getLaneForApplicationStatus(application.status).id].push(application);
+    }
+    return groups;
   }, [applications]);
 
   const activeApplication = activeApplicationId
@@ -372,6 +374,23 @@ function toApplicationId(id: unknown): string | null {
     return null;
   }
   return String(id);
+}
+
+function haveSameApplicationVersions(
+  currentApplications: ApplicationRecord[],
+  nextApplications: ApplicationRecord[],
+): boolean {
+  return (
+    currentApplications.length === nextApplications.length &&
+    currentApplications.every((application, index) => {
+      const nextApplication = nextApplications[index];
+      return (
+        nextApplication?.id === application.id &&
+        nextApplication.status === application.status &&
+        nextApplication.updatedAt === application.updatedAt
+      );
+    })
+  );
 }
 
 function toLaneId(id: unknown): TrackerLaneId | null {

@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import SeasonPage, { generateMetadata } from "@/app/seasons/[year]/page";
-import * as queries from "@/lib/db/queries";
+import { generateMetadata, SeasonPageContent } from "@/app/seasons/[year]/page";
+import * as publicData from "@/lib/public-data";
 import type { SeasonRecord } from "@/lib/db/types";
 import type { NormalizedJobFilters } from "@/lib/job-filter-utils";
 import type { PublicJobRecord } from "@/lib/public-records";
@@ -59,16 +59,24 @@ vi.mock("@/components/job-pagination", () => ({
   ),
 }));
 
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
+
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/lib/db/queries", () => ({
-  getSeasonBySlug: vi.fn(async () => season),
-  listPublishedJobsPageForSeason: vi.fn(async () => ({ jobs: jobs.slice(0, 50), totalCount: 620 })),
   listSavedJobFiltersForUser: vi.fn(async () => []),
   listTrackedPublicApplicationsForUser: vi.fn(async () => []),
   publicJobsPageSize: 50,
+}));
+
+vi.mock("@/lib/public-data", () => ({
+  getPublicSeasonBySlug: vi.fn(async () => season),
+  listPublicJobsPageForSeason: vi.fn(async () => ({
+    jobs: jobs.slice(0, 50),
+    totalCount: 620,
+  })),
 }));
 
 const season: SeasonRecord = {
@@ -104,17 +112,17 @@ const jobs = Array.from({ length: 620 }, (_, index): PublicJobRecord => ({
 
 describe("SeasonPage", () => {
   beforeEach(() => {
-    vi.mocked(queries.getSeasonBySlug).mockResolvedValue(season);
-    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({
+    vi.mocked(publicData.getPublicSeasonBySlug).mockResolvedValue(season);
+    vi.mocked(publicData.listPublicJobsPageForSeason).mockResolvedValue({
       jobs: jobs.slice(0, 50),
       totalCount: 620,
     });
-    vi.mocked(queries.listPublishedJobsPageForSeason).mockClear();
+    vi.mocked(publicData.listPublicJobsPageForSeason).mockClear();
   });
 
   it("does not render the archive link beside the season title", async () => {
     render(
-      await SeasonPage({
+      await SeasonPageContent({
         params: Promise.resolve({ year: "2026" }),
         searchParams: Promise.resolve({}),
       }),
@@ -130,7 +138,7 @@ describe("SeasonPage", () => {
 
   it("renders page 2 with its visible range, filters, and pagination props", async () => {
     render(
-      await SeasonPage({
+      await SeasonPageContent({
         params: Promise.resolve({ year: "2026" }),
         searchParams: Promise.resolve({ page: "2" }),
       }),
@@ -151,7 +159,7 @@ describe("SeasonPage", () => {
       "data-caption",
       "2026 Job Market openings",
     );
-    expect(queries.listPublishedJobsPageForSeason).toHaveBeenCalledWith("2026", filters, 2);
+    expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith("2026", filters, 2);
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-base-path", "/seasons/2026");
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-filters", JSON.stringify(filters));
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-current-page", "2");
@@ -160,13 +168,13 @@ describe("SeasonPage", () => {
   });
 
   it("renders a filtered result summary", async () => {
-    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({
+    vi.mocked(publicData.listPublicJobsPageForSeason).mockResolvedValue({
       jobs: jobs.slice(0, 50),
       totalCount: 124,
     });
 
     render(
-      await SeasonPage({
+      await SeasonPageContent({
         params: Promise.resolve({ year: "2026" }),
         searchParams: Promise.resolve({ q: "assistant" }),
       }),
@@ -178,10 +186,10 @@ describe("SeasonPage", () => {
   });
 
   it("renders an unfiltered zero-result summary on page 1", async () => {
-    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 0 });
+    vi.mocked(publicData.listPublicJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 0 });
 
     render(
-      await SeasonPage({
+      await SeasonPageContent({
         params: Promise.resolve({ year: "2026" }),
         searchParams: Promise.resolve({ page: "1" }),
       }),
@@ -196,10 +204,10 @@ describe("SeasonPage", () => {
   });
 
   it("renders a filtered zero-result summary with a clear action", async () => {
-    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 0 });
+    vi.mocked(publicData.listPublicJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 0 });
 
     render(
-      await SeasonPage({
+      await SeasonPageContent({
         params: Promise.resolve({ year: "2026" }),
         searchParams: Promise.resolve({ region: "Europe" }),
       }),
@@ -217,10 +225,10 @@ describe("SeasonPage", () => {
   });
 
   it("returns not found for an out-of-range page", async () => {
-    vi.mocked(queries.listPublishedJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 620 });
+    vi.mocked(publicData.listPublicJobsPageForSeason).mockResolvedValue({ jobs: [], totalCount: 620 });
 
     await expect(
-      SeasonPage({
+      SeasonPageContent({
         params: Promise.resolve({ year: "2026" }),
         searchParams: Promise.resolve({ page: "14" }),
       }),
@@ -234,5 +242,13 @@ describe("SeasonPage", () => {
       title: "2026 Job Market",
       description: expect.stringContaining("2026 Job Market"),
     });
+  });
+
+  it("returns not found from blocking metadata for an unknown season", async () => {
+    vi.mocked(publicData.getPublicSeasonBySlug).mockResolvedValueOnce(undefined);
+
+    await expect(
+      generateMetadata({ params: Promise.resolve({ year: "missing" }) }),
+    ).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
   });
 });

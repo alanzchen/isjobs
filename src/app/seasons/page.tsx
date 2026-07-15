@@ -1,18 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { Suspense } from "react";
 
 import { Button } from "@/components/ui/button";
-import { getCurrentSeason, listSeasons } from "@/lib/db/queries";
+import {
+  deferPublicDataToRequestWhenDatabaseUnavailable,
+  listPublicSeasons,
+} from "@/lib/public-data";
+import { resolveCurrentSeason } from "@/lib/seasons";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Seasons",
   description: "Browse current and archived Information Systems job-market seasons.",
 };
 
-export default async function SeasonsPage() {
-  const [seasons, currentSeason] = await Promise.all([listSeasons(), getCurrentSeason()]);
+export default function SeasonsPage() {
+  return (
+    <Suspense fallback={<SeasonsPageFallback />}>
+      <SeasonsPageContent />
+    </Suspense>
+  );
+}
+
+export async function SeasonsPageContent() {
+  await deferPublicDataToRequestWhenDatabaseUnavailable();
+  const seasons = await listPublicSeasons();
+  const currentSeason = resolveCurrentSeason(seasons);
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
@@ -54,6 +68,20 @@ export default async function SeasonsPage() {
           <div className="py-10 text-sm text-muted-foreground">No seasons have been created yet.</div>
         ) : null}
       </div>
+    </main>
+  );
+}
+
+function SeasonsPageFallback() {
+  return (
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="border-b pb-5">
+        <h1 className="text-2xl font-semibold sm:text-3xl">Job market seasons</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          Browse each academic hiring year as its own public IS Jobs database.
+        </p>
+      </div>
+      <p className="py-6 text-sm text-muted-foreground">Loading seasons…</p>
     </main>
   );
 }

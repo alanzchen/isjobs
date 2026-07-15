@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import SignUpPage from "@/app/sign-up/page";
+import { SignUpContent } from "@/app/sign-up/page";
 
 vi.mock("@/components/auth-form", () => ({
   AuthForm: ({ mode, returnTo }: { mode: string; returnTo: string }) => (
@@ -11,7 +11,7 @@ vi.mock("@/components/auth-form", () => ({
 
 describe("SignUpPage", () => {
   it("recommends passkeys while explaining the password option and recovery limit", async () => {
-    render(await SignUpPage({ searchParams: Promise.resolve({ returnTo: "/jobs/example" }) }));
+    render(await SignUpContent({ searchParams: Promise.resolve({ returnTo: "/jobs/example" }) }));
 
     expect(
       screen.getByText(

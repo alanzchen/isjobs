@@ -58,11 +58,24 @@ import {
 import type { ApplicationDraft, JobSubmissionResult } from "@/lib/workflows";
 
 export type JobFilters = PublicJobFilters & { limit?: number; offset?: number };
+export type ApplicationListOptions = {
+  statuses?: readonly ApplicationStatus[];
+  notesPreviewLength?: number;
+  limit?: number;
+  offset?: number;
+};
+export type CollectionPageOptions = {
+  limit?: number;
+  offset?: number;
+};
+export type ApplicationEventListOptions = CollectionPageOptions;
 
 const defaultPublicJobLimit = 500;
 export const maximumPublicJobLimit = 1000;
 export const publicJobsPageSize = 50;
 const maximumApiTokenNameLength = 100;
+const maximumApplicationNotesLength = 5000;
+const expiredRowCleanupBatchSize = 100;
 export type PublishedJobsPage = { jobs: PublicJobRecord[]; totalCount: number };
 
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
@@ -130,7 +143,19 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
   const regions = filters.regions ?? [];
   const rows = await sql`
     select
-      jobs.*,
+      jobs.id,
+      jobs.slug,
+      jobs.position_name,
+      jobs.university_id,
+      jobs.university,
+      jobs.school_department,
+      jobs.url,
+      jobs.job_types,
+      jobs.tenure_track,
+      jobs.deadline,
+      jobs.region,
+      jobs.created_at,
+      jobs.updated_at,
       seasons.slug as season_slug,
       seasons.name as season_name,
       universities.name as university_name,
@@ -161,7 +186,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
     limit ${limit}
     offset ${offset}
   `;
-  return rows.map(mapJob).map(toPublicJobRecord);
+  return rows.map(mapPublicJob);
 }
 
 export async function listCurrentSeasonPublishedJobs(filters: JobFilters = {}): Promise<PublicJobRecord[]> {
@@ -198,43 +223,79 @@ export async function listPublishedJobsPageForSeason(
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
-  const rows = await sql`
-    select
-      jobs.*,
-      seasons.slug as season_slug,
-      seasons.name as season_name,
-      universities.name as university_name,
-      universities.region as university_region,
-      case when jobs.submitter_anonymous then null else submitters.name end as submitter_name,
-      count(*) over()::integer as total_count
-    from jobs
-    left join seasons on seasons.id = jobs.season_id
-    left join universities on universities.id = jobs.university_id
-    left join users as submitters on submitters.id = jobs.submitted_by
-    where jobs.status = 'published'
-      and (${normalizedSeasonSlug}::text is null or seasons.slug = ${normalizedSeasonSlug})
-      and (
-        ${query}::text is null
-        or to_tsvector(
-          'english',
-          jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
-            || ' ' || coalesce(jobs.job_types[1], '')
-            || ' ' || coalesce(jobs.job_types[2], '')
-            || ' ' || coalesce(jobs.job_types[3], '')
-            || ' ' || coalesce(jobs.job_types[4], '')
-            || ' ' || coalesce(jobs.job_types[5], '')
-            || ' ' || coalesce(jobs.job_types[6], '')
-        ) @@ websearch_to_tsquery('english', ${query})
-      )
-      and (${types.length} = 0 or jobs.job_types && ${types}::text[])
-      and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-    order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
-    limit ${publicJobsPageSize}
-    offset ${offset}
-  `;
+  const [countRows, rows] = await Promise.all([
+    sql`
+      select count(*)::integer as total_count
+      from jobs
+      join seasons on seasons.id = jobs.season_id
+      left join universities on universities.id = jobs.university_id
+      where jobs.status = 'published'
+        and seasons.slug = ${normalizedSeasonSlug}
+        and (
+          ${query}::text is null
+          or to_tsvector(
+            'english',
+            jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+              || ' ' || coalesce(jobs.job_types[1], '')
+              || ' ' || coalesce(jobs.job_types[2], '')
+              || ' ' || coalesce(jobs.job_types[3], '')
+              || ' ' || coalesce(jobs.job_types[4], '')
+              || ' ' || coalesce(jobs.job_types[5], '')
+              || ' ' || coalesce(jobs.job_types[6], '')
+          ) @@ websearch_to_tsquery('english', ${query})
+        )
+        and (${types.length} = 0 or jobs.job_types && ${types}::text[])
+        and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
+    `,
+    sql`
+      select
+        jobs.id,
+        jobs.slug,
+        jobs.position_name,
+        jobs.university_id,
+        jobs.university,
+        jobs.school_department,
+        jobs.url,
+        jobs.job_types,
+        jobs.tenure_track,
+        jobs.deadline,
+        jobs.region,
+        jobs.created_at,
+        jobs.updated_at,
+        seasons.slug as season_slug,
+        seasons.name as season_name,
+        universities.name as university_name,
+        universities.region as university_region,
+        case when jobs.submitter_anonymous then null else submitters.name end as submitter_name
+      from jobs
+      join seasons on seasons.id = jobs.season_id
+      left join universities on universities.id = jobs.university_id
+      left join users as submitters on submitters.id = jobs.submitted_by
+      where jobs.status = 'published'
+        and seasons.slug = ${normalizedSeasonSlug}
+        and (
+          ${query}::text is null
+          or to_tsvector(
+            'english',
+            jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+              || ' ' || coalesce(jobs.job_types[1], '')
+              || ' ' || coalesce(jobs.job_types[2], '')
+              || ' ' || coalesce(jobs.job_types[3], '')
+              || ' ' || coalesce(jobs.job_types[4], '')
+              || ' ' || coalesce(jobs.job_types[5], '')
+              || ' ' || coalesce(jobs.job_types[6], '')
+          ) @@ websearch_to_tsquery('english', ${query})
+        )
+        and (${types.length} = 0 or jobs.job_types && ${types}::text[])
+        and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
+      order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
+      limit ${publicJobsPageSize}
+      offset ${offset}
+    `,
+  ]);
   return {
-    jobs: rows.map(mapJob).map(toPublicJobRecord),
-    totalCount: Number(rows[0]?.total_count ?? 0),
+    jobs: rows.map(mapPublicJob),
+    totalCount: Number(countRows[0]?.total_count ?? 0),
   };
 }
 
@@ -354,9 +415,14 @@ export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<
   return rows[0] ? mapUniversity(rows[0]) : undefined;
 }
 
-export async function listModerationJobs(user: PublicUser): Promise<JobRecord[]> {
+export async function listModerationJobs(
+  user: PublicUser,
+  options: CollectionPageOptions = {},
+): Promise<JobRecord[]> {
   const sql = getSql();
   const globallyAuthorized = canModerateJobs(user.role);
+  const limit = clampPrivateListLimit(options.limit);
+  const offset = clampPrivateListOffset(options.offset);
   const rows = await sql`
     select
       jobs.*,
@@ -377,18 +443,25 @@ export async function listModerationJobs(user: PublicUser): Promise<JobRecord[]>
             and season_moderators.season_id = jobs.season_id
         )
       )
-    order by created_at desc
+    order by jobs.created_at desc, jobs.id desc
+    limit ${limit}
+    offset ${offset}
   `;
   return rows.map(mapJob);
 }
 
-export async function listSubmittedJobsForUser(userId: string): Promise<JobRecord[]> {
+export async function listSubmittedJobsForUser(
+  userId: string,
+  options: CollectionPageOptions = {},
+): Promise<JobRecord[]> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
     return [];
   }
 
   const sql = getSql();
+  const limit = clampPrivateListLimit(options.limit);
+  const offset = clampPrivateListOffset(options.offset);
   const rows = await sql`
     select
       jobs.*,
@@ -399,10 +472,26 @@ export async function listSubmittedJobsForUser(userId: string): Promise<JobRecor
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
-    where submitted_by = ${userId}
-    order by created_at desc
+    where jobs.submitted_by = ${userId}
+    order by jobs.created_at desc, jobs.id desc
+    limit ${limit}
+    offset ${offset}
   `;
   return rows.map(mapJob);
+}
+
+export async function countSubmittedJobsForUser(userId: string): Promise<number> {
+  if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
+    return 0;
+  }
+
+  const rows = await getSql()`
+    select count(*)::integer as count
+    from jobs
+    where submitted_by = ${userId}
+  `;
+  return Number(rows[0]?.count ?? 0);
 }
 
 export async function getPublishedJobBySlug(slug: string): Promise<PublicJobRecord | undefined> {
@@ -414,7 +503,19 @@ export async function getPublishedJobBySlug(slug: string): Promise<PublicJobReco
   const sql = getSql();
   const rows = await sql`
     select
-      jobs.*,
+      jobs.id,
+      jobs.slug,
+      jobs.position_name,
+      jobs.university_id,
+      jobs.university,
+      jobs.school_department,
+      jobs.url,
+      jobs.job_types,
+      jobs.tenure_track,
+      jobs.deadline,
+      jobs.region,
+      jobs.created_at,
+      jobs.updated_at,
       seasons.slug as season_slug,
       seasons.name as season_name,
       universities.name as university_name,
@@ -428,7 +529,7 @@ export async function getPublishedJobBySlug(slug: string): Promise<PublicJobReco
       and jobs.status = 'published'
     limit 1
   `;
-  return rows[0] ? toPublicJobRecord(mapJob(rows[0])) : undefined;
+  return rows[0] ? mapPublicJob(rows[0]) : undefined;
 }
 
 export async function getJobById(jobId: string): Promise<JobRecord | undefined> {
@@ -449,12 +550,11 @@ export async function getJobById(jobId: string): Promise<JobRecord | undefined> 
 }
 
 export async function getExistingJobIdentities(seasonId: string | null): Promise<JobIdentity[]> {
-  const jobs = hasDatabaseUrl()
+  return hasDatabaseUrl()
     ? await listJobIdentitiesForSeasonFromDb(getSql(), seasonId)
     : shouldUseSampleData()
-      ? sampleJobs
+      ? sampleJobs.map(toJobIdentity)
       : [];
-  return jobs.map(toJobIdentity);
 }
 
 export async function insertJobSubmission(job: JobSubmissionResult): Promise<JobRecord> {
@@ -470,7 +570,7 @@ export async function insertJobSubmission(job: JobSubmissionResult): Promise<Job
       )
     `;
 
-    const existingJobs = (await listJobIdentitiesForSeasonFromDb(transaction, seasonId)).map(toJobIdentity);
+    const existingJobs = await listJobIdentitiesForSeasonFromDb(transaction, seasonId);
     const duplicate = detectDuplicateJob(existingJobs, {
       seasonId,
       positionName: job.positionName,
@@ -754,29 +854,39 @@ export async function storeWebAuthnChallenge({
   expiresAt: Date;
 }): Promise<void> {
   const sql = getSql();
-  await sql.begin(async (transaction) => {
-    await transaction`delete from webauthn_challenges where expires_at <= now()`;
-    await transaction`
-      insert into webauthn_challenges (
-        token_hash,
-        challenge,
-        ceremony,
-        pending_user_id,
-        pending_name,
-        return_to,
-        expires_at
-      )
-      values (
-        ${tokenHash},
-        ${challenge},
-        ${ceremony},
-        ${pendingUserId},
-        ${pendingName},
-        ${returnTo},
-        ${expiresAt}
-      )
-    `;
-  });
+  await sql`
+    with expired_challenges as (
+      select token_hash
+      from webauthn_challenges
+      where expires_at <= now()
+        and token_hash <> ${tokenHash}
+      order by expires_at
+      limit ${expiredRowCleanupBatchSize}
+      for update skip locked
+    ), deleted_expired_challenges as (
+      delete from webauthn_challenges
+      using expired_challenges
+      where webauthn_challenges.token_hash = expired_challenges.token_hash
+    )
+    insert into webauthn_challenges (
+      token_hash,
+      challenge,
+      ceremony,
+      pending_user_id,
+      pending_name,
+      return_to,
+      expires_at
+    )
+    values (
+      ${tokenHash},
+      ${challenge},
+      ${ceremony},
+      ${pendingUserId},
+      ${pendingName},
+      ${returnTo},
+      ${expiresAt}
+    )
+  `;
 }
 
 export async function consumeWebAuthnChallenge(
@@ -805,6 +915,19 @@ export async function createSession({
 }): Promise<void> {
   const sql = getSql();
   await sql`
+    with expired_sessions as (
+      select id
+      from sessions
+      where expires_at <= now()
+        and token_hash <> ${tokenHash}
+      order by expires_at
+      limit ${expiredRowCleanupBatchSize}
+      for update skip locked
+    ), deleted_expired_sessions as (
+      delete from sessions
+      using expired_sessions
+      where sessions.id = expired_sessions.id
+    )
     insert into sessions (user_id, token_hash, expires_at)
     values (${userId}, ${tokenHash}, ${expiresAt})
   `;
@@ -821,6 +944,19 @@ export async function consumeAuthRateLimit({
 }): Promise<boolean> {
   const sql = getSql();
   const rows = await sql`
+    with stale_rate_limits as (
+      select rate_key
+      from auth_rate_limits
+      where updated_at <= now() - interval '24 hours'
+        and rate_key <> ${key}
+      order by updated_at
+      limit ${expiredRowCleanupBatchSize}
+      for update skip locked
+    ), deleted_stale_rate_limits as (
+      delete from auth_rate_limits
+      using stale_rate_limits
+      where auth_rate_limits.rate_key = stale_rate_limits.rate_key
+    )
     insert into auth_rate_limits (rate_key, window_started_at, attempt_count, updated_at)
     values (${key}, now(), 1, now())
     on conflict (rate_key) do update
@@ -878,23 +1014,7 @@ export async function listApiTokensForUser(userId: string): Promise<ApiTokenReco
           case
             when token_kind = 'oauth_access' then oauth_refresh_family_id::text
             else id::text
-          end as credential_key,
-          case
-            when token_kind = 'oauth_access' then (
-              select max(oauth_refresh_tokens.expires_at)
-              from oauth_refresh_tokens
-              where oauth_refresh_tokens.family_id = api_tokens.oauth_refresh_family_id
-            )
-            else api_tokens.expires_at
-          end as credential_expires_at,
-          case
-            when token_kind = 'oauth_access' then (
-              select min(oauth_refresh_tokens.created_at)
-              from oauth_refresh_tokens
-              where oauth_refresh_tokens.family_id = api_tokens.oauth_refresh_family_id
-            )
-            else api_tokens.created_at
-          end as credential_created_at
+          end as credential_key
         from api_tokens
         where user_id = ${userId}
       ) keyed_credentials
@@ -947,9 +1067,8 @@ export async function findApiTokenByHash(tokenHash: string): Promise<ApiTokenWit
     return undefined;
   }
 
-  const sql = getSql();
-  return sql.begin(async (transaction) => {
-    const rows = await transaction`
+  const rows = await getSql()`
+    with active_token as materialized (
       select
         api_tokens.*,
         users.name as user_name,
@@ -962,19 +1081,18 @@ export async function findApiTokenByHash(tokenHash: string): Promise<ApiTokenWit
         and api_tokens.revoked_at is null
         and api_tokens.expires_at > now()
       limit 1
-    `;
-    if (!rows[0]) {
-      return undefined;
-    }
-
-    await transaction`
+    ), touched_token as (
       update api_tokens
       set last_used_at = now()
-      where id = ${rows[0].id}
+      where id = (select id from active_token)
         and (last_used_at is null or last_used_at < now() - interval '5 minutes')
-    `;
-    return mapApiTokenWithUser(rows[0]);
-  });
+      returning id
+    )
+    select active_token.*
+    from active_token
+    left join touched_token on touched_token.id = active_token.id
+  `;
+  return rows[0] ? mapApiTokenWithUser(rows[0]) : undefined;
 }
 
 export async function revokeApiToken(tokenId: string, userId: string): Promise<boolean> {
@@ -1107,19 +1225,29 @@ export async function insertOAuthAuthorizationCode({
   expiresAt: Date;
 }): Promise<void> {
   const sql = getSql();
-  await sql.begin(async (transaction) => {
-    await transaction`delete from oauth_authorization_codes where expires_at <= now()`;
-    await transaction`
-      insert into oauth_authorization_codes (
-        code_hash, client_id, user_id, redirect_uri, code_challenge,
-        scopes, resource, expires_at
-      )
-      values (
-        ${codeHash}, ${clientId}, ${userId}, ${redirectUri}, ${codeChallenge},
-        ${scopes}, ${resource}, ${expiresAt}
-      )
-    `;
-  });
+  await sql`
+    with expired_authorization_codes as (
+      select code_hash
+      from oauth_authorization_codes
+      where expires_at <= now()
+        and code_hash <> ${codeHash}
+      order by expires_at
+      limit ${expiredRowCleanupBatchSize}
+      for update skip locked
+    ), deleted_expired_authorization_codes as (
+      delete from oauth_authorization_codes
+      using expired_authorization_codes
+      where oauth_authorization_codes.code_hash = expired_authorization_codes.code_hash
+    )
+    insert into oauth_authorization_codes (
+      code_hash, client_id, user_id, redirect_uri, code_challenge,
+      scopes, resource, expires_at
+    )
+    values (
+      ${codeHash}, ${clientId}, ${userId}, ${redirectUri}, ${codeChallenge},
+      ${scopes}, ${resource}, ${expiresAt}
+    )
+  `;
 }
 
 export async function exchangeOAuthAuthorizationCode({
@@ -1522,35 +1650,68 @@ async function getApplicationForPublicJobWith(
 
 export async function listTrackedPublicApplicationsForUser(
   userId: string,
+  jobIds?: readonly string[],
 ): Promise<Array<{ jobId: string; applicationId: string }>> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
     return [];
   }
 
+  if (jobIds?.length === 0) {
+    return [];
+  }
+
   const sql = getSql();
-  const rows = await sql`
-    select job_id, id
-    from applications
-    where user_id = ${userId}
-      and job_id is not null
-  `;
+  const rows = jobIds
+    ? await sql`
+        select job_id, id
+        from applications
+        where user_id = ${userId}
+          and job_id = any(${[...jobIds]}::uuid[])
+      `
+    : await sql`
+        select job_id, id
+        from applications
+        where user_id = ${userId}
+          and job_id is not null
+      `;
   return rows.map((row) => ({
     jobId: String(row.job_id),
     applicationId: String(row.id),
   }));
 }
 
-export async function listApplicationsForUser(userId: string): Promise<ApplicationRecord[]> {
+export async function listApplicationsForUser(
+  userId: string,
+  options: ApplicationListOptions = {},
+): Promise<ApplicationRecord[]> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
     return [];
   }
 
   const sql = getSql();
+  const statuses = options.statuses ?? [];
+  const notesPreviewLength = clampApplicationNotesPreviewLength(options.notesPreviewLength);
+  const limit = clampPrivateListLimit(options.limit);
+  const offset = clampPrivateListOffset(options.offset);
   const rows = await sql`
     select
-      applications.*,
+      applications.id,
+      applications.user_id,
+      applications.job_id,
+      applications.external_title,
+      applications.external_organization,
+      applications.external_url,
+      applications.status,
+      applications.priority,
+      applications.deadline,
+      case
+        when ${notesPreviewLength}::integer is null then applications.notes
+        else left(applications.notes, ${notesPreviewLength}::integer)
+      end as notes,
+      applications.created_at,
+      applications.updated_at,
       jobs.slug as job_slug,
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
@@ -1560,9 +1721,26 @@ export async function listApplicationsForUser(userId: string): Promise<Applicati
     left join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
     where applications.user_id = ${userId}
-    order by applications.updated_at desc
+      and (${statuses.length} = 0 or applications.status = any(${[...statuses]}::text[]))
+    order by applications.created_at desc, applications.id desc
+    limit ${limit}
+    offset ${offset}
   `;
   return rows.map(mapApplicationWithJob);
+}
+
+export async function countApplicationsForUser(userId: string): Promise<number> {
+  if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
+    return 0;
+  }
+
+  const rows = await getSql()`
+    select count(*)::integer as count
+    from applications
+    where user_id = ${userId}
+  `;
+  return Number(rows[0]?.count ?? 0);
 }
 
 export async function getApplicationForUser(
@@ -1596,6 +1774,7 @@ export async function getApplicationForUser(
 export async function listApplicationEvents(
   applicationId: string,
   userId: string,
+  options: ApplicationEventListOptions = {},
 ): Promise<ApplicationEventRecord[]> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
@@ -1603,15 +1782,54 @@ export async function listApplicationEvents(
   }
 
   const sql = getSql();
+  const limit = clampPrivateListLimit(options.limit);
+  const offset = clampPrivateListOffset(options.offset);
   const rows = await sql`
     select application_events.*
     from application_events
     join applications on applications.id = application_events.application_id
     where application_events.application_id = ${applicationId}
       and applications.user_id = ${userId}
-    order by application_events.occurred_at desc
+    order by application_events.occurred_at desc, application_events.id desc
+    limit ${limit}
+    offset ${offset}
   `;
   return rows.map(mapApplicationEvent);
+}
+
+export async function listOwnedApplicationEvents(
+  applicationId: string,
+  userId: string,
+  options: ApplicationEventListOptions = {},
+): Promise<ApplicationEventRecord[] | undefined> {
+  if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
+    return undefined;
+  }
+
+  const limit = clampPrivateListLimit(options.limit);
+  const offset = clampPrivateListOffset(options.offset);
+  const rows = await getSql()`
+    select
+      application_events.*,
+      applications.id as owner_application_id
+    from applications
+    left join lateral (
+      select application_events.*
+      from application_events
+      where application_events.application_id = applications.id
+      order by application_events.occurred_at desc, application_events.id desc
+      limit ${limit}
+      offset ${offset}
+    ) application_events on true
+    where applications.id = ${applicationId}
+      and applications.user_id = ${userId}
+    order by application_events.occurred_at desc, application_events.id desc
+  `;
+  if (!rows[0]) {
+    return undefined;
+  }
+  return rows.filter((row) => row.id).map(mapApplicationEvent);
 }
 
 export async function updateApplicationForUser({
@@ -1635,39 +1853,52 @@ export async function updateApplicationForUser({
       return undefined;
     }
     const existing = mapApplication(existingRows[0]);
+    assertValidTrackerApplicationPatch(existing, patch);
     const nextStatus = patch.status ?? existing.status;
     const rows = await transaction`
-      update applications
-      set
-        external_title = case
-          when ${patch.externalTitle !== undefined} then ${patch.externalTitle ?? ""}
-          else external_title
-        end,
-        external_organization = case
-          when ${patch.externalOrganization !== undefined} then ${patch.externalOrganization ?? ""}
-          else external_organization
-        end,
-        external_url = case
-          when ${patch.externalUrl !== undefined} then ${patch.externalUrl ?? ""}
-          else external_url
-        end,
-        status = ${nextStatus},
-        priority = case
-          when ${patch.priority !== undefined} then ${patch.priority ?? existing.priority}
-          else priority
-        end,
-        deadline = case
-          when ${patch.deadline !== undefined} then ${patch.deadline || null}
-          else deadline
-        end,
-        notes = case
-          when ${patch.notes !== undefined} then ${patch.notes ?? ""}
-          else notes
-        end,
-        updated_at = now()
-      where id = ${applicationId}
-        and user_id = ${userId}
-      returning *
+      with updated_application as (
+        update applications
+        set
+          external_title = case
+            when ${patch.externalTitle !== undefined} then ${patch.externalTitle ?? ""}
+            else external_title
+          end,
+          external_organization = case
+            when ${patch.externalOrganization !== undefined} then ${patch.externalOrganization ?? ""}
+            else external_organization
+          end,
+          external_url = case
+            when ${patch.externalUrl !== undefined} then ${patch.externalUrl ?? ""}
+            else external_url
+          end,
+          status = ${nextStatus},
+          priority = case
+            when ${patch.priority !== undefined} then ${patch.priority ?? existing.priority}
+            else priority
+          end,
+          deadline = case
+            when ${patch.deadline !== undefined} then ${patch.deadline || null}
+            else deadline
+          end,
+          notes = case
+            when ${patch.notes !== undefined} then ${patch.notes ?? ""}
+            else notes
+          end,
+          updated_at = now()
+        where id = ${applicationId}
+          and user_id = ${userId}
+        returning *
+      )
+      select
+        updated_application.*,
+        jobs.slug as job_slug,
+        jobs.position_name as job_position_name,
+        coalesce(universities.name, jobs.university) as job_university,
+        coalesce(universities.region, jobs.region) as job_region,
+        jobs.status as job_status
+      from updated_application
+      left join jobs on jobs.id = updated_application.job_id
+      left join universities on universities.id = jobs.university_id
     `;
     if (nextStatus !== existing.status) {
       await addApplicationEventWith(
@@ -1682,7 +1913,7 @@ export async function updateApplicationForUser({
       fields: Object.keys(patch),
       ...(nextStatus !== existing.status ? { from: existing.status, to: nextStatus } : {}),
     });
-    return mapApplication(rows[0]);
+    return mapApplicationWithJob(rows[0]);
   });
 }
 
@@ -1893,21 +2124,28 @@ async function addAuditLogWith(
 async function listJobIdentitiesForSeasonFromDb(
   sql: SqlExecutor,
   seasonId: string | null,
-): Promise<JobRecord[]> {
+): Promise<JobIdentity[]> {
   const rows = await sql`
     select
-      jobs.*,
-      seasons.slug as season_slug,
-      seasons.name as season_name,
-      universities.name as university_name,
-      universities.region as university_region
+      jobs.id,
+      jobs.season_id,
+      jobs.position_name,
+      coalesce(universities.name, jobs.university) as university,
+      jobs.school_department,
+      jobs.url
     from jobs
-    left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
     where jobs.status in ('pending', 'published')
       and jobs.season_id is not distinct from ${seasonId}
   `;
-  return rows.map(mapJob);
+  return rows.map((row) => ({
+    id: String(row.id),
+    seasonId: row.season_id ? String(row.season_id) : null,
+    positionName: String(row.position_name),
+    university: String(row.university),
+    schoolDepartment: String(row.school_department ?? ""),
+    url: String(row.url),
+  }));
 }
 
 function toJobIdentity(job: JobRecord): JobIdentity {
@@ -2034,6 +2272,27 @@ function mapUniversity(row: Record<string, unknown>): UniversityRecord {
   };
 }
 
+function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
+  return {
+    id: String(row.id),
+    slug: String(row.slug),
+    positionName: String(row.position_name),
+    university: String(row.university_name ?? row.university),
+    universityId: row.university_id ? String(row.university_id) : null,
+    schoolDepartment: String(row.school_department ?? ""),
+    url: String(row.url),
+    type: (row.job_types ?? []) as PublicJobRecord["type"],
+    tenureTrack: row.tenure_track as PublicJobRecord["tenureTrack"],
+    deadline: asDate(row.deadline),
+    region: (row.university_region ?? row.region) as PublicJobRecord["region"],
+    seasonSlug: String(row.season_slug ?? ""),
+    seasonName: String(row.season_name ?? "Unassigned season"),
+    ...(row.submitter_name ? { submitterName: String(row.submitter_name) } : {}),
+    createdAt: asIso(row.created_at),
+    updatedAt: asIso(row.updated_at),
+  };
+}
+
 function mapJob(row: Record<string, unknown>): JobRecord {
   return {
     id: String(row.id),
@@ -2092,6 +2351,25 @@ function mapApplicationWithJob(row: Record<string, unknown>): ApplicationRecord 
       }
     : null;
   return application;
+}
+
+function assertValidTrackerApplicationPatch(
+  existing: ApplicationRecord,
+  patch: TrackerApplicationPatch,
+): void {
+  if (
+    existing.jobId &&
+    (patch.externalTitle !== undefined ||
+      patch.externalOrganization !== undefined ||
+      patch.externalUrl !== undefined)
+  ) {
+    throw new Error(
+      "Public-job title, organization, and URL are managed by the public job record.",
+    );
+  }
+  if (!existing.jobId && patch.externalTitle !== undefined && !patch.externalTitle.trim()) {
+    throw new Error("External opportunity title cannot be empty.");
+  }
 }
 
 function mapApplicationEvent(row: Record<string, unknown>): ApplicationEventRecord {
@@ -2218,4 +2496,31 @@ function clampPublicJobOffset(value: number | undefined): number {
     return 0;
   }
   return Math.min(10000, Math.max(0, Math.trunc(value ?? 0)));
+}
+
+function clampPrivateListLimit(value: number | undefined): number | null {
+  if (value === undefined) {
+    return null;
+  }
+  if (!Number.isFinite(value)) {
+    return 100;
+  }
+  return Math.min(500, Math.max(1, Math.trunc(value)));
+}
+
+function clampPrivateListOffset(value: number | undefined): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(10000, Math.max(0, Math.trunc(value ?? 0)));
+}
+
+function clampApplicationNotesPreviewLength(value: number | undefined): number | null {
+  if (value === undefined) {
+    return null;
+  }
+  if (!Number.isFinite(value)) {
+    return maximumApplicationNotesLength;
+  }
+  return Math.min(maximumApplicationNotesLength, Math.max(0, Math.trunc(value)));
 }

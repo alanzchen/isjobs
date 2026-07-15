@@ -11,12 +11,14 @@ vi.mock("@/components/theme-provider", () => ({
   ThemeProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
+
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(async () => undefined),
 }));
 
-vi.mock("@/lib/db/queries", () => ({
-  getCurrentSeason: vi.fn(async () => undefined),
+vi.mock("@/lib/public-data", () => ({
+  getPublicCurrentSeason: vi.fn(async () => undefined),
 }));
 
 describe("RootLayout", () => {

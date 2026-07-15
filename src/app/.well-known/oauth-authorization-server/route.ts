@@ -3,8 +3,6 @@ import { getAppUrl } from "@/lib/app-url";
 import { apiScopes } from "@/lib/domain";
 import { oauthCorsPreflight, withOAuthCors } from "@/lib/oauth-http";
 
-export const dynamic = "force-dynamic";
-
 export async function GET(request: Request) {
   const issuer = getAppUrl();
   return withOAuthCors(request, apiJson({

@@ -4,6 +4,7 @@ import type { ApplicationEventRecord } from "@/lib/db/types";
 import {
   buildStatusChangeBody,
   coalesceTimelineEvents,
+  paginateTimelineEventRows,
   splitStatusChangeBody,
 } from "@/lib/timeline";
 
@@ -43,6 +44,46 @@ describe("application timeline display", () => {
     expect(splitStatusChangeBody("campus_visit -> offer")).toMatchObject({
       label: "Status changed from Campus Visit to Offer",
     });
+  });
+
+  it("keeps a legacy pair on the earlier page when it crosses a raw-row boundary", () => {
+    const first = event("first", "note", "First", "2026-05-07T03:00:00.000Z");
+    const status = event("status", "status_changed", "interview -> offer", "2026-05-07T02:00:00.000Z");
+    const note = event("note", "note", "Offer details", "2026-05-07T01:59:59.900Z");
+
+    const firstPage = paginateTimelineEventRows({
+      events: [first, status, note],
+      hasPreviousOverlap: false,
+      pageSize: 2,
+    });
+    const secondPage = paginateTimelineEventRows({
+      events: [status, note],
+      hasPreviousOverlap: true,
+      pageSize: 2,
+    });
+
+    expect(firstPage).toMatchObject({
+      entries: [expect.objectContaining({ id: "first" }), expect.objectContaining({ id: "status", note: "Offer details" })],
+      hasNextPage: false,
+    });
+    expect(secondPage).toEqual({ entries: [], hasNextPage: false });
+  });
+
+  it("keeps an unpaired lookahead row for the next page", () => {
+    const first = event("first", "note", "First", "2026-05-07T03:00:00.000Z");
+    const second = event("second", "note", "Second", "2026-05-07T02:00:00.000Z");
+    const third = event("third", "note", "Third", "2026-05-07T01:00:00.000Z");
+
+    expect(paginateTimelineEventRows({
+      events: [first, second, third],
+      hasPreviousOverlap: false,
+      pageSize: 2,
+    })).toEqual({ entries: [first, second], hasNextPage: true });
+    expect(paginateTimelineEventRows({
+      events: [second, third],
+      hasPreviousOverlap: true,
+      pageSize: 2,
+    })).toEqual({ entries: [third], hasNextPage: false });
   });
 });
 

@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import JobDetailPage, { generateMetadata } from "@/app/jobs/[slug]/page";
+import { generateMetadata, JobDetailPageContent } from "@/app/jobs/[slug]/page";
+import { getPublicPublishedJobBySlug } from "@/lib/public-data";
 import type { PublicJobRecord } from "@/lib/public-records";
 
 vi.mock("@/app/actions/applications", () => ({
@@ -13,6 +14,8 @@ vi.mock("next/navigation", () => ({
     throw new Error("not found");
   }),
 }));
+
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(async () => undefined),
@@ -39,13 +42,16 @@ const job: PublicJobRecord = {
 
 vi.mock("@/lib/db/queries", () => ({
   getApplicationForPublicJob: vi.fn(async () => undefined),
-  getPublishedJobBySlug: vi.fn(async () => job),
+}));
+
+vi.mock("@/lib/public-data", () => ({
+  getPublicPublishedJobBySlug: vi.fn(async () => job),
 }));
 
 describe("JobDetailPage", () => {
   it("shows source, freshness, and the season maintainer path", async () => {
     render(
-      await JobDetailPage({
+      await JobDetailPageContent({
         params: Promise.resolve({ slug: job.slug }),
       }),
     );
@@ -75,5 +81,13 @@ describe("JobDetailPage", () => {
       title: "Assistant Professor in Information Systems",
       description: expect.stringContaining("University of Minnesota"),
     });
+  });
+
+  it("returns not found from blocking metadata for an unknown job", async () => {
+    vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce(undefined);
+
+    await expect(
+      generateMetadata({ params: Promise.resolve({ slug: "missing" }) }),
+    ).rejects.toThrow("not found");
   });
 });

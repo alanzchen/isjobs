@@ -22,6 +22,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  cacheComponents: true,
+  // Status-changing decisions in generateMetadata (notFound/redirect) must
+  // complete before a PPR shell commits the HTTP response.
+  htmlLimitedBots: /.*/,
   poweredByHeader: false,
   experimental: {
     appNewScrollHandler: true,

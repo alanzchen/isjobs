@@ -55,6 +55,10 @@ describe("GET /api/seasons/[year]/jobs.csv", () => {
     });
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe(
+      "public, s-maxage=60, stale-while-revalidate=300",
+    );
+    expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs,public-seasons");
     expect((await response.text()).split("\n")).toHaveLength(621);
     expect(queries.listPublishedJobsForSeason).toHaveBeenCalledWith("2026", { limit: 1000 });
   });

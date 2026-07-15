@@ -33,6 +33,10 @@ describe("GET /api/jobs", () => {
     const response = await GET();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe(
+      "public, s-maxage=60, stale-while-revalidate=300",
+    );
+    expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs,public-seasons");
     expect(await response.json()).toMatchObject({ count: 0, jobs: [] });
     expect(queries.getCurrentSeason).toHaveBeenCalledTimes(1);
     expect(queries.listPublishedJobs).toHaveBeenCalledWith({ seasonSlug: "2026" });

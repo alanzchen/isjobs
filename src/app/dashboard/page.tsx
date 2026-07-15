@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, FilePlus2, ListChecks, TableProperties } from "lucide-react";
 
-import { listApplicationsForUser, listSubmittedJobsForUser } from "@/lib/db/queries";
+import {
+  countApplicationsForUser,
+  countSubmittedJobsForUser,
+} from "@/lib/db/queries";
 import { requirePageUser } from "@/lib/auth";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Dashboard",
   description: "Manage your private application tracker and public job submissions.",
@@ -13,9 +15,9 @@ export const metadata: Metadata = {
 
 export default async function DashboardPage() {
   const user = await requirePageUser("/dashboard");
-  const [applications, submissions] = await Promise.all([
-    listApplicationsForUser(user.id),
-    listSubmittedJobsForUser(user.id),
+  const [applicationCount, submissionCount] = await Promise.all([
+    countApplicationsForUser(user.id),
+    countSubmittedJobsForUser(user.id),
   ]);
 
   return (
@@ -27,8 +29,8 @@ export default async function DashboardPage() {
         </p>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
-        <Panel icon={ListChecks} label="Tracker" value={String(applications.length)} href="/dashboard/tracker" />
-        <Panel icon={TableProperties} label="Submitted jobs" value={String(submissions.length)} href="/dashboard/submissions" />
+        <Panel icon={ListChecks} label="Tracker" value={String(applicationCount)} href="/dashboard/tracker" />
+        <Panel icon={TableProperties} label="Submitted jobs" value={String(submissionCount)} href="/dashboard/submissions" />
         <Panel icon={FilePlus2} label="New posting" value="Submit" href="/dashboard/jobs/new" />
       </div>
       <section className="rounded-md border bg-card p-4 sm:p-5">

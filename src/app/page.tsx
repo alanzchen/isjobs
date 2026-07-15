@@ -1,34 +1,42 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Archive, ArrowRight } from "lucide-react";
+import { Suspense } from "react";
 
 import { JobTable } from "@/components/job-table";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  getCurrentSeason,
-  listCurrentSeasonPublishedJobs,
-  listSeasons,
   listTrackedPublicApplicationsForUser,
 } from "@/lib/db/queries";
+import {
+  deferPublicDataToRequestWhenDatabaseUnavailable,
+  listPublicHomepageJobs,
+  listPublicSeasons,
+} from "@/lib/public-data";
+import type { PublicJobRecord } from "@/lib/public-records";
+import { resolveCurrentSeason } from "@/lib/seasons";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: { absolute: "IS Jobs" },
   description: "Search community-maintained Information Systems jobs and track applications privately.",
 };
 
-export default async function HomePage() {
-  const [jobs, currentUser, seasons, currentSeason] = await Promise.all([
-    listCurrentSeasonPublishedJobs({ limit: 8 }),
-    getCurrentUser(),
-    listSeasons(),
-    getCurrentSeason(),
+export default function HomePage() {
+  return (
+    <Suspense fallback={<HomePageFallback />}>
+      <HomePageContent />
+    </Suspense>
+  );
+}
+
+export async function HomePageContent() {
+  await deferPublicDataToRequestWhenDatabaseUnavailable();
+  const [jobs, seasons] = await Promise.all([
+    listPublicHomepageJobs(),
+    listPublicSeasons(),
   ]);
-  const trackedApplications = currentUser
-    ? await listTrackedPublicApplicationsForUser(currentUser.id)
-    : [];
-  const latestJobs = jobs;
+  const currentSeason = resolveCurrentSeason(seasons);
   const currentSeasonPath = currentSeason ? `/seasons/${currentSeason.slug}` : "/seasons";
 
   return (
@@ -78,13 +86,17 @@ export default async function HomePage() {
               <Link href={currentSeasonPath}>View all</Link>
             </Button>
           </div>
-          <JobTable
-            jobs={latestJobs}
-            currentUser={currentUser}
-            trackedApplications={trackedApplications}
-            caption="Recent openings"
-            emptyState={{ title: "No current-season openings yet." }}
-          />
+          <Suspense
+            fallback={(
+              <JobTable
+                jobs={jobs}
+                caption="Recent openings"
+                emptyState={{ title: "No current-season openings yet." }}
+              />
+            )}
+          >
+            <PersonalizedRecentJobs jobs={jobs} />
+          </Suspense>
         </div>
         <aside className="border-t pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
           <h2 className="text-sm font-semibold uppercase text-muted-foreground">Seasons</h2>
@@ -105,5 +117,49 @@ export default async function HomePage() {
         </aside>
       </section>
     </main>
+  );
+}
+
+function HomePageFallback() {
+  return (
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <section className="border-b pb-6 sm:pb-7">
+        <p className="text-sm font-medium text-primary">Information Systems job market</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-normal text-foreground sm:text-5xl">
+          IS Jobs
+        </h1>
+        <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">
+          Search community-maintained Information Systems openings and manage your job-market process.
+        </p>
+        <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
+          <Button asChild className="w-full sm:w-auto">
+            <Link href="/jobs">Browse jobs <ArrowRight className="h-4 w-4" /></Link>
+          </Button>
+          <Button asChild variant="outline" className="w-full sm:w-auto">
+            <Link href="/jobs/new">Submit a job</Link>
+          </Button>
+        </div>
+      </section>
+      <p className="mt-6 text-sm text-muted-foreground">Loading recent openings…</p>
+    </main>
+  );
+}
+
+async function PersonalizedRecentJobs({ jobs }: { jobs: PublicJobRecord[] }) {
+  const currentUser = await getCurrentUser();
+  const trackedApplications = currentUser
+    ? await listTrackedPublicApplicationsForUser(
+        currentUser.id,
+        jobs.map((job) => job.id),
+      )
+    : [];
+  return (
+    <JobTable
+      jobs={jobs}
+      currentUser={currentUser}
+      trackedApplications={trackedApplications}
+      caption="Recent openings"
+      emptyState={{ title: "No current-season openings yet." }}
+    />
   );
 }

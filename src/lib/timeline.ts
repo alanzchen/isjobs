@@ -54,6 +54,53 @@ export function coalesceTimelineEvents(events: ApplicationEventRecord[]): Timeli
   return entries;
 }
 
+/**
+ * Builds one display page from a raw-event window that contains an optional
+ * previous row, `pageSize` current rows, and up to two lookahead rows. The
+ * overlap keeps a legacy status/note pair together when it straddles an
+ * offset boundary without loading the full timeline.
+ */
+export function paginateTimelineEventRows({
+  events,
+  hasPreviousOverlap,
+  pageSize,
+}: {
+  events: ApplicationEventRecord[];
+  hasPreviousOverlap: boolean;
+  pageSize: number;
+}): { entries: TimelineEntry[]; hasNextPage: boolean } {
+  const currentStart = hasPreviousOverlap ? 1 : 0;
+  const currentRows = events.slice(currentStart, currentStart + pageSize);
+  const firstLookahead = events[currentStart + pageSize];
+  const secondLookahead = events[currentStart + pageSize + 1];
+  const lastCurrent = currentRows.at(-1);
+  const lookaheadPairsWithCurrent = Boolean(
+    firstLookahead &&
+      lastCurrent &&
+      coalesceTimelineEvents([lastCurrent, firstLookahead]).length === 1,
+  );
+  const visibleWindow = [
+    ...(hasPreviousOverlap && events[0] ? [events[0]] : []),
+    ...currentRows,
+    ...(firstLookahead ? [firstLookahead] : []),
+  ];
+  const entries = coalesceTimelineEvents(visibleWindow);
+
+  if (hasPreviousOverlap && events[0]) {
+    entries.shift();
+  }
+  if (firstLookahead && !lookaheadPairsWithCurrent) {
+    entries.pop();
+  }
+
+  return {
+    entries,
+    hasNextPage: Boolean(
+      firstLookahead && (!lookaheadPairsWithCurrent || secondLookahead),
+    ),
+  };
+}
+
 function findPairedStatusAndNote(
   first: ApplicationEventRecord,
   second: ApplicationEventRecord | undefined,

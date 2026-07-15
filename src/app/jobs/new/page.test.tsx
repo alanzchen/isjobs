@@ -1,12 +1,16 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import NewPublicJobPage from "@/app/jobs/new/page";
+import { NewPublicJobPageContent } from "@/app/jobs/new/page";
 import { getCurrentUser } from "@/lib/auth";
-import { listUniversityOptions } from "@/lib/db/queries";
+import { listPublicUniversityOptions } from "@/lib/public-data";
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
-vi.mock("@/lib/db/queries", () => ({ listUniversityOptions: vi.fn() }));
+vi.mock("@/lib/public-data", () => ({
+  deferPublicDataToRequestWhenDatabaseUnavailable: vi.fn(async () => undefined),
+  listPublicUniversityOptions: vi.fn(),
+}));
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 vi.mock("@/components/job-submission-form", () => ({
   JobSubmissionForm: ({ publicSubmission, signedIn }: { publicSubmission: boolean; signedIn: boolean }) => (
     <div
@@ -20,9 +24,9 @@ vi.mock("@/components/job-submission-form", () => ({
 describe("NewPublicJobPage", () => {
   it("renders the immediate public form without requiring a session", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(undefined);
-    vi.mocked(listUniversityOptions).mockResolvedValue([]);
+    vi.mocked(listPublicUniversityOptions).mockResolvedValue([]);
 
-    render(await NewPublicJobPage());
+    render(await NewPublicJobPageContent());
 
     expect(screen.getByRole("heading", { name: "Submit a job" })).toBeInTheDocument();
     expect(screen.getByText(/published immediately/i)).toBeInTheDocument();

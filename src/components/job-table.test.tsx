@@ -70,7 +70,7 @@ const jobs: JobRecord[] = [
 ];
 
 describe("JobTable", () => {
-  it("renders a mobile job list alongside the desktop table", () => {
+  it("renders each job once in a single responsive table", () => {
     render(
       <JobTable
         jobs={jobs}
@@ -80,10 +80,12 @@ describe("JobTable", () => {
     );
 
     expect(screen.getByRole("table", { name: "Job openings" })).toBeInTheDocument();
-    expect(screen.getByTestId("mobile-job-list")).toHaveClass("xl:hidden");
-    expect(screen.getByTestId("desktop-job-table")).toHaveClass("hidden", "xl:block");
+    expect(screen.getByTestId("job-list")).toHaveClass("block", "xl:table");
+    expect(
+      screen.getAllByRole("link", { name: "Assistant Professor in Information Systems" }),
+    ).toHaveLength(1);
 
-    const firstCard = screen.getByTestId("mobile-job-card-job_1");
+    const firstCard = screen.getByTestId("job-row-job_1");
     expect(
       within(firstCard).getByRole("heading", {
         level: 3,
@@ -99,14 +101,17 @@ describe("JobTable", () => {
     expect(within(firstCard).getByText("North America")).toBeInTheDocument();
     expect(within(firstCard).getByText("Tenure Track")).toBeInTheDocument();
     expect(within(firstCard).getByText("Oct 1, 2026")).toBeInTheDocument();
+    expect(within(firstCard).getByRole("cell", { name: "Region:North America" })).toBeInTheDocument();
+    expect(within(firstCard).getByRole("cell", { name: "Track:Tenure Track" })).toBeInTheDocument();
     expect(within(firstCard).getByRole("link", { name: "Added" })).toHaveAttribute(
       "href",
       "/dashboard/tracker/application_1",
     );
 
-    const secondCard = screen.getByTestId("mobile-job-card-job_2");
+    const secondCard = screen.getByTestId("job-row-job_2");
     expect(within(secondCard).getByText("Department not specified")).toBeInTheDocument();
     expect(within(secondCard).getByText("Rolling")).toBeInTheDocument();
+    expect(within(secondCard).getByRole("cell", { name: "Deadline:Rolling" })).toBeInTheDocument();
     expect(within(secondCard).getByRole("button", { name: "Track" })).toBeInTheDocument();
   });
 
@@ -129,15 +134,14 @@ describe("JobTable", () => {
       "href",
       "/seasons/2026",
     );
-    expect(screen.queryByTestId("mobile-job-list")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("desktop-job-table")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("job-list")).not.toBeInTheDocument();
   });
 
   it("names the unauthenticated tracker link by its action", () => {
     render(<JobTable jobs={jobs} />);
 
     expect(
-      within(screen.getByTestId("mobile-job-card-job_1")).getByRole("link", {
+      within(screen.getByTestId("job-row-job_1")).getByRole("link", {
         name: "Sign in to track",
       }),
     ).toHaveAttribute(

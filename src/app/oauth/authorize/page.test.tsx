@@ -18,7 +18,7 @@ vi.mock("@/lib/oauth", () => ({
   validateAuthorizationRequest: mocks.validateAuthorizationRequest,
 }));
 
-import OAuthAuthorizePage from "@/app/oauth/authorize/page";
+import { OAuthAuthorizeContent } from "@/app/oauth/authorize/page";
 
 describe("OAuth authorization consent", () => {
   beforeEach(() => {
@@ -39,7 +39,7 @@ describe("OAuth authorization consent", () => {
 
   it("explains the read-only jobs scope separately from privileged permissions", async () => {
     render(
-      await OAuthAuthorizePage({
+      await OAuthAuthorizeContent({
         searchParams: Promise.resolve({
           client_id: "isj_client_1234567890abcdef",
           scope: "jobs:read jobs:write tracker:read tracker:write",

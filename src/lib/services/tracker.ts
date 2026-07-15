@@ -7,16 +7,17 @@ import {
   getApplicationForUser,
   insertApplication,
   insertApplicationEventForUser,
-  listApplicationEvents,
+  listOwnedApplicationEvents,
   listApplicationsForUser,
   updateApplicationForUser,
+  type ApplicationEventListOptions,
+  type ApplicationListOptions,
 } from "@/lib/db/queries";
 import type { ApplicationEventRecord, ApplicationRecord, PublicUser } from "@/lib/db/types";
 import {
   trackerApplicationPatchSchema,
   trackerApplicationCreateSchema,
   trackerEventSchema,
-  type TrackerApplicationPatch,
   type TrackerEventInput,
 } from "@/lib/domain";
 import {
@@ -34,8 +35,11 @@ export type TrackerApplicationEventRecord = ApplicationEventRecord & {
   applicationPermalink: string;
 };
 
-export async function listTrackerApplications(userId: string): Promise<TrackerApplicationRecord[]> {
-  const applications = await listApplicationsForUser(userId);
+export async function listTrackerApplications(
+  userId: string,
+  options: ApplicationListOptions = {},
+): Promise<TrackerApplicationRecord[]> {
+  const applications = await listApplicationsForUser(userId, options);
   return applications.map(decorateTrackerApplication);
 }
 
@@ -60,7 +64,10 @@ export async function createTrackerApplication(
     const saved = draft.jobId
       ? await ensureApplicationForPublicJob(draft, { rejectExisting: true })
       : await insertApplication(draft);
-    return decorateTrackerApplication((await getApplicationForUser(saved.id, actor.id)) ?? saved);
+    const complete = saved.jobId
+      ? (await getApplicationForUser(saved.id, actor.id)) ?? saved
+      : saved;
+    return decorateTrackerApplication(complete);
   } catch (error) {
     if (error instanceof ZodError) {
       throw validationApiError(error);
@@ -90,22 +97,28 @@ export async function updateTrackerApplication(
     throw validationApiError(parsed.error);
   }
 
-  const existing = await getApplicationForUser(applicationId, actor.id);
-  if (!existing) {
-    throw notFoundError("Application");
+  let updated: ApplicationRecord | undefined;
+  try {
+    updated = await updateApplicationForUser({
+      applicationId,
+      userId: actor.id,
+      patch: parsed.data,
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message ===
+        "Public-job title, organization, and URL are managed by the public job record." ||
+        error.message === "External opportunity title cannot be empty.")
+    ) {
+      throw new ApiError(422, "validation_error", error.message);
+    }
+    throw error;
   }
-  validateApplicationPatch(existing, parsed.data);
-  const updated = await updateApplicationForUser({
-    applicationId,
-    userId: actor.id,
-    patch: parsed.data,
-  });
   if (!updated) {
     throw notFoundError("Application");
   }
-  return decorateTrackerApplication(
-    (await getApplicationForUser(applicationId, actor.id)) ?? updated,
-  );
+  return decorateTrackerApplication(updated);
 }
 
 export async function deleteTrackerApplication(
@@ -122,9 +135,12 @@ export async function deleteTrackerApplication(
 export async function listTrackerEvents(
   userId: string,
   applicationId: string,
+  options: ApplicationEventListOptions = {},
 ): Promise<TrackerApplicationEventRecord[]> {
-  await getTrackerApplication(userId, applicationId);
-  const events = await listApplicationEvents(applicationId, userId);
+  const events = await listOwnedApplicationEvents(applicationId, userId, options);
+  if (!events) {
+    throw notFoundError("Application");
+  }
   return events.map(decorateTrackerEvent);
 }
 
@@ -166,25 +182,5 @@ function decorateTrackerEvent(event: ApplicationEventRecord): TrackerApplication
   };
 }
 
-function validateApplicationPatch(
-  existing: ApplicationRecord,
-  patch: TrackerApplicationPatch,
-): void {
-  if (
-    existing.jobId &&
-    (patch.externalTitle !== undefined ||
-      patch.externalOrganization !== undefined ||
-      patch.externalUrl !== undefined)
-  ) {
-    throw new ApiError(
-      422,
-      "validation_error",
-      "Public-job title, organization, and URL are managed by the public job record.",
-    );
-  }
-  if (!existing.jobId && patch.externalTitle !== undefined && !patch.externalTitle.trim()) {
-    throw new ApiError(422, "validation_error", "External opportunity title cannot be empty.");
-  }
-}
-
-export type { TrackerApplicationPatch, TrackerEventInput };
+export type { TrackerApplicationPatch } from "@/lib/domain";
+export type { TrackerEventInput };

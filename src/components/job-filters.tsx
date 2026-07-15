@@ -7,7 +7,7 @@ import { SlidersHorizontal, Search, Trash2 } from "lucide-react";
 import { deleteSavedJobFilterAction, saveJobFilterAction } from "@/app/actions/job-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { jobTypes, regions } from "@/lib/domain";
+import { jobTypes, regions } from "@/lib/domain-values";
 import type { SavedJobFilterRecord } from "@/lib/db/types";
 import {
   buildJobFilterHref,

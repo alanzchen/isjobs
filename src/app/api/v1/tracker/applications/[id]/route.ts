@@ -8,8 +8,6 @@ import {
   updateTrackerApplication,
 } from "@/lib/services/tracker";
 
-export const dynamic = "force-dynamic";
-
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, context: RouteContext) {

@@ -1,25 +1,40 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
-import { listSeasons } from "@/lib/db/queries";
 import { buildJobsRedirectPath } from "@/lib/seasons";
 import type { SearchParamValue } from "@/lib/job-filter-utils";
+import {
+  deferPublicDataToRequestWhenDatabaseUnavailable,
+  listPublicSeasons,
+} from "@/lib/public-data";
 
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Jobs",
-  description: "Browse current Information Systems job openings.",
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, SearchParamValue>>;
+}): Promise<Metadata> {
+  return redirectToCurrentJobs(searchParams);
+}
 
 export default async function JobsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
-  const [seasons, params] = await Promise.all([listSeasons(), searchParams]);
+  // Explicitly defer the request-dependent redirect during prerendering.
+  await connection();
+  return redirectToCurrentJobs(searchParams);
+}
+
+async function redirectToCurrentJobs(
+  searchParams: Promise<Record<string, SearchParamValue>>,
+): Promise<never> {
+  await deferPublicDataToRequestWhenDatabaseUnavailable();
+  const [params, seasons] = await Promise.all([searchParams, listPublicSeasons()]);
   const target = buildJobsRedirectPath(seasons);
   const query = toQueryString(params);
-  redirect(query ? `${target}?${query}` : target);
+  return redirect(query ? `${target}?${query}` : target);
 }
 
 function toQueryString(params: Record<string, SearchParamValue>): string {

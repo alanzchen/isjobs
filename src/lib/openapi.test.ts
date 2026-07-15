@@ -134,6 +134,49 @@ describe("OpenAPI document", () => {
     expect(paths["/api/v1/jobs"].post.description).toContain("published immediately");
   });
 
+  it("documents opt-in private tracker collection pagination", () => {
+    const paths = getOpenApiDocument().paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation & { parameters?: Array<Record<string, unknown>> }>
+    >;
+
+    for (const path of [
+      "/api/v1/tracker/applications",
+      "/api/v1/tracker/applications/{id}/events",
+    ]) {
+      const parameters = paths[path].get.parameters ?? [];
+      expect(parameters).toContainEqual(
+        expect.objectContaining({
+          name: "limit",
+          required: false,
+          schema: expect.objectContaining({ maximum: 200 }),
+        }),
+      );
+      expect(parameters).toContainEqual(
+        expect.objectContaining({
+          name: "offset",
+          required: false,
+          schema: expect.objectContaining({ maximum: 10000 }),
+        }),
+      );
+      const limit = parameters.find((parameter) => parameter.name === "limit");
+      const offset = parameters.find((parameter) => parameter.name === "offset");
+      expect(limit?.schema).not.toHaveProperty("default");
+      expect(offset?.schema).not.toHaveProperty("default");
+    }
+
+    for (const schemaName of ["ApplicationListResponse", "ApplicationEventListResponse"] as const) {
+      const schema = getOpenApiDocument().components.schemas[schemaName] as {
+        required: string[];
+        properties: Record<string, unknown>;
+      };
+      expect(schema.required).not.toEqual(expect.arrayContaining(["limit", "offset"]));
+      expect(schema.properties).toEqual(
+        expect.objectContaining({ limit: expect.any(Object), offset: expect.any(Object) }),
+      );
+    }
+  });
+
   it("documents stable authentication, authorization, ownership, and validation errors", () => {
     const paths = getOpenApiDocument().paths as unknown as Record<string, Record<string, OpenApiOperation>>;
     const securedOperations = operations(paths).filter(

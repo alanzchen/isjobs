@@ -50,9 +50,14 @@ export function requiredScopeForMcpTool(toolName: string): ApiScope | undefined 
 
 const applicationIdSchema = z.object({ applicationId: uuidSchema });
 const publishedJobInputSchema = z.object({ slug: apiJobSlugSchema }).strict();
+export const mcpJobSearchDefaultLimit = 500;
+export const mcpJobSearchMaximumLimit = 1000;
+const mcpPrivateCollectionDefaultLimit = 50;
+const mcpPrivateCollectionMaximumLimit = 200;
+const mcpPrivateCollectionMaximumOffset = 10_000;
 const mcpJobFiltersSchema = apiJobFiltersSchema
   .extend({
-    limit: z.number().int().min(1).max(1000).default(500),
+    limit: z.number().int().min(1).max(mcpJobSearchMaximumLimit).default(mcpJobSearchDefaultLimit),
     offset: z.number().int().min(0).max(10000).default(0),
   })
   .strict();
@@ -66,6 +71,19 @@ const trackerApplicationUpdateInputSchema = z
     (input) => Object.keys(input).some((key) => key !== "applicationId"),
     "Provide at least one field to update",
   );
+const privateCollectionPaginationSchema = {
+  limit: z.number().int().min(1).max(mcpPrivateCollectionMaximumLimit).optional(),
+  offset: z.number().int().min(0).max(mcpPrivateCollectionMaximumOffset).optional(),
+};
+const trackerListInputSchema = z
+  .object({
+    statuses: z.array(z.enum(applicationStatuses)).max(applicationStatuses.length).optional(),
+    ...privateCollectionPaginationSchema,
+  })
+  .strict();
+const trackerEventListInputSchema = z
+  .object({ applicationId: uuidSchema, ...privateCollectionPaginationSchema })
+  .strict();
 const trackerEventToolInputSchema = z
   .object({
     applicationId: uuidSchema,
@@ -80,7 +98,13 @@ const trackerEventToolInputSchema = z
  */
 export function createMcpServer(
   principal: McpPrincipal,
-  { includeResourceLinks = false }: { includeResourceLinks?: boolean } = {},
+  {
+    includeResourceLinks = false,
+    onPublicJobsChanged,
+  }: {
+    includeResourceLinks?: boolean;
+    onPublicJobsChanged?: () => void | Promise<void>;
+  } = {},
 ): McpServer {
   const executeScoped = (scope: ApiScope, operation: () => unknown | Promise<unknown>) =>
     executeScopedTool(principal, scope, operation, includeResourceLinks);
@@ -96,7 +120,7 @@ export function createMcpServer(
     {
       title: "Search jobs",
       description:
-        "Search published IS jobs with the jobs:read scope. Page through results with limit (maximum 1000) and offset.",
+        `Search published IS jobs with the jobs:read scope. Page through results with limit (maximum ${mcpJobSearchMaximumLimit}) and offset.`,
       inputSchema: mcpJobFiltersSchema,
       annotations: readOnlyAnnotations,
     },
@@ -125,19 +149,36 @@ export function createMcpServer(
       annotations: createAnnotations,
     },
     async (input) =>
-      executeScoped("jobs:write", () => submitJobForActor(principal.user, input)),
+      executeScoped("jobs:write", async () => {
+        const job = await submitJobForActor(principal.user, input);
+        await onPublicJobsChanged?.();
+        return job;
+      }),
   );
 
   server.registerTool(
     "list_tracker",
     {
       title: "List tracker applications",
-      description: "List all applications in the authenticated user's private tracker.",
-      inputSchema: z.object({}),
+      description:
+        "List applications in the authenticated user's private tracker. Omit limit and offset for the complete collection, or supply either field for a bounded page.",
+      inputSchema: trackerListInputSchema,
       annotations: readOnlyAnnotations,
     },
-    async () =>
-      executeScoped("tracker:read", () => listTrackerApplications(principal.user.id)),
+    async ({ statuses, limit, offset }) =>
+      executeScoped("tracker:read", async () => {
+        const pagination = normalizePrivateCollectionPagination(limit, offset);
+        const options = {
+          ...(statuses ? { statuses } : {}),
+          ...(pagination ?? {}),
+        };
+        const applications = Object.keys(options).length
+          ? await listTrackerApplications(principal.user.id, options)
+          : await listTrackerApplications(principal.user.id);
+        return pagination
+          ? { applications, count: applications.length, ...pagination }
+          : applications;
+      }),
   );
 
   server.registerTool(
@@ -201,14 +242,21 @@ export function createMcpServer(
     "list_tracker_events",
     {
       title: "List tracker events",
-      description: "List the event timeline for an application in the authenticated user's private tracker.",
-      inputSchema: applicationIdSchema,
+      description:
+        "List timeline events for an application in the authenticated user's private tracker. Omit limit and offset for the complete timeline, or supply either field for a bounded page.",
+      inputSchema: trackerEventListInputSchema,
       annotations: readOnlyAnnotations,
     },
-    async ({ applicationId }) =>
-      executeScoped("tracker:read", () =>
-        listTrackerEvents(principal.user.id, applicationId),
-      ),
+    async ({ applicationId, limit, offset }) =>
+      executeScoped("tracker:read", async () => {
+        const pagination = normalizePrivateCollectionPagination(limit, offset);
+        const events = pagination
+          ? await listTrackerEvents(principal.user.id, applicationId, pagination)
+          : await listTrackerEvents(principal.user.id, applicationId);
+        return pagination
+          ? { events, count: events.length, ...pagination }
+          : events;
+      }),
   );
 
   server.registerTool(
@@ -248,6 +296,19 @@ export function createMcpServer(
   return server;
 }
 
+function normalizePrivateCollectionPagination(
+  limit: number | undefined,
+  offset: number | undefined,
+): { limit: number; offset: number } | undefined {
+  if (limit === undefined && offset === undefined) {
+    return undefined;
+  }
+  return {
+    limit: limit ?? mcpPrivateCollectionDefaultLimit,
+    offset: offset ?? 0,
+  };
+}
+
 async function executeScopedTool(
   principal: McpPrincipal,
   scope: ApiScope,
@@ -275,7 +336,12 @@ function successResult(value: unknown, includeResourceLinks: boolean): CallToolR
   const result = value === undefined ? null : value;
   return {
     content: [
-      { type: "text", text: JSON.stringify(result, null, 2) },
+      {
+        type: "text",
+        text: includeResourceLinks
+          ? "The complete result is available in structuredContent."
+          : JSON.stringify(result),
+      },
       ...(includeResourceLinks ? collectResourceLinks(result) : []),
     ],
     structuredContent: { result },

@@ -1,11 +1,11 @@
+import { publicCacheHeaders } from "@/lib/api-request";
 import {
   getSeasonBySlug,
   listPublishedJobsForSeason,
   maximumPublicJobLimit,
 } from "@/lib/db/queries";
 import { buildJobsCsv } from "@/lib/job-records";
-
-export const dynamic = "force-dynamic";
+import { publicJobsCacheTag, publicSeasonsCacheTag } from "@/lib/public-cache-tags";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ year: string }> }) {
   const { year } = await params;
@@ -15,10 +15,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ yea
   }
 
   const jobs = await listPublishedJobsForSeason(season.slug, { limit: maximumPublicJobLimit });
+  const headers = publicCacheHeaders([publicJobsCacheTag, publicSeasonsCacheTag]);
+  headers.set("content-type", "text/csv; charset=utf-8");
+  headers.set("content-disposition", `attachment; filename=isjobs-${season.slug}.csv`);
   return new Response(buildJobsCsv(jobs), {
-    headers: {
-      "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename=isjobs-${season.slug}.csv`,
-    },
+    headers,
   });
 }

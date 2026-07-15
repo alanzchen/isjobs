@@ -2,17 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, ExternalLink, ListPlus, LogIn } from "lucide-react";
 import { notFound } from "next/navigation";
-import { cache } from "react";
+import { connection } from "next/server";
+import { Suspense } from "react";
 
 import { trackPublicJobAction } from "@/app/actions/applications";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
-import { getApplicationForPublicJob, getPublishedJobBySlug } from "@/lib/db/queries";
+import { getApplicationForPublicJob } from "@/lib/db/queries";
+import { getPublicPublishedJobBySlug } from "@/lib/public-data";
 import { formatDate, titleize } from "@/lib/utils";
-
-export const dynamic = "force-dynamic";
-const getJob = cache(getPublishedJobBySlug);
 
 export async function generateMetadata({
   params,
@@ -20,9 +19,9 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const job = await getJob(slug);
+  const job = await getPublicPublishedJobBySlug(slug);
   if (!job) {
-    return { title: "Job not found" };
+    notFound();
   }
   return {
     title: job.positionName,
@@ -31,14 +30,18 @@ export async function generateMetadata({
 }
 
 export default async function JobDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+  // Keep the request-only page body out of the static shell. Missing jobs are
+  // rejected from blocking metadata before content streaming begins.
+  await connection();
+  return JobDetailPageContent({ params });
+}
+
+export async function JobDetailPageContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [job, currentUser] = await Promise.all([getJob(slug), getCurrentUser()]);
+  const job = await getPublicPublishedJobBySlug(slug);
   if (!job) {
     notFound();
   }
-  const trackedApplication = currentUser
-    ? await getApplicationForPublicJob(currentUser.id, job.id)
-    : undefined;
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-6">
@@ -58,12 +61,9 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
             ) : null}
           </div>
           <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
-            <JobTrackerButton
-              jobId={job.id}
-              jobSlug={job.slug}
-              trackedApplicationId={trackedApplication?.id}
-              signedIn={Boolean(currentUser)}
-            />
+            <Suspense fallback={<JobTrackerButtonFallback />}>
+              <PersonalizedJobTrackerButton jobId={job.id} jobSlug={job.slug} />
+            </Suspense>
             <Button asChild variant="outline" className="w-full sm:w-auto">
               <a
                 href={job.url}
@@ -121,6 +121,35 @@ export default async function JobDetailPage({ params }: { params: Promise<{ slug
         </div>
       </div>
     </main>
+  );
+}
+
+async function PersonalizedJobTrackerButton({
+  jobId,
+  jobSlug,
+}: {
+  jobId: string;
+  jobSlug: string;
+}) {
+  const currentUser = await getCurrentUser();
+  const trackedApplication = currentUser
+    ? await getApplicationForPublicJob(currentUser.id, jobId)
+    : undefined;
+  return (
+    <JobTrackerButton
+      jobId={jobId}
+      jobSlug={jobSlug}
+      trackedApplicationId={trackedApplication?.id}
+      signedIn={Boolean(currentUser)}
+    />
+  );
+}
+
+function JobTrackerButtonFallback() {
+  return (
+    <Button disabled className="w-full sm:w-auto">
+      Loading tracker…
+    </Button>
   );
 }
 

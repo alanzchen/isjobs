@@ -22,6 +22,12 @@ npm run dev
 
 During development and tests, public pages can render sample jobs when `DATABASE_URL` is absent. Production requires a reachable Postgres database and fails closed when `DATABASE_URL` is missing. Auth, submissions, moderation, and application tracking always require Postgres.
 
+For Vercel deployments backed by Supabase, set `DATABASE_URL` to the Supabase transaction-pooler
+connection string rather than opening direct Postgres sessions from each function instance. The
+application pool is capped at five connections per warm instance, disables prepared statements for
+transaction-pooler compatibility, and retires idle connections promptly. Size the Supabase pooler
+and Vercel concurrency together before increasing that cap.
+
 ## Authentication
 
 Passkeys are the recommended account method and always appear first in the sign-up and sign-in
@@ -141,7 +147,10 @@ receive browser credentials.
 The read-only `search_jobs` and `get_job` MCP tools require only `jobs:read` and search or read
 published database records.
 `search_jobs` returns 500 records by default, accepts at most 1,000 per call, and supports `offset`
-pagination; the REST collection also supports `limit` and `offset`.
+pagination; the REST collection also supports `limit` and `offset`. Private tracker application and
+event collections preserve their complete, unpaginated response when `limit` and `offset` are both
+omitted. Supplying either parameter opts into bounded pagination: REST pages default to 100 records
+and MCP pages default to 50 records, with a maximum of 200 and an `offset` default of zero.
 Job results keep the original employer posting in `url` and return a separate canonical
 `permalink`; tracker applications and events likewise return authenticated dashboard permalinks.
 MCP clients using protocol version 2025-06-18 or newer also receive these HTTPS URLs as clickable
@@ -155,6 +164,11 @@ npm run db:migrate
 ```
 
 ## Current Migration Notes
+
+Migration `0009_query_performance.sql` enables `pg_trgm` and adds the indexes used by public search,
+moderation, tracker pagination, expiry maintenance, and foreign-key operations. The existing runner
+applies migrations transactionally, so schedule this migration during a maintenance window when
+upgrading a database with a large `jobs`, `applications`, or `universities` table.
 
 The old site exposed Airtable configuration on the public page. Rotate any Airtable token used by the previous setup before launch. The intended migration path is a one-time CSV import from Airtable into Postgres, then Postgres becomes canonical.
 

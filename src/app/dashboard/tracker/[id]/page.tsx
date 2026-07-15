@@ -4,37 +4,59 @@ import { Database } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { ApplicationStatusForm } from "@/components/application-status-form";
+import { CollectionPagination } from "@/components/collection-pagination";
 import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
 import { getApplicationForUser, listApplicationEvents } from "@/lib/db/queries";
-import { coalesceTimelineEvents, splitStatusChangeBody } from "@/lib/timeline";
+import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
+import {
+  paginateTimelineEventRows,
+  splitStatusChangeBody,
+  type TimelineEntry,
+} from "@/lib/timeline";
 import { formatDate, titleize } from "@/lib/utils";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Application details",
   description: "Review status, notes, and history for a private tracked application.",
 };
 
+const timelinePageSize = 50;
+const maximumCollectionPage = 200;
+
 export default async function TrackerDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
   const { id } = await params;
   const user = await requirePageUser(`/dashboard/tracker/${id}`);
-  const [application, events] = await Promise.all([
+  const page = normalizeJobPage((await searchParams).page);
+  if (page > maximumCollectionPage) notFound();
+  const hasPreviousTimelineOverlap = page > 1;
+  const timelineOffset = Math.max(0, (page - 1) * timelinePageSize - 1);
+  const timelineWindowSize = timelinePageSize + (hasPreviousTimelineOverlap ? 1 : 0) + 2;
+  const [application, pageRows] = await Promise.all([
     getApplicationForUser(id, user.id),
-    listApplicationEvents(id, user.id),
+    listApplicationEvents(id, user.id, {
+      limit: timelineWindowSize,
+      offset: timelineOffset,
+    }),
   ]);
   if (!application) {
     notFound();
   }
+  const { entries: timelineEntries, hasNextPage } = paginateTimelineEventRows({
+    events: pageRows,
+    hasPreviousOverlap: hasPreviousTimelineOverlap,
+    pageSize: timelinePageSize,
+  });
+  if (page > 1 && timelineEntries.length === 0) notFound();
 
   const title = application.job?.positionName || application.externalTitle;
   const organization = application.job?.university || application.externalOrganization;
-  const timelineEntries = coalesceTimelineEvents(events);
-
   return (
     <div className="grid gap-5">
       <section className="rounded-md border bg-card p-4 sm:p-5">
@@ -78,6 +100,11 @@ export default async function TrackerDetailPage({
           )}
         </div>
       </section>
+      <CollectionPagination
+        basePath={`/dashboard/tracker/${id}`}
+        currentPage={page}
+        hasNextPage={hasNextPage}
+      />
     </div>
   );
 }
@@ -85,7 +112,7 @@ export default async function TrackerDetailPage({
 function TimelineEvent({
   event,
 }: {
-  event: ReturnType<typeof coalesceTimelineEvents>[number];
+  event: TimelineEntry;
 }) {
   const statusEvent = event.eventType === "status_changed" ? splitStatusChangeBody(event.body) : null;
   const summary = statusEvent?.label || (event.eventType === "note" ? "Note added" : titleize(event.eventType));

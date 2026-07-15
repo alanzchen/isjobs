@@ -114,13 +114,24 @@ export function getOpenApiDocument() {
         get: {
           operationId: "listTrackerApplications",
           summary: "List tracker applications",
-          description: "Lists application tracker entries owned by the authenticated user.",
+          description:
+            "Lists application tracker entries owned by the authenticated user. Omit limit and offset for the complete collection; supplying either parameter opts into bounded pagination.",
           tags: ["Tracker"],
           security: bearerSecurity(["tracker:read"]),
           parameters: [
             queryParameter("status", "Application statuses to include. Repeat the parameter for multiple values.", {
               type: "array",
               items: schemaRef("ApplicationStatus"),
+            }),
+            queryParameter("limit", "Maximum number of applications to return when pagination is requested. Defaults to 100 when only offset is supplied.", {
+              type: "integer",
+              minimum: 1,
+              maximum: 200,
+            }),
+            queryParameter("offset", "Number of applications to skip when pagination is requested. Defaults to zero when only limit is supplied.", {
+              type: "integer",
+              minimum: 0,
+              maximum: 10000,
             }),
           ],
           responses: {
@@ -186,9 +197,22 @@ export function getOpenApiDocument() {
         get: {
           operationId: "listTrackerApplicationEvents",
           summary: "List application events",
-          description: "Lists timeline events for an application tracker entry owned by the authenticated user.",
+          description:
+            "Lists timeline events for an application tracker entry owned by the authenticated user. Omit limit and offset for the complete timeline; supplying either parameter opts into bounded pagination.",
           tags: ["Tracker"],
           security: bearerSecurity(["tracker:read"]),
+          parameters: [
+            queryParameter("limit", "Maximum number of events to return when pagination is requested. Defaults to 100 when only offset is supplied.", {
+              type: "integer",
+              minimum: 1,
+              maximum: 200,
+            }),
+            queryParameter("offset", "Number of events to skip when pagination is requested. Defaults to zero when only limit is supplied.", {
+              type: "integer",
+              minimum: 0,
+              maximum: 10000,
+            }),
+          ],
           responses: {
             "200": jsonResponse("Application timeline events.", schemaRef("ApplicationEventListResponse")),
             ...securedErrorResponses({ notFound: true }),
@@ -723,6 +747,18 @@ export function getOpenApiDocument() {
           properties: {
             applications: { type: "array", items: schemaRef("Application") },
             count: { type: "integer", minimum: 0 },
+            limit: {
+              type: "integer",
+              minimum: 1,
+              maximum: 200,
+              description: "Present only when limit or offset was supplied in the request.",
+            },
+            offset: {
+              type: "integer",
+              minimum: 0,
+              maximum: 10000,
+              description: "Present only when limit or offset was supplied in the request.",
+            },
           },
         },
         ApplicationResponse: {
@@ -774,6 +810,18 @@ export function getOpenApiDocument() {
           properties: {
             events: { type: "array", items: schemaRef("ApplicationEvent") },
             count: { type: "integer", minimum: 0 },
+            limit: {
+              type: "integer",
+              minimum: 1,
+              maximum: 200,
+              description: "Present only when limit or offset was supplied in the request.",
+            },
+            offset: {
+              type: "integer",
+              minimum: 0,
+              maximum: 10000,
+              description: "Present only when limit or offset was supplied in the request.",
+            },
           },
         },
         ApplicationEventResponse: {

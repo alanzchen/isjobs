@@ -5,8 +5,6 @@ import { insertApiToken, listApiTokensForUser } from "@/lib/db/queries";
 import { apiTokenCreateSchema } from "@/lib/domain";
 import { hashToken, makeOpaqueToken, tokenDisplayPrefix } from "@/lib/token-crypto";
 
-export const dynamic = "force-dynamic";
-
 export async function GET() {
   try {
     const user = await getCurrentUser();

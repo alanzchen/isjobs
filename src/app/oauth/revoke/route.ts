@@ -8,8 +8,6 @@ import {
 import { clientAddress } from "@/lib/passkey-http";
 import { hashToken } from "@/lib/token-crypto";
 
-export const dynamic = "force-dynamic";
-
 export async function POST(request: Request) {
   const originFailure = validateOAuthOrigin(request);
   if (originFailure) {

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import SignInPage from "@/app/sign-in/page";
+import { SignInContent } from "@/app/sign-in/page";
 
 vi.mock("@/components/auth-form", () => ({
   AuthForm: ({ mode, returnTo }: { mode: string; returnTo: string }) => (
@@ -12,7 +12,7 @@ vi.mock("@/components/auth-form", () => ({
 describe("SignInPage", () => {
   it("reassures users about their private tracker and return path", async () => {
     render(
-      await SignInPage({
+      await SignInContent({
         searchParams: Promise.resolve({ returnTo: "/jobs/example" }),
       }),
     );

@@ -1,10 +1,12 @@
+import { revalidateTag } from "next/cache";
+
 import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
-import { apiJson, readJsonBody } from "@/lib/api-request";
+import { apiJson, publicApiJson, readJsonBody } from "@/lib/api-request";
+import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 import { listApiJobs, submitJobForActor } from "@/lib/services/jobs";
-
-export const dynamic = "force-dynamic";
+import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
 export async function GET(request: Request) {
   const originFailure = validateApiOrigin(request);
@@ -25,7 +27,7 @@ export async function GET(request: Request) {
       limit: limit ? Number(limit) : 50,
       offset: offset ? Number(offset) : 0,
     });
-    return withApiCors(request, apiJson({ jobs, count: jobs.length }));
+    return withApiCors(request, publicApiJson({ jobs, count: jobs.length }));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));
   }
@@ -38,6 +40,8 @@ export async function POST(request: Request) {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "jobs:write");
     const job = await submitJobForActor(principal.user, await readJsonBody(request));
+    revalidateTag(publicJobsCacheTag, { expire: 0 });
+    await invalidateVercelCdnTag(publicJobsCacheTag);
     return withApiCors(request, apiJson({ job }, { status: 201 }));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));

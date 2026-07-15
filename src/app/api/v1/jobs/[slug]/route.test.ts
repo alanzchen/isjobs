@@ -44,6 +44,10 @@ describe("GET /api/v1/jobs/{slug}", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe(
       "https://browser-client.example",
     );
+    expect(response.headers.get("cache-control")).toBe(
+      "public, s-maxage=60, stale-while-revalidate=300",
+    );
+    expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs");
     await expect(response.json()).resolves.toEqual({
       job: expect.objectContaining({
         id: "job_1",

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { updateTag } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -10,14 +11,13 @@ import { getCurrentUser, requireModerator, requireUser } from "@/lib/auth";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
-  getExistingJobIdentities,
   insertApplication,
   insertJobSubmission,
   moderateJob,
 } from "@/lib/db/queries";
 import { initialJobSubmissionActionState } from "@/lib/job-submission-state";
 
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(),
@@ -27,7 +27,6 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/db/queries", () => ({
   findUniversityByNameOrAlias: vi.fn(),
   getCurrentSeason: vi.fn(),
-  getExistingJobIdentities: vi.fn(),
   insertApplication: vi.fn(),
   insertJobSubmission: vi.fn(),
   moderateJob: vi.fn(),
@@ -63,7 +62,6 @@ describe("submitJobAction", () => {
       updatedAt: "2026-05-01T00:00:00.000Z",
     });
     vi.mocked(findUniversityByNameOrAlias).mockResolvedValue(undefined);
-    vi.mocked(getExistingJobIdentities).mockResolvedValue([]);
   });
 
   it("returns aligned field errors for browser-valid but schema-invalid input", async () => {
@@ -89,16 +87,9 @@ describe("submitJobAction", () => {
   });
 
   it("returns a duplicate error while preserving safe values", async () => {
-    vi.mocked(getExistingJobIdentities).mockResolvedValue([
-      {
-        id: "job_existing",
-        seasonId: "550e8400-e29b-41d4-a716-446655440020",
-        positionName: "Assistant Professor",
-        university: "Example University",
-        schoolDepartment: "Information Systems",
-        url: "https://example.edu/jobs/1",
-      },
-    ]);
+    vi.mocked(insertJobSubmission).mockRejectedValue(
+      new Error("This job appears to already exist"),
+    );
 
     const state = await submitJobAction(initialJobSubmissionActionState, validJobFormData());
 
@@ -108,7 +99,7 @@ describe("submitJobAction", () => {
       university: "Example University",
       type: ["Assistant Professor"],
     });
-    expect(getExistingJobIdentities).toHaveBeenCalledWith("550e8400-e29b-41d4-a716-446655440020");
+    expect(insertJobSubmission).toHaveBeenCalledOnce();
   });
 
   it("hides unexpected persistence errors", async () => {
@@ -137,6 +128,7 @@ describe("submitJobAction", () => {
     expect(redirect).toHaveBeenCalledWith(
       expect.stringMatching(/^\/jobs\/assistant-professor-example-university-/),
     );
+    expect(updateTag).toHaveBeenCalledWith("public-jobs");
     expect(insertApplication).not.toHaveBeenCalled();
   });
 
@@ -272,6 +264,7 @@ describe("moderation actions", () => {
     );
 
     expect(result).toEqual({ status: "success", message: "Job approved." });
+    expect(updateTag).toHaveBeenCalledWith("public-jobs");
   });
 });
 

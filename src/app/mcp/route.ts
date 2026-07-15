@@ -1,16 +1,22 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { ApiError, apiErrorResponse } from "@/lib/api-errors";
 import { getAllowedMcpOrigins } from "@/lib/app-url";
-import { createMcpServer, requiredScopeForMcpTool } from "@/lib/mcp/server";
+import {
+  createMcpServer,
+  mcpJobSearchDefaultLimit,
+  mcpJobSearchMaximumLimit,
+  requiredScopeForMcpTool,
+} from "@/lib/mcp/server";
+import { publicJobsCacheTag } from "@/lib/public-cache-tags";
+import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
-export const dynamic = "force-dynamic";
 const maximumMcpBodyBytes = 256 * 1024;
 const maximumLegacyMcpBatchMessages = 10;
-const maximumLegacyMcpBatchSearchRows = 1000;
-const defaultMcpSearchLimit = 500;
+const maximumLegacyMcpBatchSearchRows = mcpJobSearchMaximumLimit;
 const resourceLinkProtocolVersions = new Set(["2025-06-18", "2025-11-25"]);
 
 export async function POST(request: Request): Promise<Response> {
@@ -68,6 +74,10 @@ async function handleMcpPost(request: Request): Promise<Response> {
     });
     const server = createMcpServer(principal, {
       includeResourceLinks: supportsMcpResourceLinks(request.headers.get("mcp-protocol-version")),
+      onPublicJobsChanged: async () => {
+        revalidateTag(publicJobsCacheTag, { expire: 0 });
+        await invalidateVercelCdnTag(publicJobsCacheTag);
+      },
     });
     await server.connect(transport);
     return withCors(request, await transport.handleRequest(request));
@@ -139,11 +149,11 @@ async function assertRequestedToolScopes(
       const requestedLimit = args?.limit;
       requestedSearchRows +=
         requestedLimit === undefined
-          ? defaultMcpSearchLimit
+          ? mcpJobSearchDefaultLimit
           : typeof requestedLimit === "number" &&
               Number.isInteger(requestedLimit) &&
               requestedLimit >= 1 &&
-              requestedLimit <= 1000
+              requestedLimit <= mcpJobSearchMaximumLimit
             ? requestedLimit
             : 0;
       if (requestedSearchRows > maximumLegacyMcpBatchSearchRows) {

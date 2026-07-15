@@ -1,4 +1,4 @@
-import { jobTypes, regions, type JobType, type Region } from "@/lib/domain";
+import { jobTypes, regions, type JobType, type Region } from "@/lib/domain-values";
 
 export type SearchParamValue = string | string[] | undefined;
 
