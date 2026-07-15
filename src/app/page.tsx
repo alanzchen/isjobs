@@ -11,11 +11,11 @@ import {
 } from "@/lib/db/queries";
 import {
   deferPublicDataToRequestWhenDatabaseUnavailable,
+  getPublicCurrentSeason,
   listPublicHomepageJobs,
   listPublicSeasons,
 } from "@/lib/public-data";
 import type { PublicJobRecord } from "@/lib/public-records";
-import { resolveCurrentSeason } from "@/lib/seasons";
 
 export const metadata: Metadata = {
   title: { absolute: "IS Jobs" },
@@ -32,11 +32,11 @@ export default function HomePage() {
 
 export async function HomePageContent() {
   await deferPublicDataToRequestWhenDatabaseUnavailable();
-  const [jobs, seasons] = await Promise.all([
+  const [jobs, seasons, currentSeason] = await Promise.all([
     listPublicHomepageJobs(),
     listPublicSeasons(),
+    getPublicCurrentSeason(),
   ]);
-  const currentSeason = resolveCurrentSeason(seasons);
   const currentSeasonPath = currentSeason ? `/seasons/${currentSeason.slug}` : "/seasons";
 
   return (

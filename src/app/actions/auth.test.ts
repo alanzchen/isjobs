@@ -3,11 +3,14 @@ import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  addPasswordCredentialAction,
   signInWithPasswordAction,
   signUpWithPasswordAction,
 } from "@/app/actions/auth";
+import { getCurrentUser } from "@/lib/auth";
 import { initialPasswordAuthActionState } from "@/lib/auth-validation";
 import {
+  addPasswordCredentialToAccount,
   authenticatePasswordAccount,
   PasswordAuthError,
   registerPasswordAccount,
@@ -15,11 +18,15 @@ import {
 
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ signOut: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn(), signOut: vi.fn() }));
 vi.mock("@/lib/password-auth", () => {
   class MockPasswordAuthError extends Error {
     constructor(
-      readonly code: "invalid-credentials" | "rate-limited" | "username-unavailable",
+      readonly code:
+        | "credential-exists"
+        | "invalid-credentials"
+        | "rate-limited"
+        | "username-unavailable",
       message: string,
     ) {
       super(message);
@@ -27,6 +34,7 @@ vi.mock("@/lib/password-auth", () => {
     }
   }
   return {
+    addPasswordCredentialToAccount: vi.fn(),
     authenticatePasswordAccount: vi.fn(),
     PasswordAuthError: MockPasswordAuthError,
     registerPasswordAccount: vi.fn(),
@@ -34,6 +42,14 @@ vi.mock("@/lib/password-auth", () => {
 });
 
 describe("username and password auth actions", () => {
+  const user = {
+    id: "00000000-0000-4000-8000-000000000001",
+    name: "Maya Chen",
+    role: "member" as const,
+    createdAt: "2026-07-15T12:00:00.000Z",
+    updatedAt: "2026-07-15T12:00:00.000Z",
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(headers).mockResolvedValue({
@@ -43,6 +59,8 @@ describe("username and password auth actions", () => {
     } as never);
     vi.mocked(registerPasswordAccount).mockResolvedValue({} as never);
     vi.mocked(authenticatePasswordAccount).mockResolvedValue({} as never);
+    vi.mocked(addPasswordCredentialToAccount).mockResolvedValue();
+    vi.mocked(getCurrentUser).mockResolvedValue(user);
   });
 
   it("returns field errors without preserving rejected passwords", async () => {
@@ -89,6 +107,46 @@ describe("username and password auth actions", () => {
       "203.0.113.10",
     );
     expect(redirect).toHaveBeenCalledWith("/jobs/example");
+  });
+
+  it("adds password credentials to the signed-in account instead of registering another user", async () => {
+    await addPasswordCredentialAction(
+      initialPasswordAuthActionState,
+      makeFormData({
+        username: "  Maya.Chen  ",
+        password: "correct horse battery staple",
+        confirmPassword: "correct horse battery staple",
+      }),
+    );
+
+    expect(addPasswordCredentialToAccount).toHaveBeenCalledWith(
+      user.id,
+      {
+        username: "maya.chen",
+        password: "correct horse battery staple",
+      },
+      "203.0.113.10",
+    );
+    expect(registerPasswordAccount).not.toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith(
+      "/dashboard/settings/sign-in?added=password",
+    );
+  });
+
+  it("does not add password credentials without an authenticated account", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(undefined);
+
+    const state = await addPasswordCredentialAction(
+      initialPasswordAuthActionState,
+      makeFormData({
+        username: "maya.chen",
+        password: "correct horse battery staple",
+        confirmPassword: "correct horse battery staple",
+      }),
+    );
+
+    expect(state.message).toBe("Sign in to add a username and password.");
+    expect(addPasswordCredentialToAccount).not.toHaveBeenCalled();
   });
 
   it("returns a generic duplicate-username response without logging it", async () => {

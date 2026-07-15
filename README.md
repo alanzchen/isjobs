@@ -31,10 +31,11 @@ and Vercel concurrency together before increasing that cap.
 ## Authentication
 
 Passkeys are the recommended account method and always appear first in the sign-up and sign-in
-flows. A user can instead create a standalone account with a display name, username, and password.
-The application does not collect email addresses and has no self-service account recovery or
-password-reset flow, so password users should use a password manager. Existing passkey accounts are
-not automatically linked to password accounts.
+flows. A user can instead start with a display name, username, and password. After signing in, a
+user can add the other sign-in method under `/dashboard/settings/sign-in`; both methods remain
+attached to the same account and open the same private tracker. The application does not collect
+email addresses and has no self-service account recovery or password-reset flow, so password users
+should use a password manager.
 
 Local development defaults to the `localhost` WebAuthn relying party. Production must set
 `WEBAUTHN_RP_NAME`, `WEBAUTHN_RP_ID`, and `WEBAUTHN_ORIGIN`; the origin must use HTTPS and match
@@ -50,8 +51,9 @@ application to a different platform.
 Migration `0004_passkey_only_authentication.sql` intentionally deletes all existing users and
 their dependent private account data before removing email/password columns. Public jobs remain,
 with deleted user references cleared by their foreign-key rules.
-Migration `0008_password_credentials.sql` additively introduces username/password credentials and
-does not alter or delete existing passkey users.
+Migration `0008_password_credentials.sql` additively introduces optional username/password
+credentials. It does not alter or delete existing passkey users, and an authenticated user can
+attach whichever sign-in method is missing from the existing account.
 
 ## Verification
 
@@ -120,6 +122,7 @@ npm run test:passkey:browser
 - `/.well-known/oauth-authorization-server` OAuth authorization-server discovery
 - `/.well-known/oauth-protected-resource/mcp` MCP protected-resource discovery
 - `/dashboard` signed-in control panel
+- `/dashboard/settings/sign-in` passkey and password sign-in method management
 - `/dashboard/settings/api` personal API-token and OAuth-connection management
 - `/dashboard/jobs/new` signed-in submission and private-tracker entry
 - `/dashboard/tracker` private tracker

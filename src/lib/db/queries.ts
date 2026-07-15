@@ -22,6 +22,7 @@ import {
   sampleUniversityAliases,
 } from "@/lib/db/sample-data";
 import type {
+  AccountCredentialSummary,
   ApiTokenKind,
   ApiTokenRecord,
   ApiTokenWithUser,
@@ -753,6 +754,36 @@ export async function createPasskeyUser({
   });
 }
 
+export async function insertPasskeyCredentialForUser({
+  userId,
+  credential,
+}: {
+  userId: string;
+  credential: Omit<PasskeyCredentialRecord, "userId" | "createdAt" | "updatedAt">;
+}): Promise<void> {
+  const sql = getSql();
+  await sql`
+    insert into passkey_credentials (
+      credential_id,
+      user_id,
+      public_key,
+      counter,
+      transports,
+      device_type,
+      backed_up
+    )
+    values (
+      ${credential.id},
+      ${userId},
+      ${credential.publicKey},
+      ${credential.counter},
+      ${credential.transports},
+      ${credential.deviceType},
+      ${credential.backedUp}
+    )
+  `;
+}
+
 export async function createPasswordUser({
   name,
   username,
@@ -775,6 +806,47 @@ export async function createPasswordUser({
     `;
     return mapUser(rows[0]);
   });
+}
+
+export async function insertPasswordCredentialForUser({
+  userId,
+  username,
+  passwordHash,
+}: {
+  userId: string;
+  username: string;
+  passwordHash: string;
+}): Promise<void> {
+  const sql = getSql();
+  await sql`
+    insert into password_credentials (user_id, username, password_hash)
+    values (${userId}, ${username}, ${passwordHash})
+  `;
+}
+
+export async function getAccountCredentialSummary(
+  userId: string,
+): Promise<AccountCredentialSummary> {
+  const sql = getSql();
+  const rows = await sql`
+    select
+      exists (
+        select 1
+        from passkey_credentials
+        where passkey_credentials.user_id = ${userId}
+      ) as has_passkey,
+      (
+        select password_credentials.username
+        from password_credentials
+        where password_credentials.user_id = ${userId}
+      ) as password_username
+  `;
+  return {
+    hasPasskey: Boolean(rows[0]?.has_passkey),
+    passwordUsername: rows[0]?.password_username
+      ? String(rows[0].password_username)
+      : null,
+  };
 }
 
 export async function findPasswordCredentialByUsername(

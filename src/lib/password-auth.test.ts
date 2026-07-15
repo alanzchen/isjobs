@@ -6,8 +6,10 @@ import {
   createPasswordUser,
   deleteAuthRateLimit,
   findPasswordCredentialByUsername,
+  insertPasswordCredentialForUser,
 } from "@/lib/db/queries";
 import {
+  addPasswordCredentialToAccount,
   authenticatePasswordAccount,
   PasswordAuthError,
   registerPasswordAccount,
@@ -20,6 +22,7 @@ vi.mock("@/lib/db/queries", () => ({
   createPasswordUser: vi.fn(),
   deleteAuthRateLimit: vi.fn(),
   findPasswordCredentialByUsername: vi.fn(),
+  insertPasswordCredentialForUser: vi.fn(),
 }));
 vi.mock("@/lib/password-crypto", () => ({
   hashPassword: vi.fn(),
@@ -50,6 +53,7 @@ describe("password authentication", () => {
     vi.mocked(verifyPassword).mockResolvedValue(true);
     vi.mocked(createPasswordUser).mockResolvedValue(user);
     vi.mocked(findPasswordCredentialByUsername).mockResolvedValue(credential);
+    vi.mocked(insertPasswordCredentialForUser).mockResolvedValue();
   });
 
   it("hashes and atomically persists a normalized password account before issuing a session", async () => {
@@ -95,6 +99,50 @@ describe("password authentication", () => {
       ),
     );
     expect(issueSession).not.toHaveBeenCalled();
+  });
+
+  it("adds a password credential to the authenticated user without creating a new account", async () => {
+    await expect(
+      addPasswordCredentialToAccount(
+        user.id,
+        {
+          username: "  Maya.Chen  ",
+          password: "correct horse battery staple",
+        },
+        "203.0.113.10",
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(insertPasswordCredentialForUser).toHaveBeenCalledWith({
+      userId: user.id,
+      username: "maya.chen",
+      passwordHash: "stored-password-hash",
+    });
+    expect(createPasswordUser).not.toHaveBeenCalled();
+    expect(issueSession).not.toHaveBeenCalled();
+  });
+
+  it("does not replace an existing password credential", async () => {
+    vi.mocked(insertPasswordCredentialForUser).mockRejectedValue({
+      code: "23505",
+      constraint_name: "password_credentials_pkey",
+    });
+
+    await expect(
+      addPasswordCredentialToAccount(
+        user.id,
+        {
+          username: "maya.chen",
+          password: "correct horse battery staple",
+        },
+        "203.0.113.10",
+      ),
+    ).rejects.toEqual(
+      new PasswordAuthError(
+        "credential-exists",
+        "This account already has a username and password",
+      ),
+    );
   });
 
   it("checks address and stable account limits, clears the account limit, and issues a session", async () => {

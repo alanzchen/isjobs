@@ -48,6 +48,11 @@ export type PasswordCredentialWithUser = {
   user: PublicUser;
 };
 
+export type AccountCredentialSummary = {
+  hasPasskey: boolean;
+  passwordUsername: string | null;
+};
+
 export type WebAuthnCeremony = "registration" | "authentication";
 
 export type WebAuthnChallengeRecord = {

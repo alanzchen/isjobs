@@ -81,7 +81,12 @@ describe("DocsPage", () => {
     expect(
       screen.getByText(/no password reset or self-service account recovery/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Passkey and password accounts are separate/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Dashboard → Sign-in methods/i }),
+    ).toHaveAttribute("href", "/dashboard/settings/sign-in");
+    expect(
+      screen.getByText(/Both methods will open this same account and/i),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Create an account/i })).toHaveAttribute(
       "href",
       "/sign-up",

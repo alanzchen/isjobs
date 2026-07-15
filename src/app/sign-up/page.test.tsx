@@ -10,12 +10,12 @@ vi.mock("@/components/auth-form", () => ({
 }));
 
 describe("SignUpPage", () => {
-  it("recommends passkeys while explaining the password option and recovery limit", async () => {
+  it("explains that both sign-in methods can belong to the same account", async () => {
     render(await SignUpContent({ searchParams: Promise.resolve({ returnTo: "/jobs/example" }) }));
 
     expect(
       screen.getByText(
-        "A passkey is the recommended way to create your account. You can also use a username and password. There is no self-service account recovery or password reset.",
+        "A passkey is recommended, but you can start with either method and add the other later. Both methods open the same account and private tracker. There is no self-service account recovery or password reset.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId("auth-form")).toHaveAttribute("data-return-to", "/jobs/example");

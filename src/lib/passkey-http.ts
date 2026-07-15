@@ -11,15 +11,25 @@ export function clientAddress(request: Request): string {
 
 export function passkeyErrorResponse(
   error: unknown,
-  operation: "registration" | "authentication",
+  operation: "registration" | "authentication" | "addition",
 ): NextResponse {
   if (error instanceof PasskeyAuthError) {
     return NextResponse.json({ message: error.message }, { status: error.status });
   }
 
   const reference = randomUUID();
-  const label = operation === "registration" ? "Account registration" : "Account sign-in";
-  const message = operation === "registration" ? "Unable to create an account" : "Unable to sign in";
+  const label =
+    operation === "registration"
+      ? "Account registration"
+      : operation === "authentication"
+        ? "Account sign-in"
+        : "Passkey addition";
+  const message =
+    operation === "registration"
+      ? "Unable to create an account"
+      : operation === "authentication"
+        ? "Unable to sign in"
+        : "Unable to add a passkey";
   console.error(`${label} failed`, { reference, error });
   return NextResponse.json({ message: `${message}. Reference: ${reference}` }, { status: 500 });
 }
