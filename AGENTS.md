@@ -82,7 +82,12 @@ Tests are normally colocated with the module they exercise and use
   mix separate scopes, use an isolated Git worktree from the intended base
   branch. Never reset, overwrite, or carry unrelated work into the task branch.
 - Keep each branch focused. Stage and commit only files that belong to its task;
-  creating a branch does not authorize pushing it or opening a pull request.
+  never stage unrelated user changes.
+- After the relevant checks pass and the task changes are committed, push the
+  task branch to `origin` with upstream tracking by default. A normal branch
+  push does not require a separate request. Never force-push, open a pull
+  request, deploy to production, or promote a preview without explicit
+  authorization.
 
 ## Implementation Conventions
 
