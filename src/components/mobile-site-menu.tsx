@@ -69,6 +69,9 @@ export function MobileSiteMenu({
             <MobileNavLink href="/seasons" exact onNavigate={() => setOpen(false)}>
               Seasons
             </MobileNavLink>
+            <MobileNavLink href="/docs" exact onNavigate={() => setOpen(false)}>
+              Docs
+            </MobileNavLink>
             {user ? (
               <MobileNavLink href="/dashboard" onNavigate={() => setOpen(false)}>
                 Dashboard

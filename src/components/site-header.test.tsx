@@ -34,6 +34,7 @@ describe("SiteHeader", () => {
       "/seasons/2025",
     );
     expect(within(menu).getByRole("link", { name: "Seasons" })).toHaveAttribute("href", "/seasons");
+    expect(within(menu).getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs");
     expect(within(menu).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
     await waitFor(() => {
       expect(within(menu).getByRole("button", { name: "Close menu" })).toHaveFocus();
@@ -66,6 +67,11 @@ describe("SiteHeader", () => {
         name: "Seasons",
       }),
     ).toHaveAttribute("href", "/seasons");
+    expect(
+      within(screen.getByRole("navigation", { name: "Desktop" })).getByRole("link", {
+        name: "Docs",
+      }),
+    ).toHaveAttribute("href", "/docs");
   });
 
   it("labels the current season jobs link by year", () => {
@@ -102,5 +108,22 @@ describe("SiteHeader", () => {
       "page",
     );
     expect(within(desktopNav).getByRole("link", { name: "2025 Jobs" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("marks Docs active on the documentation page", () => {
+    navigationState.pathname = "/docs";
+    render(<SiteHeader currentSeasonSlug="2025" />);
+
+    const desktopNav = screen.getByRole("navigation", { name: "Desktop" });
+    expect(within(desktopNav).getByRole("link", { name: "Docs" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(desktopNav).getByRole("link", { name: "Seasons" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(within(desktopNav).getByRole("link", { name: "2025 Jobs" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 });

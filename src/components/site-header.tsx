@@ -41,6 +41,14 @@ export function SiteHeader({
           >
             Seasons
           </ActiveLink>
+          <ActiveLink
+            href="/docs"
+            className="inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
+            activeClassName="bg-accent text-foreground"
+            exact
+          >
+            Docs
+          </ActiveLink>
           {user ? (
             <>
               <ActiveLink

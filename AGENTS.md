@@ -70,6 +70,20 @@ Postgres.
 Tests are normally colocated with the module they exercise and use
 `*.test.ts`, `*.test.tsx`, or `*.test.mjs` names.
 
+## Branches And Worktrees
+
+- For any task that modifies repository files, create or switch to a dedicated
+  branch before editing. Agent-created branches should use the `codex/<topic>`
+  prefix unless the task specifies another name. Branch creation is the default
+  implementation step and does not require a separate request.
+- Do not implement changes directly on `main`. Read-only inspection and
+  explanation-only tasks do not require a branch.
+- If the current checkout contains unrelated edits, or switching branches would
+  mix separate scopes, use an isolated Git worktree from the intended base
+  branch. Never reset, overwrite, or carry unrelated work into the task branch.
+- Keep each branch focused. Stage and commit only files that belong to its task;
+  creating a branch does not authorize pushing it or opening a pull request.
+
 ## Implementation Conventions
 
 - Keep TypeScript strict. Prefer small, typed functions and explicit boundary

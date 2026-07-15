@@ -5,6 +5,7 @@ vi.mock("@/components/tracker-view", () => ({
 }));
 
 import { metadata as dashboardMetadata } from "@/app/dashboard/page";
+import { metadata as docsMetadata } from "@/app/docs/page";
 import { metadata as newJobMetadata } from "@/app/dashboard/jobs/new/page";
 import { metadata as submissionsMetadata } from "@/app/dashboard/submissions/page";
 import { metadata as trackerMetadata } from "@/app/dashboard/tracker/page";
@@ -14,6 +15,7 @@ import { metadata as seasonsMetadata } from "@/app/seasons/page";
 describe("route metadata", () => {
   it("gives primary routes distinct titles", () => {
     expect(seasonsMetadata.title).toBe("Seasons");
+    expect(docsMetadata.title).toBe("Documentation");
     expect(dashboardMetadata.title).toBe("Dashboard");
     expect(trackerMetadata.title).toBe("Tracker");
     expect(submissionsMetadata.title).toBe("Submissions");
