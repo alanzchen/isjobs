@@ -391,6 +391,55 @@ describe("db queries", () => {
     expect(db.calls[1].values).toContain("credential-id");
   });
 
+  it("creates a user and password credential in one transaction without exposing the hash", async () => {
+    db.rowQueue = [[makeUserRow()], []];
+    const { createPasswordUser } = await import("@/lib/db/queries");
+
+    await expect(
+      createPasswordUser({
+        name: "Maya Chen",
+        username: "maya.chen",
+        passwordHash: "scrypt-encoded-hash",
+      }),
+    ).resolves.toEqual({
+      id: "user_1",
+      name: "Maya Chen",
+      role: "member",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("insert into users");
+    expect(db.calls[1].query).toContain("insert into password_credentials");
+    expect(db.calls[1].values).toContain("scrypt-encoded-hash");
+  });
+
+  it("looks up a private password credential with an explicitly mapped public user", async () => {
+    db.rowQueue = [[{
+      user_id: "user_1",
+      username: "maya.chen",
+      password_hash: "scrypt-encoded-hash",
+      credential_created_at: "2026-07-15T12:00:00.000Z",
+      credential_updated_at: "2026-07-15T12:00:00.000Z",
+      user_name: "Maya Chen",
+      user_role: "member",
+      user_created_at: "2026-07-15T12:00:00.000Z",
+      user_updated_at: "2026-07-15T12:00:00.000Z",
+    }]];
+    const { findPasswordCredentialByUsername } = await import("@/lib/db/queries");
+
+    await expect(findPasswordCredentialByUsername("maya.chen")).resolves.toMatchObject({
+      username: "maya.chen",
+      passwordHash: "scrypt-encoded-hash",
+      user: { id: "user_1", name: "Maya Chen", role: "member" },
+    });
+    expect(db.calls[0].query).not.toContain("select *");
+    expect(db.calls[0].query).toContain("password_credentials.password_hash");
+  });
+
   it("atomically consumes an unexpired WebAuthn challenge", async () => {
     db.rowQueue = [[makeChallengeRow()]];
     const { consumeWebAuthnChallenge } = await import("@/lib/db/queries");

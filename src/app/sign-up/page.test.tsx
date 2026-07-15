@@ -4,20 +4,21 @@ import { describe, expect, it, vi } from "vitest";
 import SignUpPage from "@/app/sign-up/page";
 
 vi.mock("@/components/auth-form", () => ({
-  AuthForm: ({ returnTo }: { returnTo: string }) => (
-    <div data-testid="auth-form" data-return-to={returnTo} />
+  AuthForm: ({ mode, returnTo }: { mode: string; returnTo: string }) => (
+    <div data-testid="auth-form" data-mode={mode} data-return-to={returnTo} />
   ),
 }));
 
 describe("SignUpPage", () => {
-  it("explains that the sole passkey has no recovery fallback", async () => {
+  it("recommends passkeys while explaining the password option and recovery limit", async () => {
     render(await SignUpPage({ searchParams: Promise.resolve({ returnTo: "/jobs/example" }) }));
 
     expect(
       screen.getByText(
-        "Your passkey is the only way to access this account. There is no email or password fallback and no account recovery.",
+        "A passkey is the recommended way to create your account. You can also use a username and password. There is no self-service account recovery or password reset.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId("auth-form")).toHaveAttribute("data-return-to", "/jobs/example");
+    expect(screen.getByTestId("auth-form")).toHaveAttribute("data-mode", "sign-up");
   });
 });

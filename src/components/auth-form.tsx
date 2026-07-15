@@ -2,40 +2,86 @@
 
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+} from "react";
+import { useFormStatus } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { PasswordAuthActionState } from "@/lib/auth-validation";
 
 type AuthMode = "sign-in" | "sign-up";
+type AuthMethod = "passkey" | "password";
+type PasswordAuthAction = (
+  state: PasswordAuthActionState,
+  formData: FormData,
+) => Promise<PasswordAuthActionState>;
+const initialPasswordAuthActionState: PasswordAuthActionState = {
+  status: "idle",
+  message: "",
+  fieldErrors: {},
+  values: {},
+};
 
 export function AuthForm({
   mode,
+  passwordAction,
   returnTo,
+  initialPasswordState = initialPasswordAuthActionState,
 }: {
   mode: AuthMode;
+  passwordAction: PasswordAuthAction;
   returnTo: string;
+  initialPasswordState?: PasswordAuthActionState;
 }) {
-  const [name, setName] = useState("");
-  const [message, setMessage] = useState("");
-  const [pending, setPending] = useState(false);
+  const [passwordState, passwordFormAction, passwordPending] = useActionState(
+    passwordAction,
+    initialPasswordState,
+  );
+  const [method, setMethod] = useState<AuthMethod>(
+    initialPasswordState.status === "error" ? "password" : "passkey",
+  );
+  const [name, setName] = useState(initialPasswordState.values.name ?? "");
+  const [passkeyMessage, setPasskeyMessage] = useState("");
+  const [passkeyPending, setPasskeyPending] = useState(false);
+  const methodWasSwitched = useRef(false);
+  const passkeyButtonRef = useRef<HTMLButtonElement>(null);
   const isSignUp = mode === "sign-up";
   const encodedReturnTo = encodeURIComponent(returnTo);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (!methodWasSwitched.current) {
+      return;
+    }
+    if (method === "password") {
+      document.getElementById(isSignUp ? "password-name" : "username")?.focus();
+    } else if (isSignUp) {
+      document.getElementById("passkey-name")?.focus();
+    } else {
+      passkeyButtonRef.current?.focus();
+    }
+  }, [isSignUp, method]);
+
+  async function handlePasskeySubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) {
+    if (passkeyPending) {
       return;
     }
     const normalizedName = name.trim();
     if (isSignUp && (normalizedName.length < 2 || normalizedName.length > 100)) {
-      setMessage("Enter a display name between 2 and 100 characters.");
+      setPasskeyMessage("Enter a display name between 2 and 100 characters.");
       return;
     }
 
-    setMessage("");
-    setPending(true);
+    setPasskeyMessage("");
+    setPasskeyPending(true);
     try {
       if (isSignUp) {
         await register(normalizedName, returnTo);
@@ -43,57 +89,236 @@ export function AuthForm({
         await authenticate(returnTo);
       }
     } catch (error) {
-      setMessage(passkeyErrorMessage(error, mode));
+      setPasskeyMessage(passkeyErrorMessage(error, mode));
     } finally {
-      setPending(false);
+      setPasskeyPending(false);
     }
   }
 
-  const buttonLabel = isSignUp ? "Create passkey" : "Sign in with a passkey";
+  function switchMethod() {
+    methodWasSwitched.current = true;
+    setMethod((current) => (current === "passkey" ? "password" : "passkey"));
+  }
+
+  const passkeyButtonLabel = isSignUp ? "Create passkey" : "Sign in with a passkey";
+  const methodSwitchLabel =
+    method === "passkey" ? "Use username and password" : "Use a passkey instead";
 
   return (
-    <form onSubmit={handleSubmit} className="mt-6 grid gap-4">
-      {message ? (
-        <div
-          role="alert"
-          aria-live="polite"
-          className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {message}
-        </div>
-      ) : null}
+    <div className="mt-6 grid gap-4">
+      {method === "passkey" ? (
+        <form onSubmit={handlePasskeySubmit} className="grid gap-4">
+          <div className="rounded-md border border-primary/20 bg-primary/5 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium">Passkey</p>
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                Recommended
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Use your device’s secure sign-in without creating a password.
+            </p>
+          </div>
 
-      {isSignUp ? (
-        <div className="grid gap-2">
-          <Label htmlFor="name">Name</Label>
-          <Input
-            id="name"
-            name="name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            autoComplete="name"
-            minLength={2}
-            maxLength={100}
+          {passkeyMessage ? (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {passkeyMessage}
+            </div>
+          ) : null}
+
+          {isSignUp ? (
+            <AuthField
+              id="passkey-name"
+              name="name"
+              label="Display name"
+              description="Used when your name is shown on credited submissions."
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="name"
+              minLength={2}
+              maxLength={100}
+              required
+              disabled={passkeyPending}
+            />
+          ) : null}
+
+          <Button
+            ref={passkeyButtonRef}
+            type="submit"
+            className="w-full"
+            disabled={passkeyPending}
+            aria-disabled={passkeyPending}
+          >
+            {passkeyPending ? `${passkeyButtonLabel}…` : passkeyButtonLabel}
+          </Button>
+        </form>
+      ) : (
+        <form action={passwordFormAction} className="grid gap-4">
+          <input type="hidden" name="returnTo" value={returnTo} />
+
+          <div>
+            <p className="text-sm font-medium">Username and password</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {isSignUp
+                ? "There is no password reset or self-service account recovery, so use a password manager."
+                : "Enter the username and password you chose when creating your account."}
+            </p>
+          </div>
+
+          {passwordState.message ? (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {passwordState.message}
+            </div>
+          ) : null}
+
+          {isSignUp ? (
+            <AuthField
+              id="password-name"
+              name="name"
+              label="Display name"
+              description="Used when your name is shown on credited submissions."
+              error={passwordState.fieldErrors.name}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="name"
+              minLength={2}
+              maxLength={100}
+              required
+              disabled={passwordPending}
+            />
+          ) : null}
+
+          <AuthField
+            id="username"
+            name="username"
+            label="Username"
+            description={
+              isSignUp
+                ? "Use 3–32 letters, numbers, periods, hyphens, or underscores; start and end with a letter or number."
+                : undefined
+            }
+            error={passwordState.fieldErrors.username}
+            defaultValue={passwordState.values.username}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            minLength={3}
+            maxLength={32}
+            pattern="[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]"
+            title="Start and end with a letter or number; use only letters, numbers, periods, hyphens, or underscores."
             required
-            disabled={pending}
+            disabled={passwordPending}
           />
-        </div>
-      ) : null}
 
-      <Button type="submit" className="w-full" disabled={pending} aria-disabled={pending}>
-        {pending ? `${buttonLabel}…` : buttonLabel}
+          <AuthField
+            id="password"
+            name="password"
+            label="Password"
+            description={isSignUp ? "Use 15–128 characters. A long passphrase works well." : undefined}
+            error={passwordState.fieldErrors.password}
+            type="password"
+            autoComplete={isSignUp ? "new-password" : "current-password"}
+            required
+            disabled={passwordPending}
+          />
+
+          {isSignUp ? (
+            <AuthField
+              id="confirm-password"
+              name="confirmPassword"
+              label="Confirm password"
+              error={passwordState.fieldErrors.confirmPassword}
+              type="password"
+              autoComplete="new-password"
+              required
+              disabled={passwordPending}
+            />
+          ) : null}
+
+          <PasswordSubmitButton mode={mode} />
+        </form>
+      )}
+
+      <div className="flex items-center gap-3" aria-hidden="true">
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs uppercase tracking-wide text-muted-foreground">or</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        onClick={switchMethod}
+        disabled={passkeyPending || passwordPending}
+      >
+        {methodSwitchLabel}
       </Button>
 
       <p className="text-sm text-muted-foreground">
         {isSignUp ? "Already registered?" : "Need an account?"}{" "}
         <Link
           href={`${isSignUp ? "/sign-in" : "/sign-up"}?returnTo=${encodedReturnTo}`}
-          className="text-primary hover:underline"
+          className="rounded-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {isSignUp ? "Sign in" : "Create account"}
         </Link>
       </p>
-    </form>
+    </div>
+  );
+}
+
+const AuthField = ({
+  id,
+  label,
+  description,
+  error,
+  ...inputProps
+}: {
+  id: string;
+  label: string;
+  description?: string;
+  error?: string;
+} & ComponentProps<typeof Input>) => {
+  const descriptionId = description ? `${id}-description` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  const describedBy = [descriptionId, errorId].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        {...inputProps}
+        id={id}
+        aria-invalid={Boolean(error)}
+        aria-describedby={describedBy}
+      />
+      {description ? (
+        <p id={descriptionId} className="text-xs text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={errorId} className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+};
+
+function PasswordSubmitButton({ mode }: { mode: AuthMode }) {
+  const { pending } = useFormStatus();
+  const label = mode === "sign-up" ? "Create account with password" : "Sign in with password";
+  return (
+    <Button type="submit" className="w-full" disabled={pending} aria-disabled={pending}>
+      {pending ? `${label}…` : label}
+    </Button>
   );
 }
 

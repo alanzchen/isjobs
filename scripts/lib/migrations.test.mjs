@@ -30,6 +30,29 @@ describe("migration manifest", () => {
     expect(sql).toContain("create index webauthn_challenges_expires_idx");
   });
 
+  it("adds username and password credentials without changing passkey users", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0008_password_credentials.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("create table password_credentials");
+    expect(sql).toContain("user_id uuid primary key references users(id) on delete cascade");
+    expect(sql).toContain("constraint password_credentials_username_unique unique (username)");
+    expect(sql).toContain("username = lower(username)");
+    expect(sql).toContain("char_length(username) between 3 and 32");
+    expect(sql).toContain("alter table password_credentials enable row level security");
+    expect(sql).toContain("revoke all privileges on table password_credentials from public");
+    expect(sql).toContain("rolname = 'anon'");
+    expect(sql).toContain("rolname = 'authenticated'");
+    expect(sql).not.toContain("delete from users");
+    expect(sql).not.toContain("alter table passkey_credentials");
+  });
+
   it("includes the season-scoped Airtable history migration", async () => {
     const migrationsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../src/lib/db/migrations");
     const sql = await readFile(path.join(migrationsDirectory, "0003_airtable_history_import.sql"), "utf8");

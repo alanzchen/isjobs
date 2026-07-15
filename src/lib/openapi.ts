@@ -252,7 +252,7 @@ export function getOpenApiDocument() {
         get: {
           operationId: "authorizeOAuthClient",
           summary: "Authorize an OAuth client",
-          description: "Passkey-authenticated consent endpoint for authorization-code flow with mandatory S256 PKCE.",
+          description: "Authenticated consent endpoint for authorization-code flow with mandatory S256 PKCE.",
           tags: ["OAuth"],
           security: [],
           parameters: [
@@ -395,7 +395,7 @@ export function getOpenApiDocument() {
           type: "apiKey",
           in: "cookie",
           name: "isjobs_session",
-          description: "Passkey-authenticated browser session. Used to create tokens and revoke personal or OAuth access.",
+          description: "Authenticated browser session. Used to create tokens and revoke personal or OAuth access.",
         },
       },
       responses: {

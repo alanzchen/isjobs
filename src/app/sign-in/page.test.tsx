@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import SignInPage from "@/app/sign-in/page";
 
 vi.mock("@/components/auth-form", () => ({
-  AuthForm: ({ returnTo }: { returnTo: string }) => (
-    <div data-testid="auth-form" data-return-to={returnTo} />
+  AuthForm: ({ mode, returnTo }: { mode: string; returnTo: string }) => (
+    <div data-testid="auth-form" data-mode={mode} data-return-to={returnTo} />
   ),
 }));
 
@@ -25,6 +25,6 @@ describe("SignInPage", () => {
       "data-return-to",
       "/jobs/example",
     );
-    expect(screen.queryByText(/email|password/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("auth-form")).toHaveAttribute("data-mode", "sign-in");
   });
 });

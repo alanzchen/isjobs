@@ -39,6 +39,15 @@ export type PasskeyCredentialWithUser = PasskeyCredentialRecord & {
   user: PublicUser;
 };
 
+export type PasswordCredentialWithUser = {
+  userId: string;
+  username: string;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+  user: PublicUser;
+};
+
 export type WebAuthnCeremony = "registration" | "authentication";
 
 export type WebAuthnChallengeRecord = {

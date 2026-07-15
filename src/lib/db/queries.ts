@@ -33,6 +33,7 @@ import type {
   OAuthRefreshTokenRecord,
   PasskeyCredentialRecord,
   PasskeyCredentialWithUser,
+  PasswordCredentialWithUser,
   PublicUser,
   SavedJobFilterRecord,
   SeasonMaintainerRecord,
@@ -652,6 +653,53 @@ export async function createPasskeyUser({
   });
 }
 
+export async function createPasswordUser({
+  name,
+  username,
+  passwordHash,
+}: {
+  name: string;
+  username: string;
+  passwordHash: string;
+}): Promise<PublicUser> {
+  const sql = getSql();
+  return sql.begin(async (transaction) => {
+    const rows = await transaction`
+      insert into users (name)
+      values (${name})
+      returning *
+    `;
+    await transaction`
+      insert into password_credentials (user_id, username, password_hash)
+      values (${String(rows[0].id)}, ${username}, ${passwordHash})
+    `;
+    return mapUser(rows[0]);
+  });
+}
+
+export async function findPasswordCredentialByUsername(
+  username: string,
+): Promise<PasswordCredentialWithUser | undefined> {
+  const sql = getSql();
+  const rows = await sql`
+    select
+      password_credentials.user_id,
+      password_credentials.username,
+      password_credentials.password_hash,
+      password_credentials.created_at as credential_created_at,
+      password_credentials.updated_at as credential_updated_at,
+      users.name as user_name,
+      users.role as user_role,
+      users.created_at as user_created_at,
+      users.updated_at as user_updated_at
+    from password_credentials
+    join users on users.id = password_credentials.user_id
+    where password_credentials.username = ${username}
+    limit 1
+  `;
+  return rows[0] ? mapPasswordCredentialWithUser(rows[0]) : undefined;
+}
+
 export async function findPasskeyCredential(
   credentialId: string,
 ): Promise<PasskeyCredentialWithUser | undefined> {
@@ -791,6 +839,14 @@ export async function consumeAuthRateLimit({
     returning attempt_count <= ${limit} as allowed
   `;
   return Boolean(rows[0]?.allowed);
+}
+
+export async function deleteAuthRateLimit(key: string): Promise<void> {
+  const sql = getSql();
+  await sql`
+    delete from auth_rate_limits
+    where rate_key = ${key}
+  `;
 }
 
 export async function deleteSession(tokenHash: string): Promise<void> {
@@ -1894,6 +1950,25 @@ function mapPasskeyCredentialWithUser(
 ): PasskeyCredentialWithUser {
   return {
     ...mapPasskeyCredential(row),
+    user: mapUser({
+      id: row.user_id,
+      name: row.user_name,
+      role: row.user_role,
+      created_at: row.user_created_at,
+      updated_at: row.user_updated_at,
+    }),
+  };
+}
+
+function mapPasswordCredentialWithUser(
+  row: Record<string, unknown>,
+): PasswordCredentialWithUser {
+  return {
+    userId: String(row.user_id),
+    username: String(row.username),
+    passwordHash: String(row.password_hash),
+    createdAt: asIso(row.credential_created_at),
+    updatedAt: asIso(row.credential_updated_at),
     user: mapUser({
       id: row.user_id,
       name: row.user_name,

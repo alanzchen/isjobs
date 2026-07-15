@@ -81,7 +81,8 @@ export default async function OAuthAuthorizePage({
         </div>
 
         <p className="mt-4 text-sm text-muted-foreground">
-          You can revoke this connection later from API access settings. The application never receives your passkey.
+          You can revoke this connection later from API access settings. The application never
+          receives your sign-in credentials.
         </p>
 
         <form action={approveOAuthAction} className="mt-5 grid gap-2 sm:grid-cols-2">

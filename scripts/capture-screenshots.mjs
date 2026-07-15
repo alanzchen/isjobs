@@ -140,7 +140,7 @@ async function addVirtualPasskeyAuthenticator(context, page) {
 
 async function register(page, name) {
   await page.goto(`${appUrl}/sign-up`, { waitUntil: "networkidle" });
-  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Display name").fill(name);
   await Promise.all([
     page.waitForURL((url) => url.pathname === "/dashboard", { waitUntil: "networkidle" }),
     page.getByRole("button", { name: "Create passkey" }).click(),
