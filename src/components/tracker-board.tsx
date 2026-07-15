@@ -238,10 +238,15 @@ export function TrackerBoard({
       ) : null}
 
       <DragDropProvider onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
-        <div className="overflow-x-auto pb-3">
+        <div
+          aria-label="Application tracker board"
+          className="overflow-x-auto overscroll-x-contain rounded-md pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          role="region"
+          tabIndex={0}
+        >
           <div
             data-testid="tracker-lane-grid"
-            className="grid w-max min-w-full grid-flow-col auto-cols-[19rem] gap-3"
+            className="grid w-max min-w-full grid-flow-col auto-cols-[19rem] gap-3 2xl:w-full 2xl:grid-flow-row 2xl:grid-cols-5"
           >
             {trackerLanes.map((lane) => (
               <TrackerLaneColumn
