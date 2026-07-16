@@ -131,6 +131,7 @@ describe("TrackerView", () => {
     );
 
     const publicCard = screen.getByTestId("tracker-card-app_public");
+    expect(publicCard).toHaveClass("min-w-0");
     expect(within(publicCard).getByText("Assistant Professor in Information Systems")).toBeInTheDocument();
     expect(within(publicCard).getByText("University of Minnesota")).toBeInTheDocument();
     expect(within(publicCard).getByText("Public database")).toBeInTheDocument();
