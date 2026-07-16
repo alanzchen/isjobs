@@ -110,7 +110,7 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.1.0",
+    version: "1.2.0",
     description:
       "Search and read the published IS Jobs database, submit jobs, and manage the authenticated user's private tracker.",
   });
@@ -132,7 +132,7 @@ export function createMcpServer(
     {
       title: "Get a published job",
       description:
-        "Read one published job by its IS Jobs slug with the jobs:read scope. The result includes the original posting URL and a permanent IS Jobs page link.",
+        "Read one published job by its IS Jobs slug with the jobs:read scope. The result includes the original posting URL, a permanent IS Jobs page link, and its public-field edit history.",
       inputSchema: publishedJobInputSchema,
       annotations: readOnlyAnnotations,
     },

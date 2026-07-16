@@ -46,7 +46,14 @@ import type {
 } from "@/lib/db/types";
 import { filterPublishedJobs, type PublicJobFilters } from "@/lib/job-records";
 import {
+  publicJobEditFields,
+  toPublicJobDetailRecord,
   toPublicJobRecord,
+  type PublicJobDetailRecord,
+  type PublicJobEditChange,
+  type PublicJobEditField,
+  type PublicJobEditRecord,
+  type PublicJobEditValue,
   type PublicJobRecord,
 } from "@/lib/public-records";
 import {
@@ -503,10 +510,12 @@ export async function countSubmittedJobsForUser(userId: string): Promise<number>
   return Number(rows[0]?.count ?? 0);
 }
 
-export async function getPublishedJobBySlug(slug: string): Promise<PublicJobRecord | undefined> {
+export async function getPublishedJobBySlug(
+  slug: string,
+): Promise<PublicJobDetailRecord | undefined> {
   if (shouldUseSampleData()) {
     const job = sampleJobs.find((candidate) => candidate.slug === slug && candidate.status === "published");
-    return job ? toPublicJobRecord(job) : undefined;
+    return job ? toPublicJobDetailRecord(job) : undefined;
   }
 
   const sql = getSql();
@@ -529,7 +538,19 @@ export async function getPublishedJobBySlug(slug: string): Promise<PublicJobReco
       seasons.name as season_name,
       universities.name as university_name,
       universities.region as university_region,
-      case when jobs.submitter_anonymous then null else submitters.name end as submitter_name
+      case when jobs.submitter_anonymous then null else submitters.name end as submitter_name,
+      coalesce((
+        select jsonb_agg(
+          jsonb_build_object(
+            'kind', job_edit_history.edit_kind,
+            'editedAt', job_edit_history.edited_at,
+            'changes', job_edit_history.changes
+          )
+          order by job_edit_history.edited_at, job_edit_history.id
+        )
+        from job_edit_history
+        where job_edit_history.job_id = jobs.id
+      ), '[]'::jsonb) as edit_history
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
@@ -538,7 +559,7 @@ export async function getPublishedJobBySlug(slug: string): Promise<PublicJobReco
       and jobs.status = 'published'
     limit 1
   `;
-  return rows[0] ? mapPublicJob(rows[0]) : undefined;
+  return rows[0] ? mapPublicJobDetail(rows[0]) : undefined;
 }
 
 export async function getJobById(jobId: string): Promise<JobRecord | undefined> {
@@ -2385,6 +2406,78 @@ function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
   };
+}
+
+function mapPublicJobDetail(row: Record<string, unknown>): PublicJobDetailRecord {
+  return {
+    ...mapPublicJob(row),
+    editHistory: mapPublicJobEditHistory(row.edit_history),
+  };
+}
+
+function mapPublicJobEditHistory(value: unknown): PublicJobEditRecord[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((candidate): PublicJobEditRecord[] => {
+    if (!isRecord(candidate)) {
+      return [];
+    }
+    const kind = candidate.kind;
+    if (
+      (kind !== "published" && kind !== "updated")
+      || (typeof candidate.editedAt !== "string" && !(candidate.editedAt instanceof Date))
+    ) {
+      return [];
+    }
+    const changes = Array.isArray(candidate.changes)
+      ? candidate.changes.flatMap(mapPublicJobEditChange)
+      : [];
+    if (kind === "updated" && changes.length === 0) {
+      return [];
+    }
+    return [{
+      kind,
+      editedAt: asIso(candidate.editedAt),
+      changes,
+    }];
+  });
+}
+
+function mapPublicJobEditChange(value: unknown): PublicJobEditChange[] {
+  if (
+    !isRecord(value)
+    || !isPublicJobEditField(value.field)
+    || !isPublicJobEditValue(value.previousValue)
+    || !isPublicJobEditValue(value.newValue)
+  ) {
+    return [];
+  }
+  return [{
+    field: value.field,
+    previousValue: clonePublicJobEditValue(value.previousValue),
+    newValue: clonePublicJobEditValue(value.newValue),
+  }];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isPublicJobEditField(value: unknown): value is PublicJobEditField {
+  return typeof value === "string"
+    && (publicJobEditFields as readonly string[]).includes(value);
+}
+
+function isPublicJobEditValue(value: unknown): value is PublicJobEditValue {
+  return value === null
+    || typeof value === "string"
+    || (Array.isArray(value) && value.every((item) => typeof item === "string"));
+}
+
+function clonePublicJobEditValue(value: PublicJobEditValue): PublicJobEditValue {
+  return Array.isArray(value) ? [...value] : value;
 }
 
 function mapJob(row: Record<string, unknown>): JobRecord {
