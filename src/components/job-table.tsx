@@ -85,17 +85,17 @@ export function JobTable({
         <JobDateSortControls sort={sort} links={sortLinks} className="xl:hidden" />
       ) : null}
       <div className="overflow-hidden rounded-md border bg-card">
-        <Table data-testid="job-list" className="block xl:table xl:min-w-[1280px] xl:table-fixed">
+        <Table data-testid="job-list" className="block xl:table xl:table-fixed">
           <caption className="sr-only">{caption}</caption>
           <colgroup className="hidden xl:table-column-group">
-            <col className={showTrackerAction ? "w-[19%]" : "w-[22%]"} />
-            <col className={showTrackerAction ? "w-[22%]" : "w-[25%]"} />
-            <col className={showTrackerAction ? "w-[8%]" : "w-[9%]"} />
+            <col className={showTrackerAction ? "w-[21%]" : "w-[22%]"} />
+            <col className={showTrackerAction ? "w-[23%]" : "w-[25%]"} />
+            <col className={showTrackerAction ? "w-[9%]" : "w-[9%]"} />
             <col className={showTrackerAction ? "w-[10%]" : "w-[11%]"} />
             <col className={showTrackerAction ? "w-[9%]" : "w-[11%]"} />
             <col className={showTrackerAction ? "w-[9%]" : "w-[11%]"} />
             <col className={showTrackerAction ? "w-[9%]" : "w-[11%]"} />
-            {showTrackerAction ? <col className="w-[14%]" /> : null}
+            {showTrackerAction ? <col className="w-[10%]" /> : null}
           </colgroup>
           <TableHeader className="hidden xl:table-header-group">
             <TableRow>
@@ -111,18 +111,20 @@ export function JobTable({
               />
               <JobDateTableHead
                 field="posted"
-                label="Job posted"
+                label="Posted"
+                accessibleLabel="Job posted"
                 sort={sort}
                 href={sortLinks?.posted}
               />
               <JobDateTableHead
                 field="added"
-                label="Added to IS Jobs"
+                label="Added"
+                accessibleLabel="Added to IS Jobs"
                 sort={sort}
                 href={sortLinks?.added}
               />
               {showTrackerAction ? (
-                <TableHead className="whitespace-nowrap text-right">My tracker</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Tracker</TableHead>
               ) : null}
             </TableRow>
           </TableHeader>
@@ -242,9 +244,9 @@ function TrackerAction({
   if (trackedApplicationId) {
     return (
       <Button asChild variant="secondary" size="sm" className={buttonClassName}>
-        <Link href={`/dashboard/tracker/${trackedApplicationId}`}>
+        <Link href={`/dashboard/tracker/${trackedApplicationId}`} aria-label="Added" title="Open tracker">
           <CheckCircle2 className="h-4 w-4" />
-          Added
+          <span className="xl:sr-only 2xl:not-sr-only">Added</span>
         </Link>
       </Button>
     );
@@ -253,9 +255,13 @@ function TrackerAction({
   if (!currentUser) {
     return (
       <Button asChild variant="outline" size="sm" className={buttonClassName}>
-        <Link href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}>
+        <Link
+          href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}
+          aria-label="Sign in to track"
+          title="Sign in to track"
+        >
           <LogIn className="h-4 w-4" />
-          Sign in to track
+          <span className="xl:sr-only 2xl:not-sr-only">Sign in to track</span>
         </Link>
       </Button>
     );
@@ -265,9 +271,16 @@ function TrackerAction({
     <form action={trackPublicJobFromListingAction} className={cn("inline-flex", className)}>
       <input type="hidden" name="jobId" value={jobId} />
       <input type="hidden" name="listingPath" value={listingPath} />
-      <Button type="submit" variant="outline" size="sm" className={buttonClassName}>
+      <Button
+        type="submit"
+        variant="outline"
+        size="sm"
+        className={buttonClassName}
+        aria-label="Track"
+        title="Track this job"
+      >
         <ListPlus className="h-4 w-4" />
-        Track
+        <span className="xl:sr-only 2xl:not-sr-only">Track</span>
       </Button>
     </form>
   );

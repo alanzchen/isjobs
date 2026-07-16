@@ -166,6 +166,7 @@ describe("SeasonPage", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Showing 51–100 of 620 public openings for this season. Sorted by Deadline (soonest first).",
     );
+    expect(screen.getByText("620 openings", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
     expect(screen.getByRole("status")).toHaveAttribute("aria-atomic", "true");
     expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "50");

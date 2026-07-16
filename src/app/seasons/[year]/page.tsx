@@ -8,6 +8,7 @@ import { Suspense } from "react";
 import { JobFilters } from "@/components/job-filters";
 import { JobPagination } from "@/components/job-pagination";
 import { JobTable, type JobTableEmptyState } from "@/components/job-table";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -131,6 +132,9 @@ export async function SeasonPageContent({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold sm:text-3xl">{season.name}</h1>
+            <Badge variant="neutral">
+              {totalCount} {totalCount === 1 ? "opening" : "openings"}
+            </Badge>
           </div>
           <p
             role="status"

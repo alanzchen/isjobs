@@ -55,12 +55,14 @@ export function JobDateSortControls({
 export function JobDateTableHead({
   field,
   label,
+  accessibleLabel = label,
   sort,
   href,
   className,
 }: {
   field: JobSortKey;
   label: string;
+  accessibleLabel?: string;
   sort: JobSort;
   href?: string;
   className?: string;
@@ -82,7 +84,7 @@ export function JobDateTableHead({
       {href ? (
         <Link
           href={href}
-          aria-label={sortLinkLabel(label, sort, nextSort, active)}
+          aria-label={sortLinkLabel(accessibleLabel, sort, nextSort, active)}
           className="inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {content}
