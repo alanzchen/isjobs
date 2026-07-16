@@ -55,4 +55,23 @@ describe("CollectionPagination", () => {
       "/dashboard/submissions?sort=posted&direction=asc&page=3",
     );
   });
+
+  it("preserves collection filters while changing pages", () => {
+    render(
+      <CollectionPagination
+        basePath="/moderation/jobs?q=security&status=archived"
+        currentPage={2}
+        hasNextPage
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      "/moderation/jobs?q=security&status=archived",
+    );
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
+      "href",
+      "/moderation/jobs?q=security&status=archived&page=3",
+    );
+  });
 });

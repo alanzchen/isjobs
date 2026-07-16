@@ -13,8 +13,10 @@ import {
   insertApplication,
   insertJobSubmission,
   moderateJob,
+  updateJobByModerator,
 } from "@/lib/db/queries";
-import { jobSubmissionSchema, uuidSchema } from "@/lib/domain";
+import { jobEditSchema, jobSubmissionSchema, uuidSchema } from "@/lib/domain";
+import type { JobEditActionState, JobEditFieldErrors, JobEditValues } from "@/lib/job-edit-state";
 import type {
   JobSubmissionActionState,
   JobSubmissionFieldErrors,
@@ -133,8 +135,83 @@ export async function archiveJobAction(
   return runModerationAction("archive", formData);
 }
 
+export async function reopenJobAction(
+  _previousState: ModerationActionState,
+  formData: FormData,
+): Promise<ModerationActionState> {
+  return runModerationAction("reopen", formData);
+}
+
+export async function republishJobAction(
+  _previousState: ModerationActionState,
+  formData: FormData,
+): Promise<ModerationActionState> {
+  return runModerationAction("republish", formData);
+}
+
+export async function updateModerationJobAction(
+  previousState: JobEditActionState,
+  formData: FormData,
+): Promise<JobEditActionState> {
+  const parsedJobId = uuidSchema.safeParse(String(formData.get("jobId") ?? ""));
+  const values = readJobEditValues(formData);
+  const university = await findUniversityByNameOrAlias(values.university);
+  const parsed = jobEditSchema.safeParse({
+    ...values,
+    universityId: university?.id ?? "",
+    university: university?.name ?? values.university,
+    region: university?.region ?? values.region,
+  });
+  if (!parsedJobId.success || !parsed.success) {
+    return {
+      status: "error",
+      message: "Check the highlighted fields and try again.",
+      fieldErrors: parsed.success ? {} : jobEditFieldErrors(parsed.error.issues),
+      values,
+    };
+  }
+
+  try {
+    const actor = await requireModerator();
+    const result = await updateJobByModerator({ actor, jobId: parsedJobId.data, input: parsed.data });
+    await invalidatePublicJobViews({
+      slug: result.slug,
+      seasonSlugs: [result.previousSeasonSlug, result.nextSeasonSlug],
+    });
+    revalidatePath("/moderation/jobs");
+    return {
+      status: "success",
+      message: "Job updated.",
+      fieldErrors: {},
+      values: {
+        ...values,
+        university: parsed.data.university,
+        region: parsed.data.region,
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (
+      message === "Unable to edit this job" ||
+      message === "You do not have permission to move this job to that season" ||
+      message === "You do not have permission to moderate jobs" ||
+      message.startsWith("This job appears to already exist")
+    ) {
+      return { status: "error", message, fieldErrors: {}, values };
+    }
+    const reference = randomUUID();
+    console.error("Unexpected job edit failure", { reference, error });
+    return {
+      status: "error",
+      message: `Unable to update job. Reference: ${reference}`,
+      fieldErrors: {},
+      values: previousState.status === "success" ? previousState.values : values,
+    };
+  }
+}
+
 async function runModerationAction(
-  action: "approve" | "archive" | "reject",
+  action: "approve" | "archive" | "reject" | "reopen" | "republish",
   formData: FormData,
 ): Promise<ModerationActionState> {
   const parsedJobId = uuidSchema.safeParse(String(formData.get("jobId") ?? ""));
@@ -144,7 +221,11 @@ async function runModerationAction(
 
   try {
     const user = await requireModerator();
-    await moderateJob({ action, actor: user, jobId: parsedJobId.data });
+    const result = await moderateJob({ action, actor: user, jobId: parsedJobId.data });
+    await invalidatePublicJobViews({
+      slug: result.slug,
+      seasonSlugs: [result.seasonSlug],
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (
@@ -164,17 +245,38 @@ async function runModerationAction(
     };
   }
 
-  if (action !== "reject") {
-    updateTag(publicJobsCacheTag);
-    await invalidateVercelCdnTag(publicJobsCacheTag);
-    revalidatePath("/");
-    revalidatePath("/jobs");
-  }
   revalidatePath("/moderation/jobs");
   return {
     status: "success",
-    message: `Job ${action === "approve" ? "approved" : action === "reject" ? "rejected" : "archived"}.`,
+    message: `Job ${
+      action === "approve"
+        ? "approved"
+        : action === "reject"
+          ? "rejected"
+          : action === "archive"
+            ? "archived"
+            : action === "reopen"
+              ? "reopened for review"
+              : "republished"
+    }.`,
   };
+}
+
+async function invalidatePublicJobViews({
+  slug,
+  seasonSlugs = [],
+}: {
+  slug?: string;
+  seasonSlugs?: string[];
+} = {}): Promise<void> {
+  updateTag(publicJobsCacheTag);
+  await invalidateVercelCdnTag(publicJobsCacheTag);
+  revalidatePath("/");
+  revalidatePath("/jobs");
+  if (slug) revalidatePath(`/jobs/${slug}`);
+  for (const seasonSlug of new Set(seasonSlugs.filter(Boolean))) {
+    revalidatePath(`/seasons/${seasonSlug}`);
+  }
 }
 
 function readJobSubmissionValues(formData: FormData): JobSubmissionValues {
@@ -191,6 +293,32 @@ function readJobSubmissionValues(formData: FormData): JobSubmissionValues {
     submitterAnonymous: formData.get("submitterAnonymous") === "true",
     keepPrivate: formData.get("keepPrivate") === "true",
   };
+}
+
+function readJobEditValues(formData: FormData): JobEditValues {
+  return {
+    seasonId: String(formData.get("seasonId") ?? ""),
+    positionName: String(formData.get("positionName") ?? ""),
+    university: String(formData.get("university") ?? ""),
+    schoolDepartment: String(formData.get("schoolDepartment") ?? ""),
+    url: String(formData.get("url") ?? ""),
+    type: formData.getAll("type").map(String) as JobEditValues["type"],
+    tenureTrack: String(formData.get("tenureTrack") ?? "tenure_track") as JobEditValues["tenureTrack"],
+    deadline: String(formData.get("deadline") ?? ""),
+    postedOn: String(formData.get("postedOn") ?? ""),
+    region: String(formData.get("region") ?? "North America") as JobEditValues["region"],
+  };
+}
+
+function jobEditFieldErrors(
+  issues: Array<{ path: PropertyKey[]; message: string }>,
+): JobEditFieldErrors {
+  const errors: JobEditFieldErrors = {};
+  for (const issue of issues) {
+    const field = issue.path[0] as keyof JobEditValues;
+    if (field in initialJobEditFields && !errors[field]) errors[field] = issue.message;
+  }
+  return errors;
 }
 
 function jobSubmissionFieldErrors(
@@ -218,4 +346,17 @@ const initialJobSubmissionFields: Record<keyof JobSubmissionValues, true> = {
   region: true,
   submitterAnonymous: true,
   keepPrivate: true,
+};
+
+const initialJobEditFields: Record<keyof JobEditValues, true> = {
+  seasonId: true,
+  positionName: true,
+  university: true,
+  schoolDepartment: true,
+  url: true,
+  type: true,
+  tenureTrack: true,
+  deadline: true,
+  postedOn: true,
+  region: true,
 };

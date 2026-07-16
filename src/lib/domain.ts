@@ -53,6 +53,9 @@ export const jobSubmissionSchema = z.object({
 }).strict();
 export type JobSubmissionInput = z.infer<typeof jobSubmissionSchema>;
 
+export const jobEditSchema = jobSubmissionSchema.omit({ submitterAnonymous: true });
+export type JobEditInput = z.infer<typeof jobEditSchema>;
+
 export const applicationSchema = z.object({
   jobId: uuidSchema.optional(),
   externalTitle: z.string().trim().max(200).optional(),
@@ -160,6 +163,10 @@ export function canPublishJobDirectly(role: UserRole): boolean {
 
 export function canModerateJobs(role: UserRole): boolean {
   return role === "moderator" || role === "admin";
+}
+
+export function canManageUsers(role: UserRole): boolean {
+  return role === "admin";
 }
 
 export function canonicalizeUrl(rawUrl: string): string {

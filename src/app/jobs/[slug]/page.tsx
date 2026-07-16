@@ -26,6 +26,7 @@ const jobEditFieldLabels: Record<PublicJobEditField, string> = {
   type: "Type",
   tenureTrack: "Track",
   deadline: "Deadline",
+  postedOn: "Job posted",
   region: "Region",
   seasonSlug: "Season",
 };
@@ -271,7 +272,7 @@ function formatEditValue(
   if (Array.isArray(value)) {
     return value.join(", ");
   }
-  if (field === "deadline") {
+  if (field === "deadline" || field === "postedOn") {
     return formatDate(value);
   }
   if (field === "tenureTrack") {

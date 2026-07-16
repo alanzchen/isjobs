@@ -41,11 +41,14 @@ export function CollectionPagination({
 }
 
 function pageHref(basePath: string, page: number, query: Record<string, string>): string {
-  const parameters = new URLSearchParams(query);
-  parameters.delete("page");
-  if (page > 1) {
-    parameters.set("page", String(page));
+  const url = new URL(basePath, "https://isjobs.invalid");
+  for (const [name, value] of Object.entries(query)) {
+    url.searchParams.set(name, value);
   }
-  const queryString = parameters.toString();
-  return queryString ? `${basePath}?${queryString}` : basePath;
+  url.searchParams.delete("page");
+  if (page > 1) {
+    url.searchParams.set("page", String(page));
+  }
+  const queryString = url.searchParams.toString();
+  return `${url.pathname}${queryString ? `?${queryString}` : ""}`;
 }

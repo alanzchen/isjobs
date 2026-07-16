@@ -6,7 +6,9 @@ import { useFormStatus } from "react-dom";
 import {
   approveJobAction,
   archiveJobAction,
+  reopenJobAction,
   rejectJobAction,
+  republishJobAction,
 } from "@/app/actions/jobs";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,18 +17,22 @@ import {
 } from "@/lib/action-states";
 import { cn } from "@/lib/utils";
 
-type ModerationAction = "approve" | "archive" | "reject";
+type ModerationAction = "approve" | "archive" | "reject" | "reopen" | "republish";
 
 const actionFunctions = {
   approve: approveJobAction,
   archive: archiveJobAction,
+  reopen: reopenJobAction,
   reject: rejectJobAction,
+  republish: republishJobAction,
 };
 
 const actionLabels = {
   approve: "Approve",
   archive: "Archive",
+  reopen: "Reopen",
   reject: "Reject",
+  republish: "Republish",
 };
 
 export function ModerationActionForm({
@@ -43,7 +49,7 @@ export function ModerationActionForm({
   return (
     <form
       action={formAction}
-      className={cn("grid gap-1", action === "archive" && "col-span-2 sm:col-span-1")}
+      className={cn("grid gap-1", (action === "archive" || action === "republish") && "col-span-2 sm:col-span-1")}
     >
       <input type="hidden" name="jobId" value={jobId} />
       <ModerationSubmitButton action={action} />

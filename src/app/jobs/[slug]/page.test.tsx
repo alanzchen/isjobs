@@ -54,6 +54,11 @@ const job: PublicJobDetailRecord = {
           previousValue: "2026-09-15",
           newValue: "2026-10-01",
         },
+        {
+          field: "postedOn",
+          previousValue: "2026-06-10",
+          newValue: "2026-06-20",
+        },
       ],
     },
   ],
@@ -75,7 +80,7 @@ describe("JobDetailPage", () => {
       }),
     );
 
-    expect(screen.getByText("Job posted").nextElementSibling).toHaveTextContent("Jun 20, 2026");
+    expect(screen.getAllByText("Job posted")[0].nextElementSibling).toHaveTextContent("Jun 20, 2026");
     const createdAt = screen.getByText("Jul 1, 2026");
     expect(createdAt).toHaveAttribute("datetime", job.createdAt);
     expect(createdAt.parentElement).toHaveTextContent("Added to IS Jobs Jul 1, 2026");
@@ -100,6 +105,8 @@ describe("JobDetailPage", () => {
     expect(within(history).getByText("Listing updated")).toBeInTheDocument();
     expect(within(history).getByText("Sep 15, 2026")).toBeInTheDocument();
     expect(within(history).getByText("Oct 1, 2026")).toBeInTheDocument();
+    expect(within(history).getByText("Job posted")).toBeInTheDocument();
+    expect(within(history).getByText("Jun 10, 2026")).toBeInTheDocument();
     expect(screen.queryByText("Moderator")).not.toBeInTheDocument();
   });
 
@@ -112,7 +119,7 @@ describe("JobDetailPage", () => {
       }),
     );
 
-    expect(screen.getByText("Job posted").nextElementSibling).toHaveTextContent("Not provided");
+    expect(screen.getAllByText("Job posted")[0].nextElementSibling).toHaveTextContent("Not provided");
   });
 
   it("provides listing-specific metadata", async () => {

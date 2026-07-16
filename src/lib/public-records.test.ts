@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import type { JobRecord, SeasonRecord } from "@/lib/db/types";
 import {
+  publicJobEditFields,
   toPublicJobDetailRecord,
   toPublicJobRecord,
   toPublicSeasonRecord,
 } from "@/lib/public-records";
 
 describe("public record boundaries", () => {
+  it("allows original posting date changes in public edit history", () => {
+    expect(publicJobEditFields).toContain("postedOn");
+  });
+
   it("allowlists public job fields without actor or moderation identifiers", () => {
     const result = toPublicJobRecord(makeJob());
 

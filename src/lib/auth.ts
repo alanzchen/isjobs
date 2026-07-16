@@ -11,7 +11,7 @@ import {
   userHasSeasonModeratorGrant,
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
-import { canModerateJobs, safeReturnTo } from "@/lib/domain";
+import { canManageUsers, canModerateJobs, safeReturnTo } from "@/lib/domain";
 import { hashToken } from "@/lib/token-crypto";
 
 const sessionCookieName = "isjobs_session";
@@ -56,6 +56,22 @@ export async function requireModerator(): Promise<PublicUser> {
 export async function requirePageModerator(returnTo = "/moderation/jobs"): Promise<PublicUser> {
   const user = await requirePageUser(returnTo);
   if (!canModerateJobs(user.role) && !(await userHasSeasonModeratorGrant(user.id))) {
+    notFound();
+  }
+  return user;
+}
+
+export async function requireAdmin(): Promise<PublicUser> {
+  const user = await requireUser();
+  if (!canManageUsers(user.role)) {
+    throw new Error("You do not have permission to manage user accounts");
+  }
+  return user;
+}
+
+export async function requirePageAdmin(returnTo = "/admin/users"): Promise<PublicUser> {
+  const user = await requirePageUser(returnTo);
+  if (!canManageUsers(user.role)) {
     notFound();
   }
   return user;

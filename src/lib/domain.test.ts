@@ -7,6 +7,7 @@ import {
   apiTokenCreateSchema,
   applicationSchema,
   canModerateJobs,
+  canManageUsers,
   canPublishJobDirectly,
   canonicalizeUrl,
   correctApplicationStatus,
@@ -32,6 +33,13 @@ describe("job publication permissions", () => {
     expect(canModerateJobs("trusted_submitter")).toBe(false);
     expect(canModerateJobs("moderator")).toBe(true);
     expect(canModerateJobs("admin")).toBe(true);
+  });
+
+  it("limits account management to admins", () => {
+    expect(canManageUsers("member")).toBe(false);
+    expect(canManageUsers("trusted_submitter")).toBe(false);
+    expect(canManageUsers("moderator")).toBe(false);
+    expect(canManageUsers("admin")).toBe(true);
   });
 });
 

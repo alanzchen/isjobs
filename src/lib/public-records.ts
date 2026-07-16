@@ -10,6 +10,7 @@ export const publicJobEditFields = [
   "type",
   "tenureTrack",
   "deadline",
+  "postedOn",
   "region",
   "seasonSlug",
 ] as const;

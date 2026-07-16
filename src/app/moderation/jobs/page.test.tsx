@@ -7,12 +7,16 @@ import type { JobSort, JobSortKey } from "@/lib/job-sort";
 const mocks = vi.hoisted(() => ({
   requirePageModerator: vi.fn(),
   listModerationJobs: vi.fn(),
+  listSeasons: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
   requirePageModerator: mocks.requirePageModerator,
 }));
-vi.mock("@/lib/db/queries", () => ({ listModerationJobs: mocks.listModerationJobs }));
+vi.mock("@/lib/db/queries", () => ({
+  listModerationJobs: mocks.listModerationJobs,
+  listSeasons: mocks.listSeasons,
+}));
 vi.mock("@/components/moderation-action-form", () => ({
   ModerationActionForm: ({ action }: { action: string }) => <span>{action}</span>,
 }));
@@ -97,6 +101,20 @@ describe("job moderation page", () => {
     vi.clearAllMocks();
     mocks.requirePageModerator.mockResolvedValue(moderator);
     mocks.listModerationJobs.mockResolvedValue([datedJob, undatedJob]);
+    mocks.listSeasons.mockResolvedValue([
+      {
+        id: "season_2026",
+        slug: "2026",
+        name: "2026-27 Job Market",
+        startsOn: "2026-06-01",
+        endsOn: "2027-05-31",
+        description: "",
+        archiveNote: "",
+        maintainers: [],
+        createdAt: "2026-05-01T00:00:00.000Z",
+        updatedAt: "2026-05-01T00:00:00.000Z",
+      },
+    ]);
   });
 
   it("uses the private default sort and renders all three job dates", async () => {
@@ -104,6 +122,9 @@ describe("job moderation page", () => {
 
     const defaultSort = { key: "added", direction: "desc" };
     expect(mocks.listModerationJobs).toHaveBeenCalledWith(moderator, {
+      q: "",
+      seasonSlug: undefined,
+      status: "active",
       limit: 51,
       offset: 0,
       sort: defaultSort,
@@ -137,18 +158,32 @@ describe("job moderation page", () => {
           page: "2",
           sort: ["posted", "deadline"],
           direction: ["asc", "desc"],
+          q: "security",
+          season: "2026",
+          status: "archived",
         }),
       }),
     );
 
     expect(mocks.listModerationJobs).toHaveBeenCalledWith(moderator, {
+      q: "security",
+      seasonSlug: "2026",
+      status: "archived",
       limit: 51,
       offset: 50,
       sort: { key: "posted", direction: "asc" },
     });
     expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
       "href",
-      "/moderation/jobs?sort=posted&direction=asc",
+      "/moderation/jobs?q=security&season=2026&status=archived&sort=posted&direction=asc",
+    );
+    expect(screen.getByTestId("date-sort-controls")).toHaveAttribute(
+      "data-links",
+      JSON.stringify({
+        deadline: "/moderation/jobs?q=security&season=2026&status=archived&sort=deadline&direction=asc",
+        posted: "/moderation/jobs?q=security&season=2026&status=archived&sort=posted&direction=desc",
+        added: "/moderation/jobs?q=security&season=2026&status=archived",
+      }),
     );
   });
 });
