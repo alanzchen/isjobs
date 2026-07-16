@@ -326,6 +326,28 @@ describe("TrackerView", () => {
     expect(successfulTitlePreferenceChange).not.toHaveBeenCalled();
   });
 
+  it("reconciles the visible preference when refreshed server props change", () => {
+    const view = render(trackerViewElement());
+
+    expect(screen.getByRole("button", { name: "Job title" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    view.rerender(trackerViewElement({ initialTitlePreference: "university" }));
+
+    expect(screen.getByRole("button", { name: "University" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      within(screen.getByTestId("tracker-table-row-app_public")).getByRole("link", {
+        name: "University of Minnesota",
+      }),
+    ).toBeInTheDocument();
+    expect(successfulTitlePreferenceChange).not.toHaveBeenCalled();
+  });
+
   it("switches table and board titles and saves the UI preference", async () => {
     const onTitlePreferenceChange = vi.fn().mockResolvedValue({ ok: true });
     render(trackerViewElement({ onTitlePreferenceChange }));

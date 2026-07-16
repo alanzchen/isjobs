@@ -39,9 +39,16 @@ export function TrackerView({
   onTitlePreferenceChange: UpdateTrackerTitlePreference;
 }) {
   const [mode, setMode] = useState<TrackerViewMode>("table");
+  const [sourceTitlePreference, setSourceTitlePreference] = useState(initialTitlePreference);
   const [titlePreference, setTitlePreference] = useState(initialTitlePreference);
   const [titlePreferenceError, setTitlePreferenceError] = useState<string | null>(null);
   const [isTitlePreferencePending, startTitlePreferenceTransition] = useTransition();
+
+  if (sourceTitlePreference !== initialTitlePreference) {
+    setSourceTitlePreference(initialTitlePreference);
+    setTitlePreference(initialTitlePreference);
+    setTitlePreferenceError(null);
+  }
 
   function changeTitlePreference(nextPreference: TrackerTitlePreference) {
     if (nextPreference === titlePreference || isTitlePreferencePending) {
