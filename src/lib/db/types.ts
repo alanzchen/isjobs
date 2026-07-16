@@ -23,6 +23,22 @@ export type UserRecord = {
 
 export type PublicUser = UserRecord;
 
+export type ModeratorSeasonGrant = {
+  seasonId: string;
+  seasonSlug: string;
+  seasonName: string;
+};
+
+export type AdminUserSummary = UserRecord & {
+  suspendedAt: string | null;
+  hasPasskey: boolean;
+  passwordUsername: string | null;
+};
+
+export type AdminUserRecord = AdminUserSummary & {
+  seasonModeratorGrants: ModeratorSeasonGrant[];
+};
+
 export type PasskeyCredentialRecord = {
   id: string;
   userId: string;

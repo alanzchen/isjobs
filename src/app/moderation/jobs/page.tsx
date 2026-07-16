@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { CollectionPagination } from "@/components/collection-pagination";
 import { ModerationActionForm } from "@/components/moderation-action-form";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -14,9 +18,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { requirePageModerator } from "@/lib/auth";
-import { listModerationJobs } from "@/lib/db/queries";
+import { listModerationJobs, listSeasons } from "@/lib/db/queries";
+import { jobStatuses } from "@/lib/domain-values";
 import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
-import { formatDate } from "@/lib/utils";
+import { buildModerationHref, normalizeModerationFilters } from "@/lib/moderation-filters";
+import { formatDate, titleize } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Job moderation",
@@ -44,12 +50,20 @@ async function ModerationJobsContent({
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
   const user = await requirePageModerator("/moderation/jobs");
-  const page = normalizeJobPage((await searchParams).page);
+  const params = await searchParams;
+  const filters = normalizeModerationFilters(params);
+  const page = normalizeJobPage(params.page);
   if (page > maximumCollectionPage) notFound();
-  const pageRows = await listModerationJobs(user, {
-    limit: moderationPageSize + 1,
-    offset: (page - 1) * moderationPageSize,
-  });
+  const [pageRows, seasons] = await Promise.all([
+    listModerationJobs(user, {
+      q: filters.q,
+      seasonSlug: filters.seasonSlug || undefined,
+      status: filters.status,
+      limit: moderationPageSize + 1,
+      offset: (page - 1) * moderationPageSize,
+    }),
+    listSeasons(),
+  ]);
   const hasNextPage = pageRows.length > moderationPageSize;
   const jobs = pageRows.slice(0, moderationPageSize);
   if (page > 1 && jobs.length === 0) notFound();
@@ -62,9 +76,21 @@ async function ModerationJobsContent({
           Approve pending submissions, archive stale openings, and keep the public database clean.
         </p>
       </div>
+      <form method="get" className="mb-4 grid gap-3 rounded-md border bg-card p-3 md:grid-cols-[minmax(0,1fr)_180px_180px_auto]">
+        <Input name="q" type="search" defaultValue={filters.q} placeholder="Position, institution, department, or URL" aria-label="Search jobs" />
+        <Select name="season" defaultValue={filters.seasonSlug} aria-label="Filter by season">
+          <option value="">All seasons</option>
+          {seasons.map((season) => <option key={season.id} value={season.slug}>{season.name}</option>)}
+        </Select>
+        <Select name="status" defaultValue={filters.status} aria-label="Filter by status">
+          <option value="active">Active queue</option>
+          {jobStatuses.map((status) => <option key={status} value={status}>{titleize(status)}</option>)}
+        </Select>
+        <Button type="submit">Apply filters</Button>
+      </form>
       <div className="overflow-hidden rounded-md border bg-card">
         <Table className="block sm:table">
-          <caption className="sr-only">Jobs awaiting moderation</caption>
+          <caption className="sr-only">Job listings available to this moderator</caption>
           <TableHeader className="hidden sm:table-header-group">
             <TableRow>
               <TableHead>Position</TableHead>
@@ -116,7 +142,7 @@ async function ModerationJobsContent({
             {jobs.length === 0 ? (
               <TableRow className="block sm:table-row">
                 <TableCell colSpan={6} className="block py-10 text-center text-muted-foreground sm:table-cell">
-                  No jobs require moderation.
+                  No jobs match these filters.
                 </TableCell>
               </TableRow>
             ) : null}
@@ -125,7 +151,7 @@ async function ModerationJobsContent({
       </div>
       <div className="mt-4">
         <CollectionPagination
-          basePath="/moderation/jobs"
+          basePath={buildModerationHref(filters)}
           currentPage={page}
           hasNextPage={hasNextPage}
         />
@@ -160,7 +186,10 @@ function ResponsiveModerationCell({
 
 function ModerationActions({ jobId, status }: { jobId: string; status: string }) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
+      <Button asChild type="button" size="sm" variant="outline" className="w-full sm:w-auto">
+        <Link href={`/moderation/jobs/${jobId}/edit`}>Edit</Link>
+      </Button>
       {status === "pending" ? (
         <>
           <ModerationActionForm action="approve" jobId={jobId} />
@@ -169,6 +198,12 @@ function ModerationActions({ jobId, status }: { jobId: string; status: string })
       ) : null}
       {status === "published" ? (
         <ModerationActionForm action="archive" jobId={jobId} />
+      ) : null}
+      {status === "archived" ? (
+        <ModerationActionForm action="republish" jobId={jobId} />
+      ) : null}
+      {status === "rejected" ? (
+        <ModerationActionForm action="reopen" jobId={jobId} />
       ) : null}
     </div>
   );

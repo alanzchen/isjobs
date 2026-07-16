@@ -35,4 +35,23 @@ describe("CollectionPagination", () => {
 
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("preserves collection filters while changing pages", () => {
+    render(
+      <CollectionPagination
+        basePath="/moderation/jobs?q=security&status=archived"
+        currentPage={2}
+        hasNextPage
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      "/moderation/jobs?q=security&status=archived",
+    );
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
+      "href",
+      "/moderation/jobs?q=security&status=archived&page=3",
+    );
+  });
 });

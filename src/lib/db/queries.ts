@@ -9,12 +9,15 @@ import {
   trackerTitlePreferences,
   type ApiScope,
   type ApplicationStatus,
+  type JobEditInput,
   type JobIdentity,
+  type JobStatus,
   type JobType,
   type Region,
   type TrackerTitlePreference,
   type TrackerApplicationPatch,
   type TrackerEventInput,
+  type UserRole,
 } from "@/lib/domain";
 import { getSql, hasDatabaseUrl, shouldUseSampleData } from "@/lib/db/client";
 import {
@@ -25,12 +28,15 @@ import {
 } from "@/lib/db/sample-data";
 import type {
   AccountCredentialSummary,
+  AdminUserRecord,
+  AdminUserSummary,
   ApiTokenKind,
   ApiTokenRecord,
   ApiTokenWithUser,
   ApplicationEventRecord,
   ApplicationRecord,
   JobRecord,
+  ModeratorSeasonGrant,
   OAuthAuthorizationCodeRecord,
   OAuthClientRecord,
   OAuthRefreshTokenRecord,
@@ -83,6 +89,16 @@ export type CollectionPageOptions = {
   limit?: number;
   offset?: number;
 };
+export type AdminUserFilters = CollectionPageOptions & {
+  q?: string;
+  role?: UserRole;
+  status?: "active" | "suspended";
+};
+export type ModerationJobFilters = CollectionPageOptions & {
+  q?: string;
+  seasonSlug?: string;
+  status?: JobStatus | "active";
+};
 export type ApplicationEventListOptions = CollectionPageOptions;
 
 const defaultPublicJobLimit = 500;
@@ -94,7 +110,7 @@ const expiredRowCleanupBatchSize = 100;
 export type PublishedJobsPage = { jobs: PublicJobRecord[]; totalCount: number };
 
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
-type ModerationAction = "approve" | "archive" | "reject";
+type ModerationAction = "approve" | "archive" | "reject" | "reopen" | "republish";
 
 function oauthAccessTokenName(clientName: string): string {
   return `OAuth: ${clientName}`.slice(0, maximumApiTokenNameLength);
@@ -435,12 +451,15 @@ export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<
 
 export async function listModerationJobs(
   user: PublicUser,
-  options: CollectionPageOptions = {},
+  filters: ModerationJobFilters = {},
 ): Promise<JobRecord[]> {
   const sql = getSql();
   const globallyAuthorized = canModerateJobs(user.role);
-  const limit = clampPrivateListLimit(options.limit);
-  const offset = clampPrivateListOffset(options.offset);
+  const query = filters.q?.trim() || null;
+  const seasonSlug = filters.seasonSlug?.trim() || null;
+  const status = filters.status ?? "active";
+  const limit = clampPrivateListLimit(filters.limit);
+  const offset = clampPrivateListOffset(filters.offset);
   const rows = await sql`
     select
       jobs.*,
@@ -451,7 +470,18 @@ export async function listModerationJobs(
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
-    where jobs.status in ('pending', 'published')
+    where (
+        (${status} = 'active' and jobs.status in ('pending', 'published'))
+        or (${status} <> 'active' and jobs.status = ${status})
+      )
+      and (
+        ${query}::text is null
+        or jobs.position_name ilike ${query ? `%${query}%` : null}
+        or coalesce(universities.name, jobs.university) ilike ${query ? `%${query}%` : null}
+        or jobs.school_department ilike ${query ? `%${query}%` : null}
+        or jobs.url ilike ${query ? `%${query}%` : null}
+      )
+      and (${seasonSlug}::text is null or seasons.slug = ${seasonSlug})
       and (
         ${globallyAuthorized}
         or exists (
@@ -466,6 +496,36 @@ export async function listModerationJobs(
     offset ${offset}
   `;
   return rows.map(mapJob);
+}
+
+export async function getModerationJobById(
+  user: PublicUser,
+  jobId: string,
+): Promise<JobRecord | undefined> {
+  const globallyAuthorized = canModerateJobs(user.role);
+  const rows = await getSql()`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where jobs.id = ${jobId}
+      and (
+        ${globallyAuthorized}
+        or exists (
+          select 1
+          from season_moderators
+          where season_moderators.user_id = ${user.id}
+            and season_moderators.season_id = jobs.season_id
+        )
+      )
+    limit 1
+  `;
+  return rows[0] ? mapJob(rows[0]) : undefined;
 }
 
 export async function listSubmittedJobsForUser(
@@ -673,42 +733,544 @@ export async function moderateJob({
   action: ModerationAction;
   actor: PublicUser;
   jobId: string;
-}): Promise<void> {
+}): Promise<{ slug: string; seasonSlug: string }> {
   const sql = getSql();
-  const expectedStatus = action === "archive" ? "published" : "pending";
-  const nextStatus = action === "approve" ? "published" : action === "reject" ? "rejected" : "archived";
-  const globallyAuthorized = canModerateJobs(actor.role);
+  const transition = {
+    approve: { expected: "pending", next: "published", audit: "job.approved" },
+    reject: { expected: "pending", next: "rejected", audit: "job.rejected" },
+    archive: { expected: "published", next: "archived", audit: "job.archived" },
+    reopen: { expected: "rejected", next: "pending", audit: "job.reopened" },
+    republish: { expected: "archived", next: "published", audit: "job.republished" },
+  } satisfies Record<ModerationAction, { expected: JobStatus; next: JobStatus; audit: string }>;
+  const { expected: expectedStatus, next: nextStatus, audit: auditAction } = transition[action];
+  const recordsApproval = action === "approve" || action === "republish";
+  const clearsApproval = action === "reopen";
 
-  await sql.begin(async (transaction) => {
+  return sql.begin(async (transaction) => {
     const rows = await transaction`
+      with active_actor as materialized (
+        select actor.id, actor.role
+        from users as actor
+        where actor.id = ${actor.id}
+          and actor.suspended_at is null
+        for share of actor
+      )
       update jobs
       set
         status = ${nextStatus},
-        approved_by = case when ${action === "approve"} then ${actor.id}::uuid else approved_by end,
-        approved_at = case when ${action === "approve"} then now() else approved_at end,
+        approved_by = case
+          when ${recordsApproval} then ${actor.id}::uuid
+          when ${clearsApproval} then null
+          else approved_by
+        end,
+        approved_at = case
+          when ${recordsApproval} then now()
+          when ${clearsApproval} then null
+          else approved_at
+        end,
         updated_at = now()
       where jobs.id = ${jobId}
         and jobs.status = ${expectedStatus}
-        and (
-          ${globallyAuthorized}
-          or exists (
-            select 1
-            from season_moderators
-            where season_moderators.user_id = ${actor.id}
-              and season_moderators.season_id = jobs.season_id
-          )
+        and exists (
+          select 1
+          from active_actor as actor
+          where actor.role in ('moderator', 'admin')
+            or exists (
+              select 1
+              from season_moderators
+              where season_moderators.user_id = actor.id
+                and season_moderators.season_id = jobs.season_id
+            )
         )
-      returning jobs.id, jobs.season_id, jobs.status
+      returning
+        jobs.id,
+        jobs.season_id,
+        jobs.status,
+        jobs.slug,
+        (select seasons.slug from seasons where seasons.id = jobs.season_id) as season_slug
     `;
     if (!rows[0]) {
       throw new Error("Unable to moderate this job");
     }
-    const auditAction = action === "approve" ? "job.approved" : action === "reject" ? "job.rejected" : "job.archived";
     await addAuditLogWith(transaction, actor.id, auditAction, "job", jobId, {
       from: expectedStatus,
       to: nextStatus,
     });
+    return {
+      slug: String(rows[0].slug),
+      seasonSlug: rows[0].season_slug ? String(rows[0].season_slug) : "",
+    };
   });
+}
+
+export async function updateJobByModerator({
+  actor,
+  jobId,
+  input,
+}: {
+  actor: PublicUser;
+  jobId: string;
+  input: JobEditInput;
+}): Promise<{
+  slug: string;
+  status: JobStatus;
+  previousSeasonSlug: string;
+  nextSeasonSlug: string;
+}> {
+  return getSql().begin(async (transaction) => {
+    const targetRows = await transaction`
+      with active_actor as materialized (
+        select actor.id, actor.role
+        from users as actor
+        where actor.id = ${actor.id}
+          and actor.suspended_at is null
+        for share of actor
+      )
+      select jobs.*, seasons.slug as season_slug
+      from jobs
+      left join seasons on seasons.id = jobs.season_id
+      where jobs.id = ${jobId}
+        and exists (
+          select 1
+          from active_actor as actor
+          where actor.role in ('moderator', 'admin')
+            or exists (
+              select 1
+              from season_moderators
+              where season_moderators.user_id = actor.id
+                and season_moderators.season_id = jobs.season_id
+            )
+        )
+      for update of jobs
+    `;
+    const target = targetRows[0];
+    if (!target) {
+      throw new Error("Unable to edit this job");
+    }
+
+    const nextSeasonId = input.seasonId || null;
+    const nextUniversityId = input.universityId || null;
+    if (nextSeasonId) {
+      const seasonRows = await transaction`select id from seasons where id = ${nextSeasonId}`;
+      if (!seasonRows[0]) {
+        throw new Error("Unable to edit this job");
+      }
+    }
+    if (nextUniversityId) {
+      const universityRows = await transaction`select id from universities where id = ${nextUniversityId}`;
+      if (!universityRows[0]) {
+        throw new Error("Unable to edit this job");
+      }
+    }
+    if (nextSeasonId !== (target.season_id ? String(target.season_id) : null)) {
+      const moveRows = await transaction`
+        select 1
+        from users as actor
+        where actor.id = ${actor.id}
+          and actor.suspended_at is null
+          and (
+            actor.role in ('moderator', 'admin')
+            or exists (
+              select 1
+              from season_moderators
+              where season_moderators.user_id = actor.id
+                and season_moderators.season_id = ${nextSeasonId}
+            )
+          )
+      `;
+      if (!moveRows[0]) {
+        throw new Error("You do not have permission to move this job to that season");
+      }
+    }
+
+    await transaction`
+      select pg_advisory_xact_lock(
+        hashtextextended(
+          'isjobs:job-submission:' || coalesce(${nextSeasonId}::text, '<no-season>'),
+          0
+        )
+      )
+    `;
+    const existingJobs = (await listJobIdentitiesForSeasonFromDb(transaction, nextSeasonId))
+      .filter((candidate) => candidate.id !== jobId);
+    const duplicate = detectDuplicateJob(existingJobs, {
+      seasonId: nextSeasonId,
+      positionName: input.positionName,
+      university: input.university,
+      schoolDepartment: input.schoolDepartment,
+      url: input.url,
+    });
+    if (duplicate) {
+      throw new Error("This job appears to already exist in the public database");
+    }
+
+    const canonicalUrl = canonicalizeUrl(input.url);
+    const canonicalConflictRows = await transaction`
+      select id
+      from jobs
+      where canonical_url = ${canonicalUrl}
+        and season_id is not distinct from ${nextSeasonId}
+        and id <> ${jobId}
+      limit 1
+    `;
+    if (canonicalConflictRows[0]) {
+      throw new Error("This job appears to already exist in the public database");
+    }
+    const changedFields = [
+      String(target.position_name) === input.positionName ? null : "positionName",
+      (target.season_id ? String(target.season_id) : null) === nextSeasonId ? null : "season",
+      (target.university_id ? String(target.university_id) : null) === nextUniversityId ? null : "university",
+      String(target.university) === input.university ? null : "university",
+      String(target.school_department ?? "") === input.schoolDepartment ? null : "schoolDepartment",
+      String(target.url) === input.url ? null : "url",
+      JSON.stringify(target.job_types ?? []) === JSON.stringify(input.type) ? null : "type",
+      target.tenure_track === input.tenureTrack ? null : "tenureTrack",
+      asDate(target.deadline) === input.deadline ? null : "deadline",
+      target.region === input.region ? null : "region",
+    ].filter((field): field is string => Boolean(field));
+
+    if (changedFields.length > 0) {
+      await transaction`
+        update jobs
+        set
+          position_name = ${input.positionName},
+          season_id = ${nextSeasonId},
+          university_id = ${nextUniversityId},
+          university = ${input.university},
+          school_department = ${input.schoolDepartment},
+          url = ${input.url},
+          canonical_url = ${canonicalUrl},
+          job_types = ${input.type},
+          tenure_track = ${input.tenureTrack},
+          deadline = ${input.deadline || null},
+          region = ${input.region},
+          updated_at = now()
+        where id = ${jobId}
+      `;
+      await addAuditLogWith(transaction, actor.id, "job.updated", "job", jobId, {
+        changedFields: [...new Set(changedFields)],
+      });
+    }
+
+    const nextSeasonRows = nextSeasonId
+      ? await transaction`select slug from seasons where id = ${nextSeasonId}`
+      : [];
+    return {
+      slug: String(target.slug),
+      status: target.status as JobStatus,
+      previousSeasonSlug: String(target.season_slug ?? ""),
+      nextSeasonSlug: nextSeasonRows[0] ? String(nextSeasonRows[0].slug) : "",
+    };
+  });
+}
+
+export async function listAdminUsers(
+  filters: AdminUserFilters = {},
+): Promise<AdminUserSummary[]> {
+  const query = filters.q?.trim() || null;
+  const role = filters.role ?? null;
+  const status = filters.status ?? null;
+  const limit = clampPrivateListLimit(filters.limit);
+  const offset = clampPrivateListOffset(filters.offset);
+  const rows = await getSql()`
+    select
+      users.*,
+      password_credentials.username as password_username,
+      exists (
+        select 1
+        from passkey_credentials
+        where passkey_credentials.user_id = users.id
+      ) as has_passkey
+    from users
+    left join password_credentials on password_credentials.user_id = users.id
+    where (
+        ${query}::text is null
+        or users.name ilike ${query ? `%${query}%` : null}
+        or users.id::text ilike ${query ? `%${query}%` : null}
+        or password_credentials.username ilike ${query ? `%${query}%` : null}
+      )
+      and (${role}::text is null or users.role = ${role})
+      and (
+        ${status}::text is null
+        or (${status} = 'active' and users.suspended_at is null)
+        or (${status} = 'suspended' and users.suspended_at is not null)
+      )
+    order by users.created_at desc, users.id desc
+    limit ${limit}
+    offset ${offset}
+  `;
+  return rows.map(mapAdminUserSummary);
+}
+
+export async function getAdminUserById(userId: string): Promise<AdminUserRecord | undefined> {
+  const sql = getSql();
+  const [userRows, grantRows] = await Promise.all([
+    sql`
+      select
+        users.*,
+        password_credentials.username as password_username,
+        exists (
+          select 1
+          from passkey_credentials
+          where passkey_credentials.user_id = users.id
+        ) as has_passkey
+      from users
+      left join password_credentials on password_credentials.user_id = users.id
+      where users.id = ${userId}
+      limit 1
+    `,
+    sql`
+      select
+        season_moderators.season_id,
+        seasons.slug as season_slug,
+        seasons.name as season_name
+      from season_moderators
+      join seasons on seasons.id = season_moderators.season_id
+      where season_moderators.user_id = ${userId}
+      order by seasons.starts_on desc, seasons.slug desc
+    `,
+  ]);
+  if (!userRows[0]) {
+    return undefined;
+  }
+  return {
+    ...mapAdminUserSummary(userRows[0]),
+    seasonModeratorGrants: grantRows.map(mapModeratorSeasonGrant),
+  };
+}
+
+export async function updateUserByAdmin({
+  actorId,
+  targetUserId,
+  expectedUpdatedAt,
+  name,
+  role,
+}: {
+  actorId: string;
+  targetUserId: string;
+  expectedUpdatedAt: string;
+  name: string;
+  role: UserRole;
+}): Promise<void> {
+  await getSql().begin(async (transaction) => {
+    await assertActiveAdminWith(transaction, actorId);
+    const targetRows = await transaction`
+      select *
+      from users
+      where id = ${targetUserId}
+      for update
+    `;
+    const target = targetRows[0];
+    if (!target) {
+      throw new Error("User account was not found");
+    }
+    if (targetUserId === actorId && target.role !== role) {
+      throw new Error("You cannot change your own administrator role");
+    }
+    if (asIso(target.updated_at) !== expectedUpdatedAt) {
+      throw new Error("User account changed before this update completed. Refresh and try again.");
+    }
+    if (target.role === "admin" && role !== "admin") {
+      await assertAnotherActiveAdminWith(transaction, targetUserId);
+    }
+
+    const changedFields = [
+      String(target.name) === name ? null : "name",
+      target.role === role ? null : "role",
+    ].filter((field): field is string => Boolean(field));
+    if (changedFields.length === 0) {
+      return;
+    }
+    const rows = await transaction`
+      update users
+      set name = ${name}, role = ${role}, updated_at = now()
+      where id = ${targetUserId}
+        and date_trunc('milliseconds', updated_at) = ${expectedUpdatedAt}::timestamptz
+      returning id
+    `;
+    if (!rows[0]) {
+      throw new Error("User account changed before this update completed. Refresh and try again.");
+    }
+    await addAuditLogWith(transaction, actorId, "user.updated", "user", targetUserId, {
+      changedFields,
+      fromRole: target.role,
+      toRole: role,
+    });
+  });
+}
+
+export async function setUserSuspensionByAdmin({
+  actorId,
+  targetUserId,
+  expectedUpdatedAt,
+  suspended,
+}: {
+  actorId: string;
+  targetUserId: string;
+  expectedUpdatedAt: string;
+  suspended: boolean;
+}): Promise<void> {
+  await getSql().begin(async (transaction) => {
+    await assertActiveAdminWith(transaction, actorId);
+    const targetRows = await transaction`
+      select *
+      from users
+      where id = ${targetUserId}
+      for update
+    `;
+    const target = targetRows[0];
+    if (!target) {
+      throw new Error("User account was not found");
+    }
+    if (targetUserId === actorId) {
+      throw new Error("You cannot suspend your own administrator account");
+    }
+    if (asIso(target.updated_at) !== expectedUpdatedAt) {
+      throw new Error("User account changed before this update completed. Refresh and try again.");
+    }
+    if (Boolean(target.suspended_at) === suspended) {
+      return;
+    }
+    if (suspended && target.role === "admin") {
+      await assertAnotherActiveAdminWith(transaction, targetUserId);
+    }
+
+    const rows = await transaction`
+      update users
+      set suspended_at = ${suspended ? new Date() : null}, updated_at = now()
+      where id = ${targetUserId}
+        and date_trunc('milliseconds', updated_at) = ${expectedUpdatedAt}::timestamptz
+      returning id
+    `;
+    if (!rows[0]) {
+      throw new Error("User account changed before this update completed. Refresh and try again.");
+    }
+    if (suspended) {
+      await transaction`delete from sessions where user_id = ${targetUserId}`;
+      await transaction`
+        update api_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where user_id = ${targetUserId}
+      `;
+      await transaction`
+        update oauth_refresh_tokens
+        set revoked_at = coalesce(revoked_at, now())
+        where user_id = ${targetUserId}
+      `;
+      await transaction`delete from oauth_authorization_codes where user_id = ${targetUserId}`;
+      await transaction`delete from webauthn_challenges where pending_user_id = ${targetUserId}`;
+    }
+    await addAuditLogWith(
+      transaction,
+      actorId,
+      suspended ? "user.suspended" : "user.reactivated",
+      "user",
+      targetUserId,
+      { suspended },
+    );
+  });
+}
+
+export async function revokeUserSessionsByAdmin({
+  actorId,
+  targetUserId,
+}: {
+  actorId: string;
+  targetUserId: string;
+}): Promise<void> {
+  await getSql().begin(async (transaction) => {
+    await assertActiveAdminWith(transaction, actorId);
+    const targetRows = await transaction`select id from users where id = ${targetUserId}`;
+    if (!targetRows[0]) {
+      throw new Error("User account was not found");
+    }
+    await transaction`delete from sessions where user_id = ${targetUserId}`;
+    await addAuditLogWith(
+      transaction,
+      actorId,
+      "user.sessions_revoked",
+      "user",
+      targetUserId,
+      {},
+    );
+  });
+}
+
+export async function setSeasonModeratorGrantByAdmin({
+  actorId,
+  targetUserId,
+  seasonId,
+  granted,
+}: {
+  actorId: string;
+  targetUserId: string;
+  seasonId: string;
+  granted: boolean;
+}): Promise<void> {
+  await getSql().begin(async (transaction) => {
+    await assertActiveAdminWith(transaction, actorId);
+    const targetRows = await transaction`select id from users where id = ${targetUserId}`;
+    const seasonRows = await transaction`select id, slug from seasons where id = ${seasonId}`;
+    if (!targetRows[0] || !seasonRows[0]) {
+      throw new Error("User account or season was not found");
+    }
+    const changedRows = granted
+      ? await transaction`
+          insert into season_moderators (season_id, user_id)
+          values (${seasonId}, ${targetUserId})
+          on conflict do nothing
+          returning season_id
+        `
+      : await transaction`
+          delete from season_moderators
+          where season_id = ${seasonId}
+            and user_id = ${targetUserId}
+          returning season_id
+        `;
+    if (!changedRows[0]) {
+      return;
+    }
+    await addAuditLogWith(
+      transaction,
+      actorId,
+      granted ? "user.season_moderator_granted" : "user.season_moderator_revoked",
+      "user",
+      targetUserId,
+      { seasonId, seasonSlug: seasonRows[0].slug },
+    );
+  });
+}
+
+async function assertActiveAdminWith(transaction: SqlExecutor, actorId: string): Promise<void> {
+  const rows = await transaction`
+    select id
+    from users
+    where id = ${actorId}
+      and role = 'admin'
+      and suspended_at is null
+    for share
+  `;
+  if (!rows[0]) {
+    throw new Error("You do not have permission to manage user accounts");
+  }
+}
+
+async function assertAnotherActiveAdminWith(
+  transaction: SqlExecutor,
+  excludedUserId: string,
+): Promise<void> {
+  const rows = await transaction`
+    select id
+    from users
+    where role = 'admin'
+      and suspended_at is null
+      and id <> ${excludedUserId}
+    limit 1
+    for share
+  `;
+  if (!rows[0]) {
+    throw new Error("At least one active administrator must remain");
+  }
 }
 
 export async function findUserBySessionTokenHash(tokenHash: string): Promise<PublicUser | undefined> {
@@ -724,6 +1286,7 @@ export async function findUserBySessionTokenHash(tokenHash: string): Promise<Pub
     join users on users.id = sessions.user_id
     where sessions.token_hash = ${tokenHash}
       and sessions.expires_at > now()
+      and users.suspended_at is null
     limit 1
   `;
   return rows[0] ? mapUser(rows[0]) : undefined;
@@ -793,7 +1356,7 @@ export async function insertPasskeyCredentialForUser({
   credential: Omit<PasskeyCredentialRecord, "userId" | "createdAt" | "updatedAt">;
 }): Promise<void> {
   const sql = getSql();
-  await sql`
+  const rows = await sql`
     insert into passkey_credentials (
       credential_id,
       user_id,
@@ -803,16 +1366,23 @@ export async function insertPasskeyCredentialForUser({
       device_type,
       backed_up
     )
-    values (
+    select
       ${credential.id},
-      ${userId},
+      users.id,
       ${credential.publicKey},
       ${credential.counter},
       ${credential.transports},
       ${credential.deviceType},
       ${credential.backedUp}
-    )
+    from users
+    where users.id = ${userId}
+      and users.suspended_at is null
+    for share of users
+    returning credential_id
   `;
+  if (!rows[0]) {
+    throw new Error("Unable to add passkey");
+  }
 }
 
 export async function createPasswordUser({
@@ -849,10 +1419,18 @@ export async function insertPasswordCredentialForUser({
   passwordHash: string;
 }): Promise<void> {
   const sql = getSql();
-  await sql`
+  const rows = await sql`
     insert into password_credentials (user_id, username, password_hash)
-    values (${userId}, ${username}, ${passwordHash})
+    select users.id, ${username}, ${passwordHash}
+    from users
+    where users.id = ${userId}
+      and users.suspended_at is null
+    for share of users
+    returning user_id
   `;
+  if (!rows[0]) {
+    throw new Error("Unable to add password");
+  }
 }
 
 export async function getAccountCredentialSummary(
@@ -953,6 +1531,7 @@ export async function findPasswordCredentialByUsername(
     from password_credentials
     join users on users.id = password_credentials.user_id
     where password_credentials.username = ${username}
+      and users.suspended_at is null
     limit 1
   `;
   return rows[0] ? mapPasswordCredentialWithUser(rows[0]) : undefined;
@@ -972,6 +1551,7 @@ export async function findPasskeyCredential(
     from passkey_credentials
     join users on users.id = passkey_credentials.user_id
     where passkey_credentials.credential_id = ${credentialId}
+      and users.suspended_at is null
     limit 1
   `;
   return rows[0] ? mapPasskeyCredentialWithUser(rows[0]) : undefined;
@@ -1012,7 +1592,7 @@ export async function storeWebAuthnChallenge({
   expiresAt: Date;
 }): Promise<void> {
   const sql = getSql();
-  await sql`
+  const rows = await sql`
     with expired_challenges as (
       select token_hash
       from webauthn_challenges
@@ -1035,7 +1615,7 @@ export async function storeWebAuthnChallenge({
       return_to,
       expires_at
     )
-    values (
+    select
       ${tokenHash},
       ${challenge},
       ${ceremony},
@@ -1043,8 +1623,24 @@ export async function storeWebAuthnChallenge({
       ${pendingName},
       ${returnTo},
       ${expiresAt}
-    )
+    where ${pendingUserId}::uuid is null
+      or not exists (
+        select 1
+        from users
+        where users.id = ${pendingUserId}
+      )
+      or exists (
+        select 1
+        from users
+        where users.id = ${pendingUserId}
+          and users.suspended_at is null
+        for share of users
+      )
+    returning token_hash
   `;
+  if (!rows[0]) {
+    throw new Error("Unable to create passkey ceremony");
+  }
 }
 
 export async function consumeWebAuthnChallenge(
@@ -1072,7 +1668,7 @@ export async function createSession({
   expiresAt: Date;
 }): Promise<void> {
   const sql = getSql();
-  await sql`
+  const rows = await sql`
     with expired_sessions as (
       select id
       from sessions
@@ -1087,8 +1683,16 @@ export async function createSession({
       where sessions.id = expired_sessions.id
     )
     insert into sessions (user_id, token_hash, expires_at)
-    values (${userId}, ${tokenHash}, ${expiresAt})
+    select users.id, ${tokenHash}, ${expiresAt}
+    from users
+    where users.id = ${userId}
+      and users.suspended_at is null
+    for share of users
+    returning id
   `;
+  if (!rows[0]) {
+    throw new Error("Unable to create session");
+  }
 }
 
 export async function consumeAuthRateLimit({
@@ -1205,12 +1809,18 @@ export async function insertApiToken({
         user_id, name, token_hash, token_prefix, token_kind, scopes,
         oauth_client_id, resource, expires_at
       )
-      values (
-        ${userId}, ${name}, ${tokenHash}, ${tokenPrefix}, 'personal', ${scopes},
+      select
+        users.id, ${name}, ${tokenHash}, ${tokenPrefix}, 'personal', ${scopes},
         null, null, ${expiresAt}
-      )
+      from users
+      where users.id = ${userId}
+        and users.suspended_at is null
+      for share of users
       returning *
     `;
+    if (!rows[0]) {
+      throw new Error("Unable to create API token");
+    }
     await addAuditLogWith(transaction, userId, "api_token.created", "api_token", String(rows[0].id), {
       scopes,
       expiresAt: expiresAt.toISOString(),
@@ -1238,6 +1848,7 @@ export async function findApiTokenByHash(tokenHash: string): Promise<ApiTokenWit
       where api_tokens.token_hash = ${tokenHash}
         and api_tokens.revoked_at is null
         and api_tokens.expires_at > now()
+        and users.suspended_at is null
       limit 1
     ), touched_token as (
       update api_tokens
@@ -1383,7 +1994,7 @@ export async function insertOAuthAuthorizationCode({
   expiresAt: Date;
 }): Promise<void> {
   const sql = getSql();
-  await sql`
+  const rows = await sql`
     with expired_authorization_codes as (
       select code_hash
       from oauth_authorization_codes
@@ -1401,11 +2012,18 @@ export async function insertOAuthAuthorizationCode({
       code_hash, client_id, user_id, redirect_uri, code_challenge,
       scopes, resource, expires_at
     )
-    values (
-      ${codeHash}, ${clientId}, ${userId}, ${redirectUri}, ${codeChallenge},
+    select
+      ${codeHash}, ${clientId}, users.id, ${redirectUri}, ${codeChallenge},
       ${scopes}, ${resource}, ${expiresAt}
-    )
+    from users
+    where users.id = ${userId}
+      and users.suspended_at is null
+    for share of users
+    returning code_hash
   `;
+  if (!rows[0]) {
+    throw new Error("Unable to create authorization grant");
+  }
 }
 
 export async function exchangeOAuthAuthorizationCode({
@@ -1437,14 +2055,24 @@ export async function exchangeOAuthAuthorizationCode({
 }): Promise<OAuthAuthorizationCodeRecord | undefined> {
   return getSql().begin(async (transaction) => {
     const rows = await transaction`
+      with active_code as materialized (
+        select oauth_authorization_codes.code_hash
+        from oauth_authorization_codes
+        join users on users.id = oauth_authorization_codes.user_id
+        where oauth_authorization_codes.code_hash = ${codeHash}
+          and oauth_authorization_codes.client_id = ${clientId}
+          and users.suspended_at is null
+          and (${redirectUri ?? null}::text is null or oauth_authorization_codes.redirect_uri = ${redirectUri ?? null})
+          and oauth_authorization_codes.code_challenge = ${codeChallenge}
+          and oauth_authorization_codes.expires_at > now()
+          and (${requestedResource ?? null}::text is null or oauth_authorization_codes.resource = ${requestedResource ?? null})
+        for update of oauth_authorization_codes
+        for share of users
+      )
       delete from oauth_authorization_codes
-      where code_hash = ${codeHash}
-        and client_id = ${clientId}
-        and (${redirectUri ?? null}::text is null or redirect_uri = ${redirectUri ?? null})
-        and code_challenge = ${codeChallenge}
-        and expires_at > now()
-        and (${requestedResource ?? null}::text is null or resource = ${requestedResource ?? null})
-      returning *
+      using active_code
+      where oauth_authorization_codes.code_hash = active_code.code_hash
+      returning oauth_authorization_codes.*
     `;
     if (!rows[0]) {
       return undefined;
@@ -1500,7 +2128,9 @@ export async function rotateOAuthRefreshToken({
       select oauth_refresh_tokens.*, oauth_clients.client_name
       from oauth_refresh_tokens
       join oauth_clients on oauth_clients.client_id = oauth_refresh_tokens.client_id
+      join users on users.id = oauth_refresh_tokens.user_id
       where token_hash = ${currentTokenHash}
+        and users.suspended_at is null
       for update
     `;
     if (!rows[0] || String(rows[0].client_id) !== clientId) {
@@ -2324,6 +2954,24 @@ function mapUser(row: Record<string, unknown>): UserRecord {
     role: row.role as UserRecord["role"],
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapAdminUserSummary(row: Record<string, unknown>): AdminUserSummary {
+  return {
+    ...mapUser(row),
+    suspendedAt: row.suspended_at ? asIso(row.suspended_at) : null,
+    hasPasskey: Boolean(row.has_passkey),
+    passwordUsername: row.password_username ? String(row.password_username) : null,
+  };
+}
+
+function mapModeratorSeasonGrant(row: Record<string, unknown>): ModeratorSeasonGrant {
+  const seasonSlug = String(row.season_slug);
+  return {
+    seasonId: String(row.season_id),
+    seasonSlug,
+    seasonName: formatSeasonName(seasonSlug),
   };
 }
 

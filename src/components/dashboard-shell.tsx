@@ -5,6 +5,7 @@ import {
   ShieldCheck,
   TableProperties,
   UserRound,
+  UsersRound,
 } from "lucide-react";
 
 import { ActiveLink } from "@/components/active-link";
@@ -61,6 +62,16 @@ export function DashboardShell({
               >
                 <ShieldCheck className="h-4 w-4" />
                 Moderation
+              </ActiveLink>
+            ) : null}
+            {user.role === "admin" ? (
+              <ActiveLink
+                href="/admin/users"
+                className="flex min-h-10 items-center gap-2 rounded-md px-2 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                activeClassName="bg-accent text-foreground"
+              >
+                <UsersRound className="h-4 w-4" />
+                User admin
               </ActiveLink>
             ) : null}
           </div>

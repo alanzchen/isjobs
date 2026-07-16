@@ -53,6 +53,25 @@ describe("navigation and table semantics", () => {
     expect(screen.getByRole("columnheader", { name: "Position" })).toHaveAttribute("scope", "col");
   });
 
+  it("shows user administration only to admins", () => {
+    const view = render(
+      <DashboardShell user={user}>
+        <p>Member content</p>
+      </DashboardShell>,
+    );
+    expect(screen.queryByRole("link", { name: "User admin" })).not.toBeInTheDocument();
+
+    view.rerender(
+      <DashboardShell user={{ ...user, role: "admin" }}>
+        <p>Admin content</p>
+      </DashboardShell>,
+    );
+    expect(screen.getByRole("link", { name: "User admin" })).toHaveAttribute(
+      "href",
+      "/admin/users",
+    );
+  });
+
   it("renders badges as inline elements", () => {
     render(<Badge>Published</Badge>);
 

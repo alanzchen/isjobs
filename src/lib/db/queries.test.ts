@@ -481,7 +481,13 @@ describe("db queries", () => {
   });
 
   it("authorizes a season grant against the target job inside the moderation transaction", async () => {
-    db.rowQueue = [[{ id: "job_1", season_id: "season_1", status: "published" }], []];
+    db.rowQueue = [[{
+      id: "job_1",
+      season_id: "season_1",
+      status: "published",
+      slug: "job-slug",
+      season_slug: "2026",
+    }], []];
     const { moderateJob } = await import("@/lib/db/queries");
 
     await moderateJob({
@@ -508,6 +514,387 @@ describe("db queries", () => {
 
     expect(db.beginCalls).toBe(1);
     expect(db.calls).toHaveLength(1);
+  });
+
+  it("rechecks active moderator access for status transitions", async () => {
+    db.rowQueue = [[{
+      id: "job_1",
+      season_id: "season_2026",
+      status: "published",
+      slug: "job-slug",
+      season_slug: "2026",
+    }], []];
+    const { moderateJob } = await import("@/lib/db/queries");
+
+    await expect(
+      moderateJob({ action: "republish", actor: makeUser({ role: "moderator" }), jobId: "job_1" }),
+    ).resolves.toEqual({ slug: "job-slug", seasonSlug: "2026" });
+
+    expect(db.calls[0].query).toContain("actor.suspended_at is null");
+    expect(db.calls[0].query).toContain("actor.role in ('moderator', 'admin')");
+    expect(db.calls[0].query).toContain("for share of actor");
+    expect(db.calls[0].values).toContain("archived");
+    expect(db.calls[0].values).toContain("published");
+    expect(db.calls[1].values).toContain("job.republished");
+  });
+
+  it.each([
+    ["approve", "pending", "published", "job.approved"],
+    ["reject", "pending", "rejected", "job.rejected"],
+    ["archive", "published", "archived", "job.archived"],
+    ["reopen", "rejected", "pending", "job.reopened"],
+    ["republish", "archived", "published", "job.republished"],
+  ] as const)(
+    "enforces the %s job status transition",
+    async (action, expectedStatus, nextStatus, auditAction) => {
+      db.rowQueue = [[{
+        id: "job_1",
+        season_id: "season_2026",
+        status: nextStatus,
+        slug: "job-slug",
+        season_slug: "2026",
+      }], []];
+      const { moderateJob } = await import("@/lib/db/queries");
+
+      await moderateJob({ action, actor: makeUser({ role: "admin" }), jobId: "job_1" });
+
+      expect(db.calls[0].values).toContain(expectedStatus);
+      expect(db.calls[0].values).toContain(nextStatus);
+      expect(db.calls[1].values).toContain(auditAction);
+    },
+  );
+
+  it("returns a deliberately safe admin account record", async () => {
+    db.rowQueue = [
+      [makeUserRow({
+        password_username: "maya.chen",
+        has_passkey: true,
+        suspended_at: "2026-07-15T12:00:00.000Z",
+      })],
+      [{
+        season_id: "season_2026",
+        season_slug: "2026",
+        season_name: "Stored season name",
+      }],
+    ];
+    const { getAdminUserById } = await import("@/lib/db/queries");
+
+    await expect(getAdminUserById("user_1")).resolves.toEqual({
+      id: "user_1",
+      name: "Maya Chen",
+      role: "member",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+      suspendedAt: "2026-07-15T12:00:00.000Z",
+      hasPasskey: true,
+      passwordUsername: "maya.chen",
+      seasonModeratorGrants: [{
+        seasonId: "season_2026",
+        seasonSlug: "2026",
+        seasonName: "2026-27 Job Market",
+      }],
+    });
+    const sql = db.calls.map((call) => call.query).join("\n");
+    expect(sql).not.toContain("password_hash");
+    expect(sql).not.toContain("credential_id");
+    expect(sql).not.toContain("public_key");
+    expect(sql).not.toContain("token_hash");
+  });
+
+  it("edits public job fields without changing slugs or provenance", async () => {
+    db.rowQueue = [
+      [makeJobRow()],
+      [{ id: "season_2026" }],
+      [{ id: "university_1" }],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [{ slug: "2026" }],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await expect(updateJobByModerator({
+      actor: makeUser({ role: "moderator" }),
+      jobId: "job_1",
+      input: {
+        seasonId: "season_2026",
+        universityId: "university_1",
+        positionName: "Updated Assistant Professor",
+        university: "University of Minnesota",
+        schoolDepartment: "Information Systems",
+        url: "https://example.edu/jobs/updated",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-11-01",
+        region: "North America",
+      },
+    })).resolves.toMatchObject({ slug: "assistant-professor-information-systems" });
+
+    const updateCall = db.calls.find((call) => call.query.includes("update jobs") && call.query.includes("position_name"));
+    expect(updateCall?.query).toContain("canonical_url");
+    expect(updateCall?.query).not.toContain("slug =");
+    expect(updateCall?.query).not.toContain("source =");
+    expect(db.calls.some((call) => call.values.includes("job.updated"))).toBe(true);
+  });
+
+  it("prevents a season moderator from moving a job outside granted seasons", async () => {
+    db.rowQueue = [
+      [makeJobRow()],
+      [{ id: "season_2027" }],
+      [{ id: "university_1" }],
+      [],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await expect(updateJobByModerator({
+      actor: makeUser(),
+      jobId: "job_1",
+      input: {
+        seasonId: "season_2027",
+        universityId: "university_1",
+        positionName: "Assistant Professor in Information Systems",
+        university: "University of Minnesota",
+        schoolDepartment: "Carlson School of Management",
+        url: "https://example.edu/jobs/1",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-10-01",
+        region: "North America",
+      },
+    })).rejects.toThrow("You do not have permission to move this job to that season");
+
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
+  it("rejects a canonical URL conflict while excluding the edited job", async () => {
+    db.rowQueue = [
+      [makeJobRow()],
+      [{ id: "season_2026" }],
+      [{ id: "university_1" }],
+      [],
+      [],
+      [{ id: "job_2" }],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await expect(updateJobByModerator({
+      actor: makeUser({ role: "admin" }),
+      jobId: "job_1",
+      input: {
+        seasonId: "season_2026",
+        universityId: "university_1",
+        positionName: "Assistant Professor in Information Systems",
+        university: "University of Minnesota",
+        schoolDepartment: "Carlson School of Management",
+        url: "https://example.edu/jobs/duplicate?utm_source=moderation",
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "2026-10-01",
+        region: "North America",
+      },
+    })).rejects.toThrow("This job appears to already exist in the public database");
+
+    const conflictCall = db.calls[5];
+    expect(conflictCall.query).toContain("canonical_url =");
+    expect(conflictCall.query).toContain("season_id is not distinct from");
+    expect(conflictCall.query).toContain("id <>");
+    expect(conflictCall.values).toContain("job_1");
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
+  it("searches admin accounts by safe identity fields with role and status filters", async () => {
+    db.rowQueue = [[]];
+    const { listAdminUsers } = await import("@/lib/db/queries");
+
+    await listAdminUsers({
+      q: "maya",
+      role: "moderator",
+      status: "suspended",
+      limit: 51,
+      offset: 50,
+    });
+
+    const query = db.calls[0].query;
+    expect(query).toContain("users.name ilike");
+    expect(query).toContain("users.id::text ilike");
+    expect(query).toContain("password_credentials.username ilike");
+    expect(query).toContain("users.role =");
+    expect(query).toContain("users.suspended_at is not null");
+    expect(query).not.toContain("password_hash");
+    expect(db.calls[0].values).toEqual(expect.arrayContaining(["maya", "moderator", "suspended", 51, 50]));
+  });
+
+  it("updates and audits an account only after rechecking the active admin", async () => {
+    db.rowQueue = [
+      [{ id: "admin_1" }],
+      [makeUserRow({ id: "user_2" })],
+      [{ id: "user_2" }],
+      [],
+    ];
+    const { updateUserByAdmin } = await import("@/lib/db/queries");
+
+    await updateUserByAdmin({
+      actorId: "admin_1",
+      targetUserId: "user_2",
+      expectedUpdatedAt: "2026-05-01T00:00:00.000Z",
+      name: "Updated User",
+      role: "moderator",
+    });
+
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("role = 'admin'");
+    expect(db.calls[0].query).toContain("suspended_at is null");
+    expect(db.calls[2].query).toContain("date_trunc('milliseconds', updated_at)");
+    expect(db.calls[3].values).toContain("user.updated");
+  });
+
+  it("rejects an administrator changing their own role", async () => {
+    db.rowQueue = [
+      [{ id: "admin_1" }],
+      [makeUserRow({ id: "admin_1", role: "admin" })],
+    ];
+    const { updateUserByAdmin } = await import("@/lib/db/queries");
+
+    await expect(updateUserByAdmin({
+      actorId: "admin_1",
+      targetUserId: "admin_1",
+      expectedUpdatedAt: "2026-05-01T00:00:00.000Z",
+      name: "Maya Chen",
+      role: "member",
+    })).rejects.toThrow("You cannot change your own administrator role");
+
+    expect(db.calls.some((call) => call.query.includes("update users"))).toBe(false);
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
+  it("preserves the last active administrator", async () => {
+    db.rowQueue = [
+      [{ id: "admin_1" }],
+      [makeUserRow({ id: "admin_2", role: "admin" })],
+      [],
+    ];
+    const { updateUserByAdmin } = await import("@/lib/db/queries");
+
+    await expect(updateUserByAdmin({
+      actorId: "admin_1",
+      targetUserId: "admin_2",
+      expectedUpdatedAt: "2026-05-01T00:00:00.000Z",
+      name: "Maya Chen",
+      role: "moderator",
+    })).rejects.toThrow("At least one active administrator must remain");
+
+    expect(db.calls[2].query).toContain("role = 'admin'");
+    expect(db.calls[2].query).toContain("suspended_at is null");
+  });
+
+  it("rejects a stale admin account update without writing an audit entry", async () => {
+    db.rowQueue = [
+      [{ id: "admin_1" }],
+      [makeUserRow({ id: "user_2" })],
+    ];
+    const { updateUserByAdmin } = await import("@/lib/db/queries");
+
+    await expect(updateUserByAdmin({
+      actorId: "admin_1",
+      targetUserId: "user_2",
+      expectedUpdatedAt: "2026-05-02T00:00:00.000Z",
+      name: "Updated User",
+      role: "moderator",
+    })).rejects.toThrow("User account changed before this update completed. Refresh and try again.");
+
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
+  it("adds and audits a season moderator grant", async () => {
+    db.rowQueue = [
+      [{ id: "admin_1" }],
+      [{ id: "user_2" }],
+      [{ id: "season_2026", slug: "2026" }],
+      [{ season_id: "season_2026" }],
+      [],
+    ];
+    const { setSeasonModeratorGrantByAdmin } = await import("@/lib/db/queries");
+
+    await setSeasonModeratorGrantByAdmin({
+      actorId: "admin_1",
+      targetUserId: "user_2",
+      seasonId: "season_2026",
+      granted: true,
+    });
+
+    expect(db.calls[1].query).toContain("select id from users");
+    expect(db.calls[2].query).toContain("select id, slug from seasons");
+    expect(db.calls[3].query).toContain("insert into season_moderators");
+    expect(db.calls[4].values).toContain("user.season_moderator_granted");
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+  });
+
+  it("suspends an account and revokes every active access path atomically", async () => {
+    db.rowQueue = [
+      [{ id: "admin_1" }],
+      [makeUserRow({ id: "user_2" })],
+      [{ id: "user_2" }],
+      [], [], [], [], [], [],
+    ];
+    const { setUserSuspensionByAdmin } = await import("@/lib/db/queries");
+
+    await setUserSuspensionByAdmin({
+      actorId: "admin_1",
+      targetUserId: "user_2",
+      expectedUpdatedAt: "2026-05-01T00:00:00.000Z",
+      suspended: true,
+    });
+
+    const sql = db.calls.map((call) => call.query).join("\n");
+    expect(sql).toContain("delete from sessions");
+    expect(sql).toContain("update api_tokens");
+    expect(sql).toContain("update oauth_refresh_tokens");
+    expect(sql).toContain("delete from oauth_authorization_codes");
+    expect(sql).toContain("delete from webauthn_challenges");
+    expect(db.calls.at(-1)?.values).toContain("user.suspended");
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+  });
+
+  it("rejects an administrator suspending their own account", async () => {
+    db.rowQueue = [
+      [{ id: "admin_1" }],
+      [makeUserRow({ id: "admin_1", role: "admin" })],
+    ];
+    const { setUserSuspensionByAdmin } = await import("@/lib/db/queries");
+
+    await expect(setUserSuspensionByAdmin({
+      actorId: "admin_1",
+      targetUserId: "admin_1",
+      expectedUpdatedAt: "2026-05-01T00:00:00.000Z",
+      suspended: true,
+    })).rejects.toThrow("You cannot suspend your own administrator account");
+
+    expect(db.calls.some((call) => call.query.includes("update users"))).toBe(false);
+  });
+
+  it("reactivates an account without restoring revoked access", async () => {
+    db.rowQueue = [
+      [{ id: "admin_1" }],
+      [makeUserRow({ id: "user_2", suspended_at: "2026-07-15T12:00:00.000Z" })],
+      [{ id: "user_2" }],
+      [],
+    ];
+    const { setUserSuspensionByAdmin } = await import("@/lib/db/queries");
+
+    await setUserSuspensionByAdmin({
+      actorId: "admin_1",
+      targetUserId: "user_2",
+      expectedUpdatedAt: "2026-05-01T00:00:00.000Z",
+      suspended: false,
+    });
+
+    expect(db.calls[2].query).toContain("set suspended_at =");
+    expect(db.calls[2].values).toContain(null);
+    expect(db.calls.some((call) => call.query.includes("delete from sessions"))).toBe(false);
+    expect(db.calls.some((call) => call.query.includes("update api_tokens"))).toBe(false);
+    expect(db.calls[3].values).toContain("user.reactivated");
   });
 
   it("updates application state and history in one transaction", async () => {
@@ -598,7 +985,7 @@ describe("db queries", () => {
   });
 
   it("adds a passkey credential to an existing user without inserting another user", async () => {
-    db.rowQueue = [[]];
+    db.rowQueue = [[{ credential_id: "credential-id" }]];
     const { insertPasskeyCredentialForUser } = await import("@/lib/db/queries");
 
     await insertPasskeyCredentialForUser({
@@ -615,6 +1002,8 @@ describe("db queries", () => {
 
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("insert into passkey_credentials");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).toContain("for share of users");
     expect(db.calls[0].query).not.toContain("insert into users");
     expect(db.calls[0].values).toEqual(
       expect.arrayContaining(["user_1", "credential-id"]),
@@ -648,7 +1037,7 @@ describe("db queries", () => {
   });
 
   it("adds a password credential to an existing user without inserting another user", async () => {
-    db.rowQueue = [[]];
+    db.rowQueue = [[{ user_id: "user_1" }]];
     const { insertPasswordCredentialForUser } = await import("@/lib/db/queries");
 
     await insertPasswordCredentialForUser({
@@ -659,12 +1048,12 @@ describe("db queries", () => {
 
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("insert into password_credentials");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).toContain("for share of users");
     expect(db.calls[0].query).not.toContain("insert into users");
-    expect(db.calls[0].values).toEqual([
-      "user_1",
-      "maya.chen",
-      "scrypt-encoded-hash",
-    ]);
+    expect(db.calls[0].values).toEqual(
+      expect.arrayContaining(["user_1", "maya.chen", "scrypt-encoded-hash"]),
+    );
   });
 
   it("returns only the public sign-in method summary for an account", async () => {
@@ -754,6 +1143,18 @@ describe("db queries", () => {
     });
     expect(db.calls[0].query).not.toContain("select *");
     expect(db.calls[0].query).toContain("password_credentials.password_hash");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+  });
+
+  it("does not resolve passkeys or sessions for suspended accounts", async () => {
+    db.rowQueue = [[], []];
+    const { findPasskeyCredential, findUserBySessionTokenHash } = await import("@/lib/db/queries");
+
+    await expect(findPasskeyCredential("credential-id")).resolves.toBeUndefined();
+    await expect(findUserBySessionTokenHash("a".repeat(64))).resolves.toBeUndefined();
+
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[1].query).toContain("users.suspended_at is null");
   });
 
   it("atomically consumes an unexpired WebAuthn challenge", async () => {
@@ -775,7 +1176,7 @@ describe("db queries", () => {
   });
 
   it("stores WebAuthn challenges with bounded, skip-locked expiry cleanup", async () => {
-    db.rowQueue = [[]];
+    db.rowQueue = [[{ token_hash: "token-hash" }]];
     const { storeWebAuthnChallenge } = await import("@/lib/db/queries");
 
     await storeWebAuthnChallenge({
@@ -791,13 +1192,15 @@ describe("db queries", () => {
     expect(db.beginCalls).toBe(0);
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("insert into webauthn_challenges");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).toContain("for share of users");
     expect(db.calls[0].query).toContain("delete from webauthn_challenges");
     expect(db.calls[0].query).toContain("limit");
     expect(db.calls[0].query).toContain("for update skip locked");
   });
 
   it("creates a session with bounded, skip-locked expiry cleanup", async () => {
-    db.rowQueue = [[]];
+    db.rowQueue = [[{ id: "session_1" }]];
     const { createSession } = await import("@/lib/db/queries");
 
     await createSession({
@@ -810,6 +1213,8 @@ describe("db queries", () => {
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("delete from sessions");
     expect(db.calls[0].query).toContain("insert into sessions");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).toContain("for share of users");
     expect(db.calls[0].query).toContain("for update skip locked");
   });
 
@@ -828,8 +1233,29 @@ describe("db queries", () => {
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("api_tokens.revoked_at is null");
     expect(db.calls[0].query).toContain("api_tokens.expires_at > now()");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
     expect(db.calls[0].query).toContain("last_used_at < now() - interval '5 minutes'");
     expect(db.calls[0].query).toContain("touched_token");
+  });
+
+  it("rechecks account suspension when issuing a personal API token", async () => {
+    db.rowQueue = [[makeApiTokenRow()], []];
+    const { insertApiToken } = await import("@/lib/db/queries");
+
+    await expect(insertApiToken({
+      userId: "user_1",
+      name: "CLI token",
+      tokenHash: "a".repeat(64),
+      tokenPrefix: "isj_test_abcdef",
+      scopes: ["jobs:read"],
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    })).resolves.toMatchObject({ id: "token_1", tokenKind: "personal" });
+
+    expect(db.calls[0].query).toContain("from users");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).toContain("for share of users");
+    expect(db.calls[1].values).toContain("api_token.created");
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
   });
 
   it("lists personal tokens and one representative per OAuth grant family", async () => {
@@ -1041,13 +1467,14 @@ describe("db queries", () => {
     expect(db.calls).toHaveLength(4);
     expect(db.calls.every((call) => call.transaction)).toBe(true);
     expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
     expect(db.calls[1].query).toContain("replaced_by_hash");
     expect(db.calls[2].query).toContain("insert into api_tokens");
     expect(db.calls[3].query).toContain("insert into oauth_refresh_tokens");
   });
 
   it("stores OAuth authorization codes with bounded, skip-locked expiry cleanup", async () => {
-    db.rowQueue = [[]];
+    db.rowQueue = [[{ code_hash: "a".repeat(64) }]];
     const { insertOAuthAuthorizationCode } = await import("@/lib/db/queries");
 
     await insertOAuthAuthorizationCode({
@@ -1064,6 +1491,8 @@ describe("db queries", () => {
     expect(db.beginCalls).toBe(0);
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("insert into oauth_authorization_codes");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).toContain("for share of users");
     expect(db.calls[0].query).toContain("delete from oauth_authorization_codes");
     expect(db.calls[0].query).toContain("limit");
     expect(db.calls[0].query).toContain("for update skip locked");
@@ -1096,6 +1525,9 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("delete from oauth_authorization_codes");
     expect(db.calls[0].query).toContain("code_challenge =");
     expect(db.calls[0].query).toContain("expires_at > now()");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).toContain("for update of oauth_authorization_codes");
+    expect(db.calls[0].query).toContain("for share of users");
     expect(db.calls[1].query).toContain("insert into api_tokens");
     expect(db.calls[1].values).toContain(`OAuth: ${"x".repeat(93)}`);
     expect(db.calls[2].query).toContain("insert into oauth_refresh_tokens");
