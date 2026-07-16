@@ -8,6 +8,7 @@ import {
   createPasswordUser,
   deleteAuthRateLimit,
   findPasswordCredentialByUsername,
+  insertPasswordCredentialForUser,
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
 import { hashPassword, verifyPassword } from "@/lib/password-crypto";
@@ -20,6 +21,7 @@ const dummyPasswordHash =
   "scrypt:v1:32768:8:3:AAAAAAAAAAAAAAAAAAAAAA:TZ_3OPrqZ_FE-u0ccrZ3GtezTteV64oS3aZhJ_EVW5A";
 
 export type PasswordAuthErrorCode =
+  | "credential-exists"
   | "invalid-credentials"
   | "rate-limited"
   | "username-unavailable";
@@ -64,6 +66,37 @@ export async function registerPasswordAccount(
 
   await issueSession(user.id);
   return user;
+}
+
+export async function addPasswordCredentialToAccount(
+  userId: string,
+  input: { username: string; password: string },
+  clientAddress: string,
+): Promise<void> {
+  await enforceRateLimit(
+    passwordAddressRateLimitKey("registration", clientAddress),
+    registrationAddressRateLimit,
+  );
+  const username = normalizeUsername(input.username);
+  const passwordHash = await hashPassword(input.password.normalize("NFC"));
+
+  try {
+    await insertPasswordCredentialForUser({ userId, username, passwordHash });
+  } catch (error) {
+    if (isConstraintConflict(error, "password_credentials_pkey")) {
+      throw new PasswordAuthError(
+        "credential-exists",
+        "This account already has a username and password",
+      );
+    }
+    if (isUsernameConflict(error)) {
+      throw new PasswordAuthError(
+        "username-unavailable",
+        "Unable to add a username and password with those details",
+      );
+    }
+    throw error;
+  }
 }
 
 export async function authenticatePasswordAccount(
@@ -118,12 +151,16 @@ function normalizeUsername(username: string): string {
 }
 
 function isUsernameConflict(error: unknown): boolean {
+  return isConstraintConflict(error, "password_credentials_username_unique");
+}
+
+function isConstraintConflict(error: unknown, constraintName: string): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
     "code" in error &&
     error.code === "23505" &&
     "constraint_name" in error &&
-    error.constraint_name === "password_credentials_username_unique"
+    error.constraint_name === constraintName
   );
 }

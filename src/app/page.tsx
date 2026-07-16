@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Archive, ArrowRight } from "lucide-react";
 import { Suspense } from "react";
 
@@ -32,6 +33,7 @@ export default function HomePage() {
 
 export async function HomePageContent() {
   await deferPublicDataToRequestWhenDatabaseUnavailable();
+  await connection();
   const [jobs, seasons] = await Promise.all([
     listPublicHomepageJobs(),
     listPublicSeasons(),

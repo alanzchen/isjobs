@@ -6,6 +6,9 @@ import { getSql } from "@/lib/db/client";
 import {
   deleteApplicationForUser,
   exchangeOAuthAuthorizationCode,
+  getAccountCredentialSummary,
+  insertPasskeyCredentialForUser,
+  insertPasswordCredentialForUser,
   insertApplication,
   insertApplicationEventForUser,
   insertJobSubmission,
@@ -138,6 +141,32 @@ integrationDescribe("database authorization and transaction integration", () => 
     `;
     expect(matchingJob.status).toBe("published");
     expect(auditCount.count).toBe(1);
+  });
+
+  it("stores passkey and password credentials on the same account", async () => {
+    const username = `i${runId.replaceAll("-", "").slice(0, 20)}`;
+
+    await insertPasswordCredentialForUser({
+      userId: actorId,
+      username,
+      passwordHash: "scrypt:v1:synthetic-integration-hash",
+    });
+    await insertPasskeyCredentialForUser({
+      userId: actorId,
+      credential: {
+        id: `integration-${runId}`,
+        publicKey: new Uint8Array([1, 2, 3, 4]),
+        counter: 0,
+        transports: ["internal"],
+        deviceType: "multiDevice",
+        backedUp: true,
+      },
+    });
+
+    await expect(getAccountCredentialSummary(actorId)).resolves.toEqual({
+      hasPasskey: true,
+      passwordUsername: username,
+    });
   });
 
   it("rolls back moderation state when its audit write fails", async () => {

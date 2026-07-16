@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   authenticationRequestSchema,
   authRateLimitKey,
-  passwordAddressRateLimitKey,
   passwordAccountRateLimitKey,
+  passwordAddressRateLimitKey,
+  passwordCredentialFormSchema,
   passwordSignInFormSchema,
   passwordSignUpFormSchema,
   registrationRequestSchema,
@@ -83,6 +84,20 @@ describe("username and password validation", () => {
     expect(parsed.username).toBe("maya-chen");
     expect(parsed.password).toBe(decomposed.normalize("NFC"));
     expect(parsed.returnTo).toBe("/dashboard");
+  });
+
+  it("validates a password credential without requiring a second account name", () => {
+    expect(
+      passwordCredentialFormSchema.parse({
+        username: "  Maya.Chen  ",
+        password: "correct horse battery staple",
+        confirmPassword: "correct horse battery staple",
+      }),
+    ).toEqual({
+      username: "maya.chen",
+      password: "correct horse battery staple",
+      confirmPassword: "correct horse battery staple",
+    });
   });
 
   it("builds deterministic hashed password rate-limit keys", () => {

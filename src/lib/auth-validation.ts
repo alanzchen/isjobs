@@ -58,6 +58,22 @@ export const passwordSignInFormSchema = z.object({
   returnTo: returnToSchema.default("/dashboard"),
 });
 
+export const passwordCredentialFormSchema = z
+  .object({
+    username: usernameSchema,
+    password: passwordSchema,
+    confirmPassword: passwordSchema,
+  })
+  .superRefine((value, context) => {
+    if (value.password !== value.confirmPassword) {
+      context.addIssue({
+        code: "custom",
+        message: "Passwords do not match",
+        path: ["confirmPassword"],
+      });
+    }
+  });
+
 export const passwordSignUpFormSchema = z
   .object({
     name: nameSchema,

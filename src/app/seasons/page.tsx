@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowRight } from "lucide-react";
 import { Suspense } from "react";
 
@@ -25,6 +26,7 @@ export default function SeasonsPage() {
 
 export async function SeasonsPageContent() {
   await deferPublicDataToRequestWhenDatabaseUnavailable();
+  await connection();
   const seasons = await listPublicSeasons();
   const currentSeason = resolveCurrentSeason(seasons);
 

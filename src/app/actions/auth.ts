@@ -7,17 +7,61 @@ import { redirect } from "next/navigation";
 
 import {
   passwordAuthValidationErrorState,
+  passwordCredentialFormSchema,
   passwordSignInFormSchema,
   passwordSignUpFormSchema,
   type PasswordAuthActionState,
 } from "@/lib/auth-validation";
-import { signOut } from "@/lib/auth";
+import { getCurrentUser, signOut } from "@/lib/auth";
 import { clientAddressFromHeaders } from "@/lib/client-address";
 import {
+  addPasswordCredentialToAccount,
   authenticatePasswordAccount,
   PasswordAuthError,
   registerPasswordAccount,
 } from "@/lib/password-auth";
+
+export async function addPasswordCredentialAction(
+  _previousState: PasswordAuthActionState,
+  formData: FormData,
+): Promise<PasswordAuthActionState> {
+  const values = { username: String(formData.get("username") ?? "") };
+  const user = await getCurrentUser();
+  if (!user) {
+    return {
+      status: "error",
+      message: "Sign in to add a username and password.",
+      fieldErrors: {},
+      values,
+    };
+  }
+
+  const parsed = passwordCredentialFormSchema.safeParse({
+    username: values.username,
+    password: String(formData.get("password") ?? ""),
+    confirmPassword: String(formData.get("confirmPassword") ?? ""),
+  });
+  if (!parsed.success) {
+    return passwordAuthValidationErrorState(parsed.error, values);
+  }
+
+  try {
+    await addPasswordCredentialToAccount(
+      user.id,
+      { username: parsed.data.username, password: parsed.data.password },
+      await requestClientAddress(),
+    );
+  } catch (error) {
+    if (error instanceof PasswordAuthError) {
+      return passwordAuthErrorState(error, { username: parsed.data.username });
+    }
+    return unexpectedAuthErrorState("credential-addition", error, {
+      username: parsed.data.username,
+    });
+  }
+
+  redirect("/dashboard/settings/sign-in?added=password");
+}
 
 export async function signUpWithPasswordAction(
   _previousState: PasswordAuthActionState,
@@ -109,13 +153,23 @@ function passwordAuthErrorState(
 }
 
 function unexpectedAuthErrorState(
-  operation: "registration" | "sign-in",
+  operation: "registration" | "sign-in" | "credential-addition",
   error: unknown,
   values: PasswordAuthActionState["values"],
 ): PasswordAuthActionState {
   const reference = randomUUID();
-  const label = operation === "registration" ? "Account registration" : "Account sign-in";
-  const message = operation === "registration" ? "Unable to create an account" : "Unable to sign in";
+  const label =
+    operation === "registration"
+      ? "Account registration"
+      : operation === "sign-in"
+        ? "Account sign-in"
+        : "Password credential addition";
+  const message =
+    operation === "registration"
+      ? "Unable to create an account"
+      : operation === "sign-in"
+        ? "Unable to sign in"
+        : "Unable to add a username and password";
   console.error(`${label} failed`, { reference, error });
   return {
     status: "error",
