@@ -34,10 +34,10 @@ const pageSections = [
 const mcpServerUrl = "https://isjobs.xyz/mcp";
 
 const trackerStages = [
-  { title: "Watch", statuses: "Jobs you may apply to" },
-  { title: "Prepare", statuses: "Applications in progress" },
+  { title: "Watch & Prepare", statuses: "Jobs you may apply to · Applications in progress" },
   { title: "Submitted", statuses: "Applied · Screening" },
-  { title: "Interview", statuses: "Interview · Campus visit · Offer" },
+  { title: "Interview", statuses: "Interview · Offer" },
+  { title: "Campus Visit", statuses: "On-campus interview visits" },
   { title: "Closed", statuses: "Accepted · Rejected · Withdrawn" },
 ] as const;
 

@@ -64,9 +64,9 @@ export function TrackerBoard({
   const applicationsByLane = useMemo(() => {
     const groups: Record<TrackerLaneId, ApplicationRecord[]> = {
       watch: [],
-      prepare: [],
       submitted: [],
       interview: [],
+      campus_visit: [],
       closed: [],
     };
     for (const application of applications) {
