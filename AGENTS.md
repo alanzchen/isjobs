@@ -154,8 +154,13 @@ Start with the smallest relevant test while iterating, for example:
 npx vitest run src/lib/example.test.ts
 ```
 
-Before handoff, run the checks proportional to the change. The complete release
-gate is:
+Before handoff, run the checks proportional to the change. Do not over-verify.
+For small, low-risk changes, run only the checks that could reasonably fail
+because of the change; do not run the complete release gate by default.
+Escalate to broader checks when targeted verification fails, the change crosses
+multiple systems, or the affected area is high risk.
+
+The complete release gate is:
 
 ```bash
 npm run check
