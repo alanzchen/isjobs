@@ -840,6 +840,33 @@ describe("db queries", () => {
     expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
   });
 
+  it("preserves the locked region when moving from a linked to an unlisted university", async () => {
+    db.rowQueue = [
+      [makeJobRow()],
+      [{ id: "season_2026" }],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [{ slug: "2026" }],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await updateJobByModerator({
+      actor: makeUser({ role: "moderator" }),
+      jobId: "job_1",
+      input: { university: "Unlisted University", universityId: "" },
+    });
+
+    const updateCall = db.calls.find(
+      (call) => call.query.includes("update jobs") && call.query.includes("position_name"),
+    );
+    expect(updateCall?.values[2]).toBeNull();
+    expect(updateCall?.values[3]).toBe("Unlisted University");
+    expect(updateCall?.values[11]).toBe("North America");
+  });
+
   it("rolls back when the requested published job changed status before its lock", async () => {
     db.rowQueue = [[], [{ status: "archived" }]];
     const { updateJobByModerator } = await import("@/lib/db/queries");

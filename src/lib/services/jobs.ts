@@ -241,13 +241,6 @@ async function normalizeJobEditPatch(patch: JobEditPatch): Promise<JobEditPatch>
     };
   }
   if (normalized.university !== undefined) {
-    if (normalized.region === undefined) {
-      throw new ApiError(
-        422,
-        "validation_error",
-        "Region is required when the university is not in the canonical directory.",
-      );
-    }
     return { ...normalized, universityId: "" };
   }
   return normalized;

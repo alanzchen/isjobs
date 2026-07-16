@@ -270,16 +270,38 @@ describe("job read service", () => {
     expect(mocks.getPublishedJobBySlug).not.toHaveBeenCalled();
   });
 
-  it("requires a region when an edit introduces an unmatched university", async () => {
+  it("leaves region unset for the locked-row merge when an edit introduces an unmatched university", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    const updated = {
+      ...makeJobDetail(),
+      university: "Unlisted University",
+      universityId: null,
+    };
     mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
     mocks.findUniversityByNameOrAlias.mockResolvedValue(undefined);
+    mocks.updateJobByModerator.mockResolvedValue({
+      slug: current.slug,
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+      publishedJob: updated,
+    });
 
     await expect(
       updateJobForActor(makeActor("moderator"), "assistant-professor-job-1", {
         university: "Unlisted University",
       }),
-    ).rejects.toMatchObject({ status: 422, code: "validation_error" });
-    expect(mocks.updateJobByModerator).not.toHaveBeenCalled();
+    ).resolves.toMatchObject({
+      university: "Unlisted University",
+      universityId: null,
+      region: "North America",
+    });
+    expect(mocks.updateJobByModerator).toHaveBeenCalledWith({
+      actor: makeActor("moderator"),
+      jobId: "job_1",
+      expectedStatus: "published",
+      input: { university: "Unlisted University", universityId: "" },
+    });
   });
 
   it("rejects a region that conflicts with a canonical university", async () => {
