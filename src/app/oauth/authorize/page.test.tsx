@@ -30,8 +30,8 @@ describe("OAuth authorization consent", () => {
       redirect_uri: "https://client.example/callback",
       code_challenge: "a".repeat(43),
       code_challenge_method: "S256",
-      scope: "jobs:read jobs:write tracker:read tracker:write",
-      scopes: ["jobs:read", "jobs:write", "tracker:read", "tracker:write"],
+      scope: "jobs:read jobs:write jobs:edit tracker:read tracker:write",
+      scopes: ["jobs:read", "jobs:write", "jobs:edit", "tracker:read", "tracker:write"],
       resource: "https://isjobs.example/mcp",
       client: { clientName: "Research client" },
     });
@@ -42,7 +42,7 @@ describe("OAuth authorization consent", () => {
       await OAuthAuthorizeContent({
         searchParams: Promise.resolve({
           client_id: "isj_client_1234567890abcdef",
-          scope: "jobs:read jobs:write tracker:read tracker:write",
+          scope: "jobs:read jobs:write jobs:edit tracker:read tracker:write",
         }),
       }),
     );
@@ -50,7 +50,15 @@ describe("OAuth authorization consent", () => {
     expect(screen.getByRole("heading", { name: "Authorize Research client" })).toBeInTheDocument();
     expect(screen.getByText("jobs:read")).toBeInTheDocument();
     expect(screen.getByText("Search and read published jobs.")).toBeInTheDocument();
-    expect(screen.getByText("Submit jobs using your account.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Submit jobs using your account."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Edit existing listings when your account also has moderator\/admin access/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Submitting or owning a listing does not grant edit access/i),
+    ).toBeInTheDocument();
     expect(screen.getByText("Read your private tracker.")).toBeInTheDocument();
     expect(screen.getByText("Create, edit, and delete tracker data.")).toBeInTheDocument();
   });

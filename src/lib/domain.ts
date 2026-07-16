@@ -56,6 +56,41 @@ export type JobSubmissionInput = z.infer<typeof jobSubmissionSchema>;
 export const jobEditSchema = jobSubmissionSchema.omit({ submitterAnonymous: true });
 export type JobEditInput = z.infer<typeof jobEditSchema>;
 
+export const jobEditPatchSchema = z
+  .object({
+    seasonId: uuidSchema.optional(),
+    seasonSlug: z
+      .string()
+      .trim()
+      .length(4, "Season must be a four-digit starting year")
+      .regex(seasonSlugPattern, "Season must be a four-digit starting year")
+      .optional()
+      .describe("Public four-digit season starting year; preferred over an internal season ID."),
+    universityId: uuidSchema
+      .optional()
+      .describe("Canonical university identifier; its directory name and region take precedence."),
+    positionName: jobEditSchema.shape.positionName.optional(),
+    university: jobEditSchema.shape.university
+      .optional()
+      .describe("University name or alias; directory matches use the canonical name and region."),
+    schoolDepartment: z.string().trim().max(300).optional(),
+    url: jobEditSchema.shape.url.optional(),
+    type: jobEditSchema.shape.type.optional(),
+    tenureTrack: jobEditSchema.shape.tenureTrack.optional(),
+    deadline: optionalIsoDateSchema.optional(),
+    postedOn: optionalIsoDateSchema.optional(),
+    region: jobEditSchema.shape.region
+      .optional()
+      .describe("Must match the canonical region when the job is linked to a directory university."),
+  })
+  .strict()
+  .refine((input) => Object.keys(input).length > 0, "Provide at least one field to update")
+  .refine(
+    (input) => !(input.seasonId && input.seasonSlug),
+    "Provide either seasonId or seasonSlug, not both",
+  );
+export type JobEditPatch = z.infer<typeof jobEditPatchSchema>;
+
 export const applicationSchema = z.object({
   jobId: uuidSchema.optional(),
   externalTitle: z.string().trim().max(200).optional(),

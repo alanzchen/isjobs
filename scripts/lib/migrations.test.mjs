@@ -200,7 +200,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0017"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0018"');
   });
 
   it("adds an RLS-protected public-field job edit history", async () => {
@@ -297,6 +297,29 @@ describe("migration manifest", () => {
     );
     expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
     expect(sql).not.toContain("security definer");
+  });
+
+  it("adds a dedicated job-edit API scope without changing existing grants", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0018_job_edit_api_scope.sql"),
+      "utf8",
+    );
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    for (const table of [
+      "api_tokens",
+      "oauth_authorization_codes",
+      "oauth_refresh_tokens",
+    ]) {
+      expect(normalizedSql).toContain(`alter table ${table}`);
+    }
+    expect(normalizedSql).toContain("check (cardinality(scopes) between 1 and 5)");
+    expect(sql).toContain("'jobs:edit'");
+    expect(sql).not.toMatch(/\bupdate\b/i);
   });
 
   it("keeps every repository-created public table covered by RLS", async () => {

@@ -11,13 +11,19 @@ import {
   applicationStatuses,
   apiJobFiltersSchema,
   apiJobSlugSchema,
+  jobEditPatchSchema,
   jobSubmissionSchema,
   trackerApplicationCreateSchema,
   trackerApplicationPatchSchema,
   trackerEventSchema,
   uuidSchema,
 } from "@/lib/domain";
-import { getApiJobBySlug, listApiJobs, submitJobForActor } from "@/lib/services/jobs";
+import {
+  getApiJobBySlug,
+  listApiJobs,
+  submitJobForActor,
+  updateJobForActor,
+} from "@/lib/services/jobs";
 import {
   createTrackerApplication,
   createTrackerEvent,
@@ -35,6 +41,7 @@ const toolScopes: Readonly<Record<string, ApiScope | undefined>> = {
   search_jobs: "jobs:read",
   get_job: "jobs:read",
   submit_job: "jobs:write",
+  update_job: "jobs:edit",
   list_tracker: "tracker:read",
   get_tracker_application: "tracker:read",
   create_tracker_application: "tracker:write",
@@ -50,6 +57,24 @@ export function requiredScopeForMcpTool(toolName: string): ApiScope | undefined 
 
 const applicationIdSchema = z.object({ applicationId: uuidSchema });
 const publishedJobInputSchema = z.object({ slug: apiJobSlugSchema }).strict();
+const publishedJobUpdateInputSchema = z
+  .object({
+    slug: apiJobSlugSchema,
+    ...jobEditPatchSchema.shape,
+  })
+  .strict()
+  .refine(
+    (input) => Object.keys(input).some((key) => key !== "slug"),
+    "Provide at least one field to update",
+  )
+  .refine(
+    (input) => !(input.seasonId && input.seasonSlug),
+    "Provide either seasonId or seasonSlug, not both",
+  )
+  .meta({
+    minProperties: 2,
+    allOf: [{ not: { required: ["seasonId", "seasonSlug"] } }],
+  });
 export const mcpJobSearchDefaultLimit = 500;
 export const mcpJobSearchMaximumLimit = 1000;
 const mcpPrivateCollectionDefaultLimit = 50;
@@ -110,9 +135,9 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.2.0",
+    version: "1.3.0",
     description:
-      "Search and read the published IS Jobs database, submit jobs, and manage the authenticated user's private tracker.",
+      "Search and read the published IS Jobs database, submit jobs, update jobs within the authenticated user's moderation authority, and manage their private tracker.",
   });
 
   server.registerTool(
@@ -151,6 +176,23 @@ export function createMcpServer(
     async (input) =>
       executeScoped("jobs:write", async () => {
         const job = await submitJobForActor(principal.user, input);
+        await onPublicJobsChanged?.();
+        return job;
+      }),
+  );
+
+  server.registerTool(
+    "update_job",
+    {
+      title: "Update a published job",
+      description:
+        "Update mutable public fields on a published job by its IS Jobs slug. Requires jobs:edit plus moderator authority for the job's current season; set seasonSlug to a four-digit starting year to move it, which also requires authority for the destination season. A canonical university determines the stored university name and region, so conflicting region input is rejected. The slug, status, provenance, ownership, and audit fields cannot be changed.",
+      inputSchema: publishedJobUpdateInputSchema,
+      annotations: updateAnnotations,
+    },
+    async ({ slug, ...changes }) =>
+      executeScoped("jobs:edit", async () => {
+        const job = await updateJobForActor(principal.user, slug, changes);
         await onPublicJobsChanged?.();
         return job;
       }),
@@ -472,11 +514,12 @@ MCP endpoint: ${baseUrl}/mcp
 OpenAPI document: ${baseUrl}/openapi.json
 
 Use \`search_jobs\` to search the published database and \`get_job\` to read one published record.
+Accounts with moderation authority and the \`jobs:edit\` scope can use \`update_job\` to edit mutable public fields in their authorized seasons.
 Results include canonical HTTPS permalinks that open the corresponding IS Jobs pages.
 Job submissions are published immediately after validation and duplicate checks.
 
 All MCP requests require a bearer token. Job search and reads require \`jobs:read\`; job submission requires
-\`jobs:write\`; tracker reads require
+\`jobs:write\`; authorized job updates require \`jobs:edit\`; tracker reads require
 \`tracker:read\`; tracker mutations require \`tracker:write\`. Tracker tools are always restricted to
 the user represented by the bearer token.
 

@@ -10,6 +10,7 @@ import {
   type ApiScope,
   type ApplicationStatus,
   type JobEditInput,
+  type JobEditPatch,
   type JobIdentity,
   type JobStatus,
   type JobType,
@@ -614,7 +615,13 @@ export async function getPublishedJobBySlug(
     return job ? toPublicJobDetailRecord(job) : undefined;
   }
 
-  const sql = getSql();
+  return getPublishedJobBySlugFromDb(getSql(), slug);
+}
+
+async function getPublishedJobBySlugFromDb(
+  sql: SqlExecutor,
+  slug: string,
+): Promise<PublicJobDetailRecord | undefined> {
   const rows = await sql`
     select
       jobs.id,
@@ -844,15 +851,18 @@ export async function updateJobByModerator({
   actor,
   jobId,
   input,
+  expectedStatus,
 }: {
   actor: PublicUser;
   jobId: string;
-  input: JobEditInput;
+  input: JobEditInput | JobEditPatch;
+  expectedStatus?: JobStatus;
 }): Promise<{
   slug: string;
   status: JobStatus;
   previousSeasonSlug: string;
   nextSeasonSlug: string;
+  publishedJob?: PublicJobDetailRecord;
 }> {
   return getSql().begin(async (transaction) => {
     const targetRows = await transaction`
@@ -867,6 +877,7 @@ export async function updateJobByModerator({
       from jobs
       left join seasons on seasons.id = jobs.season_id
       where jobs.id = ${jobId}
+        and (${expectedStatus ?? null}::text is null or jobs.status = ${expectedStatus ?? null})
         and exists (
           select 1
           from active_actor as actor
@@ -882,24 +893,43 @@ export async function updateJobByModerator({
     `;
     const target = targetRows[0];
     if (!target) {
+      if (expectedStatus) {
+        const stateRows = await transaction`
+          select status
+          from jobs
+          where id = ${jobId}
+          limit 1
+        `;
+        if (!stateRows[0] || stateRows[0].status !== expectedStatus) {
+          throw new Error("Published job not found");
+        }
+      }
       throw new Error("Unable to edit this job");
     }
 
-    const nextSeasonId = input.seasonId || null;
-    const nextUniversityId = input.universityId || null;
+    const currentSeasonId = target.season_id ? String(target.season_id) : null;
+    const currentUniversityId = target.university_id ? String(target.university_id) : null;
+    const nextSeasonId = input.seasonId === undefined ? currentSeasonId : input.seasonId || null;
+    const nextUniversityId =
+      input.universityId === undefined ? currentUniversityId : input.universityId || null;
     if (nextSeasonId) {
       const seasonRows = await transaction`select id from seasons where id = ${nextSeasonId}`;
       if (!seasonRows[0]) {
         throw new Error("Unable to edit this job");
       }
     }
+    let universityRows: postgres.Row[] = [];
     if (nextUniversityId) {
-      const universityRows = await transaction`select id from universities where id = ${nextUniversityId}`;
+      universityRows = await transaction`
+        select id, name, region
+        from universities
+        where id = ${nextUniversityId}
+      `;
       if (!universityRows[0]) {
         throw new Error("Unable to edit this job");
       }
     }
-    if (nextSeasonId !== (target.season_id ? String(target.season_id) : null)) {
+    if (nextSeasonId !== currentSeasonId) {
       const moveRows = await transaction`
         select 1
         from users as actor
@@ -920,6 +950,33 @@ export async function updateJobByModerator({
       }
     }
 
+    const linkedUniversity = universityRows[0];
+    if (
+      linkedUniversity &&
+      input.region !== undefined &&
+      input.region !== linkedUniversity.region
+    ) {
+      throw new Error("The linked university determines this job's region");
+    }
+    const nextInput: JobEditInput = {
+      seasonId: nextSeasonId ?? "",
+      universityId: nextUniversityId ?? "",
+      positionName: input.positionName ?? String(target.position_name),
+      university: linkedUniversity
+        ? String(linkedUniversity.name)
+        : input.university ?? String(target.university),
+      schoolDepartment: input.schoolDepartment ?? String(target.school_department ?? ""),
+      url: input.url ?? String(target.url),
+      type: input.type ?? (target.job_types as JobEditInput["type"]),
+      tenureTrack:
+        input.tenureTrack ?? (target.tenure_track as JobEditInput["tenureTrack"]),
+      deadline: input.deadline ?? asDate(target.deadline),
+      postedOn: input.postedOn ?? asDate(target.posted_on),
+      region: linkedUniversity
+        ? (linkedUniversity.region as JobEditInput["region"])
+        : input.region ?? (target.region as JobEditInput["region"]),
+    };
+
     await transaction`
       select pg_advisory_xact_lock(
         hashtextextended(
@@ -932,16 +989,16 @@ export async function updateJobByModerator({
       .filter((candidate) => candidate.id !== jobId);
     const duplicate = detectDuplicateJob(existingJobs, {
       seasonId: nextSeasonId,
-      positionName: input.positionName,
-      university: input.university,
-      schoolDepartment: input.schoolDepartment,
-      url: input.url,
+      positionName: nextInput.positionName,
+      university: nextInput.university,
+      schoolDepartment: nextInput.schoolDepartment,
+      url: nextInput.url,
     });
     if (duplicate) {
       throw new Error("This job appears to already exist in the public database");
     }
 
-    const canonicalUrl = canonicalizeUrl(input.url);
+    const canonicalUrl = canonicalizeUrl(nextInput.url);
     const canonicalConflictRows = await transaction`
       select id
       from jobs
@@ -953,36 +1010,44 @@ export async function updateJobByModerator({
     if (canonicalConflictRows[0]) {
       throw new Error("This job appears to already exist in the public database");
     }
+    const currentUniversity =
+      currentUniversityId === nextUniversityId && linkedUniversity
+        ? String(linkedUniversity.name)
+        : String(target.university);
+    const currentRegion =
+      currentUniversityId === nextUniversityId && linkedUniversity
+        ? String(linkedUniversity.region)
+        : String(target.region);
     const changedFields = [
-      String(target.position_name) === input.positionName ? null : "positionName",
-      (target.season_id ? String(target.season_id) : null) === nextSeasonId ? null : "season",
-      (target.university_id ? String(target.university_id) : null) === nextUniversityId ? null : "university",
-      String(target.university) === input.university ? null : "university",
-      String(target.school_department ?? "") === input.schoolDepartment ? null : "schoolDepartment",
-      String(target.url) === input.url ? null : "url",
-      JSON.stringify(target.job_types ?? []) === JSON.stringify(input.type) ? null : "type",
-      target.tenure_track === input.tenureTrack ? null : "tenureTrack",
-      asDate(target.deadline) === input.deadline ? null : "deadline",
-      asDate(target.posted_on) === input.postedOn ? null : "postedOn",
-      target.region === input.region ? null : "region",
+      String(target.position_name) === nextInput.positionName ? null : "positionName",
+      currentSeasonId === nextSeasonId ? null : "season",
+      currentUniversityId === nextUniversityId ? null : "university",
+      currentUniversity === nextInput.university ? null : "university",
+      String(target.school_department ?? "") === nextInput.schoolDepartment ? null : "schoolDepartment",
+      String(target.url) === nextInput.url ? null : "url",
+      JSON.stringify(target.job_types ?? []) === JSON.stringify(nextInput.type) ? null : "type",
+      target.tenure_track === nextInput.tenureTrack ? null : "tenureTrack",
+      asDate(target.deadline) === nextInput.deadline ? null : "deadline",
+      asDate(target.posted_on) === nextInput.postedOn ? null : "postedOn",
+      currentRegion === nextInput.region ? null : "region",
     ].filter((field): field is string => Boolean(field));
 
     if (changedFields.length > 0) {
       await transaction`
         update jobs
         set
-          position_name = ${input.positionName},
+          position_name = ${nextInput.positionName},
           season_id = ${nextSeasonId},
           university_id = ${nextUniversityId},
-          university = ${input.university},
-          school_department = ${input.schoolDepartment},
-          url = ${input.url},
+          university = ${nextInput.university},
+          school_department = ${nextInput.schoolDepartment},
+          url = ${nextInput.url},
           canonical_url = ${canonicalUrl},
-          job_types = ${input.type},
-          tenure_track = ${input.tenureTrack},
-          deadline = ${input.deadline || null},
-          posted_on = ${input.postedOn || null},
-          region = ${input.region},
+          job_types = ${nextInput.type},
+          tenure_track = ${nextInput.tenureTrack},
+          deadline = ${nextInput.deadline || null},
+          posted_on = ${nextInput.postedOn || null},
+          region = ${nextInput.region},
           updated_at = now()
         where id = ${jobId}
       `;
@@ -994,11 +1059,19 @@ export async function updateJobByModerator({
     const nextSeasonRows = nextSeasonId
       ? await transaction`select slug from seasons where id = ${nextSeasonId}`
       : [];
+    const publishedJob =
+      expectedStatus === "published"
+        ? await getPublishedJobBySlugFromDb(transaction, String(target.slug))
+        : undefined;
+    if (expectedStatus === "published" && !publishedJob) {
+      throw new Error("Unable to read the updated published job");
+    }
     return {
       slug: String(target.slug),
       status: target.status as JobStatus,
       previousSeasonSlug: String(target.season_slug ?? ""),
       nextSeasonSlug: nextSeasonRows[0] ? String(nextSeasonRows[0].slug) : "",
+      ...(publishedJob ? { publishedJob } : {}),
     };
   });
 }

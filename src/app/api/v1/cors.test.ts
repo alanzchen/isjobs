@@ -14,7 +14,7 @@ vi.mock("@/lib/api-auth", () => ({
     if (mocks.authenticationError) throw mocks.authenticationError;
     return {
       user: { id: "user_1", name: "API User", role: "member" },
-      scopes: ["jobs:write", "tracker:read", "tracker:write"],
+      scopes: ["jobs:write", "jobs:edit", "tracker:read", "tracker:write"],
       tokenId: "token_1",
       tokenKind: "personal",
       oauthClientId: null,
@@ -25,6 +25,7 @@ vi.mock("@/lib/api-auth", () => ({
 vi.mock("@/lib/services/jobs", () => ({
   listApiJobs: vi.fn(async () => []),
   submitJobForActor: vi.fn(),
+  updateJobForActor: vi.fn(),
 }));
 vi.mock("@/lib/services/tracker", () => ({
   createTrackerApplication: vi.fn(),
@@ -42,6 +43,7 @@ import {
   OPTIONS as optionsJobs,
   POST as postJob,
 } from "@/app/api/v1/jobs/route";
+import { OPTIONS as optionsJob } from "@/app/api/v1/jobs/[slug]/route";
 import {
   GET as getTrackerApplications,
   OPTIONS as optionsTrackerApplications,
@@ -66,6 +68,7 @@ describe("REST API browser CORS", () => {
 
   it.each([
     ["jobs collection", optionsJobs, "POST", "GET, POST, OPTIONS"],
+    ["job", optionsJob, "PATCH", "GET, PATCH, OPTIONS"],
     [
       "tracker collection",
       optionsTrackerApplications,

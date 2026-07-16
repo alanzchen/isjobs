@@ -65,6 +65,20 @@ vi.mock("@/lib/services/jobs", () => ({
   getApiJobBySlug: vi.fn(),
   listApiJobs: vi.fn(),
   submitJobForActor: vi.fn(),
+  updateJobForActor: vi.fn(async (
+    _user: unknown,
+    slug: string,
+    changes: { deadline?: string },
+  ) => ({
+    id: "job_1",
+    slug,
+    positionName: "Updated Assistant Professor",
+    university: "Example University",
+    deadline: changes.deadline,
+    permalink: `https://isjobs.test/jobs/${slug}`,
+    status: "published",
+    editHistory: [],
+  })),
 }));
 vi.mock("@/lib/services/tracker", () => ({
   createTrackerApplication: vi.fn(),
@@ -75,10 +89,15 @@ vi.mock("@/lib/services/tracker", () => ({
   listTrackerEvents: vi.fn(),
   updateTrackerApplication: vi.fn(),
 }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+vi.mock("@/lib/vercel-cache", () => ({ invalidateVercelCdnTag: vi.fn() }));
 
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { apiErrorResponse } from "@/lib/api-errors";
 import { DELETE, GET, OPTIONS, POST, supportsMcpResourceLinks } from "@/app/mcp/route";
+import { updateJobForActor } from "@/lib/services/jobs";
+import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
+import { revalidateTag } from "next/cache";
 
 describe("/mcp Streamable HTTP route", () => {
   beforeEach(() => {
@@ -111,7 +130,7 @@ describe("/mcp Streamable HTTP route", () => {
       result: {
         protocolVersion: expect.any(String),
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: "isjobs", version: "1.2.0" },
+        serverInfo: { name: "isjobs", version: "1.3.0" },
       },
     });
     expect(authenticateApiRequest).toHaveBeenCalledOnce();
@@ -125,6 +144,7 @@ describe("/mcp Streamable HTTP route", () => {
     expect(listResponse.status).toBe(200);
     expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("search_jobs");
     expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("get_job");
+    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("update_job");
 
     const callResponse = await POST(
       mcpRequest({
@@ -253,6 +273,68 @@ describe("/mcp Streamable HTTP route", () => {
     await expect(response.json()).resolves.toMatchObject({
       error: { code: "insufficient_scope" },
     });
+  });
+
+  it("returns a jobs:edit challenge before invoking update_job", async () => {
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "update_job",
+          arguments: {
+            slug: "assistant-professor-example-university-job-1",
+            deadline: "2026-11-01",
+          },
+        },
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toContain('scope="jobs:edit"');
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "insufficient_scope" },
+    });
+    expect(updateJobForActor).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
+    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
+  });
+
+  it("routes update_job and invalidates public job caches after success", async () => {
+    mocks.principal.scopes = ["jobs:edit"];
+    const slug = "assistant-professor-example-university-job-1";
+
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "update_job",
+          arguments: { slug, deadline: "2026-11-01" },
+        },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.result).toMatchObject({
+      structuredContent: {
+        result: {
+          slug,
+          deadline: "2026-11-01",
+          status: "published",
+        },
+      },
+    });
+    expect(updateJobForActor).toHaveBeenCalledWith(
+      mocks.principal.user,
+      slug,
+      { deadline: "2026-11-01" },
+    );
+    expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
+    expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
   });
 
   it("rejects a foreign Origin before authentication", async () => {

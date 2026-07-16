@@ -64,6 +64,8 @@ admins can correct and transition every public job; season moderator grants prov
 management capability only for assigned seasons. Only admins can manage user profiles, roles,
 account suspension, sessions, and season grants. Suspension preserves credentials and private data
 while revoking active browser, personal-token, and OAuth access.
+Submitting a job does not grant edit access: its submitter or contribution owner can change it only
+if that account is also a moderator or admin, or has the relevant season moderator grant.
 
 ## Verification
 
@@ -125,7 +127,7 @@ npm run test:passkey:browser
 - `/api/jobs.csv` public CSV export
 - `/api/health` database readiness check
 - `/api/v1/jobs` OpenAPI job search and authenticated submission
-- `/api/v1/jobs/{slug}` public read access for one published database record
+- `/api/v1/jobs/{slug}` public read access and authorized corrections for one published record
 - `/api/v1/tracker/applications` private tracker CRUD and event management
 - `/openapi.json` OpenAPI 3.1 contract
 - `/mcp` authenticated stateless Streamable HTTP MCP server
@@ -148,8 +150,13 @@ scopes are:
 
 - `jobs:read` — search and read published jobs without job-submission or private-tracker access
 - `jobs:write` — submit jobs for immediate public publication
+- `jobs:edit` — edit published jobs only when the account is also a moderator or admin, or has the
+  relevant season moderator grant
 - `tracker:read` — list applications and timeline events owned by the account
 - `tracker:write` — create, update, delete, and append events to owned tracker applications
+
+The `jobs:edit` scope does not grant moderation authority by itself. Being a job's submitter or
+contribution owner does not authorize edits.
 
 Remote MCP clients connect to `/mcp`. IS Jobs implements dynamic client registration,
 authorization-code flow with mandatory S256 PKCE, audience-bound one-hour access tokens, rotating
@@ -158,7 +165,8 @@ resource metadata. The human approval step uses the existing browser session; OA
 receive browser credentials.
 
 The read-only `search_jobs` and `get_job` MCP tools require only `jobs:read` and search or read
-published database records.
+published database records. `submit_job` requires `jobs:write`; `update_job` requires `jobs:edit`
+and also enforces the account's moderator, administrator, and season-grant permissions.
 `search_jobs` returns 500 records by default, accepts at most 1,000 per call, and supports `offset`
 pagination; the REST collection also supports `limit` and `offset`. Private tracker application and
 event collections preserve their complete, unpaginated response when `limit` and `offset` are both
@@ -169,8 +177,9 @@ Job results keep the original employer posting in `url` and return a separate ca
 MCP clients using protocol version 2025-06-18 or newer also receive these HTTPS URLs as clickable
 `resource_link` content blocks; older clients retain the same URLs in structured JSON.
 
-The REST and MCP surfaces call the same service layer, so validation, duplicate-job checks, user
-ownership, and audit behavior are consistent. Run migrations before enabling either surface:
+The REST and MCP surfaces call the same service layer, so validation, authorization, duplicate-job
+checks, tracker ownership, and audit behavior are consistent. Run migrations before enabling either
+surface:
 
 ```bash
 npm run db:migrate

@@ -43,15 +43,25 @@ describe("ApiTokenManager", () => {
     expect(apiTokenScopes).toEqual([
       "jobs:read",
       "jobs:write",
+      "jobs:edit",
       "tracker:read",
       "tracker:write",
     ]);
     expect(screen.getByRole("heading", { name: "Create API token", level: 3 })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /jobs:read/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /jobs:write/i })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /jobs:edit/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /tracker:read/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /tracker:write/i })).not.toBeChecked();
     expect(screen.getByRole("combobox", { name: "Expires after" })).toHaveValue("90");
+    expect(screen.getByText("Submit jobs")).toBeInTheDocument();
+    expect(screen.getByText("Correct jobs")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Edit existing listings when your account also has moderator\/admin access/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Submitting or owning a listing does not grant edit access/i),
+    ).toBeInTheDocument();
 
     expect(screen.getByRole("heading", { name: "Reporting script", level: 4 })).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
