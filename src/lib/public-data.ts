@@ -126,6 +126,7 @@ function hasActivePublicJobFilters(
     filters.q?.trim() ||
       filters.types?.length ||
       filters.regions?.length ||
+      filters.tenureTracks?.length ||
       filters.offset,
   );
 }

@@ -180,7 +180,7 @@ async function verifyFilterStaging() {
   const seasonHref = await page.getByRole("link", { name: /Browse current season/i }).getAttribute("href");
   assert.ok(seasonHref);
   await visit(page, seasonHref);
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("button", { name: "Type" }).click();
   const checkbox = page.getByRole("checkbox", { name: "Assistant Professor" });
   await checkbox.focus();
   const urlBefore = page.url();
@@ -197,7 +197,7 @@ async function verifyFilterStaging() {
   const status = page.getByRole("status");
   await status.waitFor({ state: "visible" });
   assert.equal((await status.textContent())?.trim(), "No openings match your filters.");
-  const clearFilters = page.getByRole("link", { name: "Clear all filters" });
+  const clearFilters = page.getByRole("link", { name: "Clear all" });
   assert.equal(await clearFilters.getAttribute("href"), seasonHref);
   await captureScreenshot(page, "mobile-empty-results.png", browserErrors);
   await context.close();
@@ -227,7 +227,11 @@ async function verifyNoJavaScriptFilters() {
     true,
     "The server-rendered GET filter form must be visible without JavaScript",
   );
-  assert.equal(await page.locator("#job-filter-disclosure").isVisible(), false);
+  assert.equal(
+    await page.getByRole("checkbox", { name: "Assistant Professor" }).isVisible(),
+    true,
+    "Checkbox filters must remain visible without JavaScript",
+  );
   await search.fill("Minnesota");
   await Promise.all([
     page.waitForURL((url) => url.searchParams.get("q") === "Minnesota"),

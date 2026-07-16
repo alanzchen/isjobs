@@ -161,10 +161,12 @@ describe("SeasonPage", () => {
       q: "",
       types: [],
       regions: [],
+      tenureTracks: [],
     };
     expect(screen.getByRole("status")).toHaveTextContent(
       "Showing 51–100 of 620 public openings for this season. Sorted by Deadline (soonest first).",
     );
+    expect(screen.getByText("620 openings", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
     expect(screen.getByRole("status")).toHaveAttribute("aria-atomic", "true");
     expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "50");
@@ -199,12 +201,18 @@ describe("SeasonPage", () => {
     render(
       await SeasonPageContent({
         params: Promise.resolve({ year: "2026" }),
-        searchParams: Promise.resolve({ q: "assistant" }),
+        searchParams: Promise.resolve({ tenureTrack: "tenure_track" }),
       }),
     );
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Showing 1–50 of 124 openings matching your filters. Sorted by Deadline (soonest first).",
+    );
+    expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith(
+      "2026",
+      { q: "", types: [], regions: [], tenureTracks: ["tenure_track"] },
+      { key: "deadline", direction: "asc" },
+      1,
     );
   });
 
@@ -268,7 +276,7 @@ describe("SeasonPage", () => {
       }),
     );
 
-    const filters = { q: "", types: [], regions: ["Europe"] };
+    const filters = { q: "", types: [], regions: ["Europe"], tenureTracks: [] };
     const sort = { key: "posted", direction: "asc" };
     expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith(
       "2026",

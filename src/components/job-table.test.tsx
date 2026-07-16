@@ -83,6 +83,8 @@ describe("JobTable", () => {
 
     expect(screen.getByRole("table", { name: "Job openings" })).toBeInTheDocument();
     expect(screen.getByTestId("job-list")).toHaveClass("block", "xl:table");
+    expect(screen.getByTestId("job-list")).not.toHaveClass("xl:min-w-[1280px]");
+    expect(screen.getByRole("columnheader", { name: "Tracker" })).toBeInTheDocument();
     expect(
       screen.getAllByRole("link", { name: "Assistant Professor in Information Systems" }),
     ).toHaveLength(1);
@@ -170,6 +172,8 @@ describe("JobTable", () => {
         name: "Sort by Job posted, descending",
       }),
     ).toHaveAttribute("href", sortLinks.posted);
+    expect(within(table).getByText("Posted")).toBeInTheDocument();
+    expect(within(table).getByText("Added")).toBeInTheDocument();
   });
 
   it("renders one actionable empty state without responsive table branches", () => {

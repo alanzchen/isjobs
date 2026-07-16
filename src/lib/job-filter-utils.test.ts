@@ -19,17 +19,19 @@ describe("job filter URL utilities", () => {
     expect(safeJobBasePath("//evil.example")).toBe("/jobs");
     expect(safeJobBasePath("/seasons/../../admin")).toBe("/jobs");
   });
-  it("normalizes repeated type and region params into multi-select filters", () => {
+  it("normalizes repeated type, region, and tenure-track params into multi-select filters", () => {
     expect(
       normalizeJobFilters({
         q: "assis",
         type: ["Assistant Professor", "Associate Professor"],
         region: ["North America", "Europe"],
+        tenureTrack: ["tenure_track", "non_tenure_track"],
       }),
     ).toEqual({
       q: "assis",
       types: ["Assistant Professor", "Associate Professor"],
       regions: ["North America", "Europe"],
+      tenureTracks: ["tenure_track", "non_tenure_track"],
     });
   });
 
@@ -39,11 +41,13 @@ describe("job filter URL utilities", () => {
         q: "",
         type: ["all", "Open Rank", "Bad Type", "Professor"],
         region: ["all", "Atlantis", "Asia"],
+        tenureTrack: ["all", "invalid", "unsure"],
       }),
     ).toEqual({
       q: "",
       types: ["Professor"],
       regions: ["Asia"],
+      tenureTracks: ["unsure"],
     });
   });
 
@@ -53,8 +57,9 @@ describe("job filter URL utilities", () => {
         q: "ai",
         types: ["Assistant Professor", "Teaching Faculty"],
         regions: ["North America", "Asia"],
+        tenureTracks: ["tenure_track"],
       }),
-    ).toBe("/jobs?q=ai&type=Assistant+Professor&type=Teaching+Faculty&region=North+America&region=Asia");
+    ).toBe("/jobs?q=ai&type=Assistant+Professor&type=Teaching+Faculty&region=North+America&region=Asia&tenureTrack=tenure_track");
   });
 
   it("preserves nondefault sort state while keeping the public default canonical", () => {
@@ -62,6 +67,7 @@ describe("job filter URL utilities", () => {
       q: "ai",
       types: ["Assistant Professor"],
       regions: ["Europe"],
+      tenureTracks: ["tenure_track"],
     };
 
     expect(
@@ -70,14 +76,14 @@ describe("job filter URL utilities", () => {
         direction: "desc",
       }),
     ).toBe(
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&sort=posted&direction=desc",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=posted&direction=desc",
     );
     expect(
       buildJobFilterHref(filters, "/seasons/2023", {
         key: "deadline",
         direction: "asc",
       }),
-    ).toBe("/seasons/2023?q=ai&type=Assistant+Professor&region=Europe");
+    ).toBe("/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track");
   });
 
   it("normalizes absent, repeated, and invalid page values", () => {
@@ -94,13 +100,14 @@ describe("job filter URL utilities", () => {
       q: "ai",
       types: ["Assistant Professor"],
       regions: ["Europe"],
+      tenureTracks: ["tenure_track"],
     };
 
     expect(buildJobPageHref(filters, 1, "/seasons/2023")).toBe(
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track",
     );
     expect(buildJobPageHref(filters, 3, "/seasons/2023")).toBe(
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&page=3",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&page=3",
     );
     expect(
       buildJobPageHref(filters, 3, "/seasons/2023", {
@@ -108,7 +115,7 @@ describe("job filter URL utilities", () => {
         direction: "asc",
       }),
     ).toBe(
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&sort=added&direction=asc&page=3",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=added&direction=asc&page=3",
     );
   });
 
@@ -117,6 +124,7 @@ describe("job filter URL utilities", () => {
       q: "ai",
       types: [],
       regions: ["Europe"],
+      tenureTracks: [],
     };
 
     expect(
@@ -149,11 +157,12 @@ describe("job filter URL utilities", () => {
         q: "ai",
         types: ["Assistant Professor", "Teaching Faculty"],
         regions: ["North America", "Asia"],
+        tenureTracks: ["tenure_track"],
       }),
-    ).toBe("ai - Assistant Professor, Teaching Faculty - North America, Asia");
+    ).toBe("ai - Assistant Professor, Teaching Faculty - North America, Asia - Tenure Track");
   });
 
   it("uses a neutral name when there is no active filter", () => {
-    expect(generateJobFilterName({ q: "", types: [], regions: [] })).toBe("All jobs");
+    expect(generateJobFilterName({ q: "", types: [], regions: [], tenureTracks: [] })).toBe("All jobs");
   });
 });

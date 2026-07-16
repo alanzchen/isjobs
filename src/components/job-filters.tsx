@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { SlidersHorizontal, Search, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, Search, Trash2, X } from "lucide-react";
 
 import { deleteSavedJobFilterAction, saveJobFilterAction } from "@/app/actions/job-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { jobTypes, regions } from "@/lib/domain-values";
+import { jobTypes, regions, tenureTracks } from "@/lib/domain-values";
 import type { SavedJobFilterRecord } from "@/lib/db/types";
 import {
   buildJobFilterHref,
@@ -19,11 +19,15 @@ import {
   publicJobsDefaultSort,
   type JobSort,
 } from "@/lib/job-sort";
+import { cn, titleize } from "@/lib/utils";
+
+type FilterMenuName = "type" | "region" | "tenureTrack";
 
 export function JobFilters({
   q,
   types,
   regions: selectedRegions,
+  tenureTracks: selectedTenureTracks,
   savedFilters = [],
   canSave = false,
   basePath = "/jobs",
@@ -32,50 +36,145 @@ export function JobFilters({
   q?: string;
   types?: NormalizedJobFilters["types"];
   regions?: NormalizedJobFilters["regions"];
+  tenureTracks?: NormalizedJobFilters["tenureTracks"];
   savedFilters?: SavedJobFilterRecord[];
   canSave?: boolean;
   basePath?: string;
   sort?: JobSort;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<FilterMenuName | null>(null);
   const filters = {
     q: q ?? "",
     types: types ?? [],
     regions: selectedRegions ?? [],
+    tenureTracks: selectedTenureTracks ?? [],
   };
-  const activeCount = filters.types.length + filters.regions.length + (filters.q.trim() ? 1 : 0);
   const defaultName = generateJobFilterName(filters);
   const appliedFilterHref = buildJobFilterHref(filters, basePath, sort);
+
+  useEffect(() => {
+    function closeMenusOnOutsidePointer(event: PointerEvent) {
+      if (!(event.target instanceof Element) || !event.target.closest(".job-filter-menu")) {
+        setOpenMenu(null);
+      }
+    }
+
+    document.addEventListener("pointerdown", closeMenusOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeMenusOnOutsidePointer);
+  }, []);
+
+  function closeMenuOnEscape(event: React.KeyboardEvent<HTMLFormElement>) {
+    if (event.key !== "Escape" || !openMenu) {
+      return;
+    }
+
+    const activeElement = document.activeElement;
+    const panel = document.getElementById(`job-filter-${openMenu}-panel`);
+    const trigger = document.getElementById(`job-filter-${openMenu}-trigger`);
+
+    if (!panel?.contains(activeElement) && activeElement !== trigger) {
+      return;
+    }
+
+    event.preventDefault();
+    setOpenMenu(null);
+    trigger?.focus();
+  }
 
   return (
     <section className="rounded-md border bg-card">
       <noscript>
         <style>{`
-          #job-filter-disclosure { display: none !important; }
-          #job-filter-panel[hidden] { display: block !important; }
-          body > [hidden]:has(#job-filter-panel) { display: contents !important; }
+          #job-filter-form { display: block !important; }
+          #job-filter-form > * { margin-top: 0.5rem; }
+          #job-filter-form [role="group"][hidden] {
+            display: block !important;
+            position: static !important;
+            width: auto !important;
+            max-width: none !important;
+          }
         `}</style>
       </noscript>
-      <div className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Button
-            id="job-filter-disclosure"
-            type="button"
-            variant="outline"
-            className="shrink-0"
-            aria-expanded={open}
-            aria-controls="job-filter-panel"
-            onClick={() => setOpen((current) => !current)}
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            Filters
-            {activeCount > 0 ? <span className="text-muted-foreground">({activeCount})</span> : null}
-          </Button>
-          <ActivePreview filters={filters} basePath={basePath} sort={sort} />
+      <form
+        id="job-filter-form"
+        key={appliedFilterHref}
+        action={basePath}
+        method="get"
+        onKeyDown={closeMenuOnEscape}
+        className="grid grid-cols-2 gap-2 p-3 lg:grid-cols-[minmax(18rem,1fr)_auto_auto_auto_auto]"
+      >
+        <div className="relative col-span-2 lg:col-span-1">
+          <label htmlFor="job-search" className="sr-only">Search jobs</label>
+          <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            id="job-search"
+            type="search"
+            name="q"
+            defaultValue={q}
+            placeholder="Search position, university, department..."
+            className="pl-8"
+          />
         </div>
+        <FilterMenu
+          menuName="type"
+          title="Type"
+          count={filters.types.length}
+          open={openMenu === "type"}
+          onToggle={() => setOpenMenu((current) => current === "type" ? null : "type")}
+        >
+          {jobTypes.map((jobType) => (
+            <CheckboxOption
+              key={jobType}
+              name="type"
+              value={jobType}
+              defaultChecked={filters.types.includes(jobType)}
+            />
+          ))}
+        </FilterMenu>
+        <FilterMenu
+          menuName="region"
+          title="Region"
+          count={filters.regions.length}
+          open={openMenu === "region"}
+          align="end"
+          columns={2}
+          onToggle={() => setOpenMenu((current) => current === "region" ? null : "region")}
+        >
+          {regions.map((jobRegion) => (
+            <CheckboxOption
+              key={jobRegion}
+              name="region"
+              value={jobRegion}
+              defaultChecked={filters.regions.includes(jobRegion)}
+            />
+          ))}
+        </FilterMenu>
+        <FilterMenu
+          menuName="tenureTrack"
+          title="Tenure track"
+          count={filters.tenureTracks.length}
+          open={openMenu === "tenureTrack"}
+          align="end"
+          onToggle={() => setOpenMenu((current) => current === "tenureTrack" ? null : "tenureTrack")}
+        >
+          {tenureTracks.map((tenureTrack) => (
+            <CheckboxOption
+              key={tenureTrack}
+              name="tenureTrack"
+              value={tenureTrack}
+              label={titleize(tenureTrack)}
+              defaultChecked={filters.tenureTracks.includes(tenureTrack)}
+            />
+          ))}
+        </FilterMenu>
+        <Button id="job-filter-submit" type="submit" className="w-full">Show results</Button>
+        <JobSortInputs sort={sort} />
+      </form>
 
+      <div className="flex flex-col gap-2 border-t px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+        <ActivePreview filters={filters} basePath={basePath} sort={sort} />
         {canSave ? (
-          <form action={saveJobFilterAction} className="flex flex-wrap gap-2 lg:justify-end">
+          <form action={saveJobFilterAction} className="shrink-0">
             <input type="hidden" name="basePath" value={basePath} />
             <input type="hidden" name="q" value={q ?? ""} />
             {types?.map((jobType) => (
@@ -84,6 +183,9 @@ export function JobFilters({
             {selectedRegions?.map((jobRegion) => (
               <input key={jobRegion} type="hidden" name="region" value={jobRegion} />
             ))}
+            {selectedTenureTracks?.map((tenureTrack) => (
+              <input key={tenureTrack} type="hidden" name="tenureTrack" value={tenureTrack} />
+            ))}
             <JobSortInputs sort={sort} />
             <input type="hidden" name="name" value={defaultName} />
             <Button type="submit" variant="outline" className="w-full sm:w-auto">
@@ -91,80 +193,91 @@ export function JobFilters({
             </Button>
           </form>
         ) : (
-          <Button asChild variant="outline" className="w-full justify-self-start sm:w-auto lg:justify-self-end">
+          <Button asChild variant="outline" size="sm" className="w-full shrink-0 sm:w-auto">
             <Link href={`/sign-in?returnTo=${encodeURIComponent(appliedFilterHref)}`}>Sign in to save filters</Link>
           </Button>
         )}
       </div>
 
       <SavedFilters filters={savedFilters} basePath={basePath} sort={sort} />
-
-      <div id="job-filter-panel" hidden={!open} className="border-t">
-        <form key={appliedFilterHref} action={basePath} method="get" className="grid gap-3 px-3 py-3">
-          <div className="grid gap-2 lg:grid-cols-[1fr_auto] lg:items-start">
-            <div className="relative">
-              <label htmlFor="job-search" className="sr-only">Search jobs</label>
-              <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                id="job-search"
-                type="search"
-                name="q"
-                defaultValue={q}
-                placeholder="Search position, university, department..."
-                className="pl-8"
-              />
-            </div>
-            <Button type="submit" className="w-full lg:w-auto">Show results</Button>
-          </div>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <FilterGroup title="Types">
-              {jobTypes.map((jobType) => (
-                <CheckboxOption
-                  key={jobType}
-                  name="type"
-                  value={jobType}
-                  defaultChecked={filters.types.includes(jobType)}
-                />
-              ))}
-            </FilterGroup>
-            <FilterGroup title="Locations">
-              {regions.map((jobRegion) => (
-                <CheckboxOption
-                  key={jobRegion}
-                  name="region"
-                  value={jobRegion}
-                  defaultChecked={filters.regions.includes(jobRegion)}
-                />
-              ))}
-            </FilterGroup>
-          </div>
-          <JobSortInputs sort={sort} />
-        </form>
-      </div>
     </section>
   );
 }
 
-function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
+function FilterMenu({
+  menuName,
+  title,
+  count,
+  open,
+  onToggle,
+  align = "start",
+  columns = 1,
+  children,
+}: {
+  menuName: FilterMenuName;
+  title: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  align?: "start" | "end";
+  columns?: 1 | 2;
+  children: React.ReactNode;
+}) {
+  const triggerId = `job-filter-${menuName}-trigger`;
+  const panelId = `job-filter-${menuName}-panel`;
+
   return (
-    <fieldset className="rounded-md border bg-background p-3">
-      <legend className="px-1 text-xs font-semibold uppercase text-muted-foreground">{title}</legend>
-      <div className="mt-1 grid grid-cols-2 gap-2 xl:grid-cols-3">{children}</div>
-    </fieldset>
+    <div className="job-filter-menu relative min-w-0">
+      <Button
+        id={triggerId}
+        type="button"
+        variant="outline"
+        aria-label={count > 0 ? `${title}, ${count} selected` : title}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggle}
+        className="w-full justify-between"
+      >
+        <span>
+          {title}
+          {count > 0 ? <span className="ml-1 text-muted-foreground">({count})</span> : null}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn("h-4 w-4 transition-transform", open && "rotate-180")}
+        />
+      </Button>
+      <div
+        id={panelId}
+        role="group"
+        aria-labelledby={triggerId}
+        hidden={!open}
+        className={cn(
+          "absolute z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border bg-card p-2 shadow-lg",
+          align === "end" ? "right-0" : "left-0",
+        )}
+      >
+        <div className={cn("grid gap-0.5", columns === 2 && "grid-cols-2 gap-x-2")}>
+          {children}
+        </div>
+      </div>
+    </div>
   );
 }
 
 function CheckboxOption({
   name,
   value,
+  label = value,
   defaultChecked,
 }: {
-  name: "type" | "region";
+  name: "type" | "region" | "tenureTrack";
   value: string;
+  label?: string;
   defaultChecked: boolean;
 }) {
   return (
-    <label className="flex min-h-11 items-center gap-2 text-sm">
+    <label className="flex min-h-9 items-center gap-2 rounded px-2 text-sm hover:bg-accent">
       <input
         type="checkbox"
         name={name}
@@ -172,7 +285,7 @@ function CheckboxOption({
         defaultChecked={defaultChecked}
         className="h-4 w-4 rounded border-input"
       />
-      <span>{value}</span>
+      <span>{label}</span>
     </label>
   );
 }
@@ -200,6 +313,7 @@ function SavedFilters({
                 q: filter.q,
                 types: filter.types,
                 regions: filter.regions,
+                tenureTracks: filter.tenureTracks,
               },
               basePath,
               sort,
@@ -236,25 +350,63 @@ function ActivePreview({
   basePath: string;
   sort: JobSort;
 }) {
-  const labels = [
-    filters.q.trim() ? `Search: ${filters.q.trim()}` : "",
-    ...filters.types,
-    ...filters.regions,
-  ].filter(Boolean);
+  const chips = [
+    ...(filters.q.trim() ? [{
+      key: "search",
+      label: `Search: ${filters.q.trim()}`,
+      href: buildJobFilterHref({ ...filters, q: "" }, basePath, sort),
+    }] : []),
+    ...filters.types.map((type) => ({
+      key: `type:${type}`,
+      label: type,
+      href: buildJobFilterHref(
+        { ...filters, types: filters.types.filter((candidate) => candidate !== type) },
+        basePath,
+        sort,
+      ),
+    })),
+    ...filters.regions.map((region) => ({
+      key: `region:${region}`,
+      label: region,
+      href: buildJobFilterHref(
+        { ...filters, regions: filters.regions.filter((candidate) => candidate !== region) },
+        basePath,
+        sort,
+      ),
+    })),
+    ...filters.tenureTracks.map((tenureTrack) => ({
+      key: `tenureTrack:${tenureTrack}`,
+      label: titleize(tenureTrack),
+      href: buildJobFilterHref(
+        {
+          ...filters,
+          tenureTracks: filters.tenureTracks.filter((candidate) => candidate !== tenureTrack),
+        },
+        basePath,
+        sort,
+      ),
+    })),
+  ];
 
-  if (labels.length === 0) {
+  if (chips.length === 0) {
     return <span className="text-sm text-muted-foreground">All public jobs</span>;
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-      {labels.map((label) => (
-        <span key={label} className="max-w-full truncate rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground">
-          {label}
-        </span>
+    <div aria-label="Active filters" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+      {chips.map((chip) => (
+        <Link
+          key={chip.key}
+          href={chip.href}
+          aria-label={`Remove ${chip.label} filter`}
+          className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border bg-background px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <span className="truncate">{chip.label}</span>
+          <X aria-hidden="true" className="h-3 w-3 shrink-0" />
+        </Link>
       ))}
       <Button asChild variant="ghost" size="sm" className="h-7 px-2">
-        <Link href={buildJobFilterHref({ q: "", types: [], regions: [] }, basePath, sort)}>Clear</Link>
+        <Link href={buildJobFilterHref({ q: "", types: [], regions: [], tenureTracks: [] }, basePath, sort)}>Clear all</Link>
       </Button>
     </div>
   );
