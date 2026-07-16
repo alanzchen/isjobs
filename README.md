@@ -32,10 +32,10 @@ and Vercel concurrency together before increasing that cap.
 
 Passkeys are the recommended account method and always appear first in the sign-up and sign-in
 flows. A user can instead start with a display name, username, and password. After signing in, a
-user can add the other sign-in method under `/dashboard/settings/sign-in`; both methods remain
-attached to the same account and open the same private tracker. The application does not collect
-email addresses and has no self-service account recovery or password-reset flow, so password users
-should use a password manager.
+user can edit their display name and add the other sign-in method under `/dashboard/settings`;
+both methods remain attached to the same account and open the same private tracker. The application
+does not collect email addresses and has no self-service account recovery or password-reset flow,
+so password users should use a password manager.
 
 Local development defaults to the `localhost` WebAuthn relying party. Production must set
 `WEBAUTHN_RP_NAME`, `WEBAUTHN_RP_ID`, and `WEBAUTHN_ORIGIN`; the origin must use HTTPS and match
@@ -122,15 +122,14 @@ npm run test:passkey:browser
 - `/.well-known/oauth-authorization-server` OAuth authorization-server discovery
 - `/.well-known/oauth-protected-resource/mcp` MCP protected-resource discovery
 - `/dashboard` signed-in control panel
-- `/dashboard/settings/sign-in` passkey and password sign-in method management
-- `/dashboard/settings/api` personal API-token and OAuth-connection management
+- `/dashboard/settings` display name, sign-in method, API-token, and OAuth-connection management
 - `/dashboard/jobs/new` signed-in submission and private-tracker entry
 - `/dashboard/tracker` private tracker
 - `/moderation/jobs` moderator queue
 
 ## API, MCP, and OAuth
 
-Personal API tokens are created after sign-in at `/dashboard/settings/api`. Token secrets
+Personal API tokens are created after sign-in at `/dashboard/settings#api-access`. Token secrets
 are returned once, stored only as SHA-256 hashes, limited to selected scopes, and expire after at
 most one year. The same page lists OAuth grant families so a user can revoke a whole connection,
 including its access and refresh tokens. Send a token as `Authorization: Bearer <token>`. Available

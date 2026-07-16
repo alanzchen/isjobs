@@ -129,7 +129,7 @@ describe("username and password auth actions", () => {
     );
     expect(registerPasswordAccount).not.toHaveBeenCalled();
     expect(redirect).toHaveBeenCalledWith(
-      "/dashboard/settings/sign-in?added=password",
+      "/dashboard/settings?added=password#sign-in-methods",
     );
   });
 

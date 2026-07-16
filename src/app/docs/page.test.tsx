@@ -82,8 +82,8 @@ describe("DocsPage", () => {
       screen.getByText(/no password reset or self-service account recovery/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Dashboard → Sign-in methods/i }),
-    ).toHaveAttribute("href", "/dashboard/settings/sign-in");
+      screen.getByRole("link", { name: /Dashboard → Account/i }),
+    ).toHaveAttribute("href", "/dashboard/settings#sign-in-methods");
     expect(
       screen.getByText(/Both methods will open this same account and/i),
     ).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe("DocsPage", () => {
 
     expect(screen.getByRole("link", { name: /Open API access settings/i })).toHaveAttribute(
       "href",
-      "/dashboard/settings/api",
+      "/dashboard/settings#api-access",
     );
     expect(screen.getByRole("link", { name: /View the API reference/i })).toHaveAttribute(
       "href",

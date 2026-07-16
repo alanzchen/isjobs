@@ -66,9 +66,9 @@ export function SignInMethodsManager({
       <section className="rounded-md border bg-card p-4 sm:p-5" aria-labelledby="passkey-heading">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="passkey-heading" className="font-semibold">
+            <h3 id="passkey-heading" className="font-semibold">
               Passkey
-            </h2>
+            </h3>
             <p className="mt-1 text-sm text-muted-foreground">
               Sign in with your device’s secure screen lock, fingerprint, or face recognition.
             </p>
@@ -103,9 +103,9 @@ export function SignInMethodsManager({
       <section className="rounded-md border bg-card p-4 sm:p-5" aria-labelledby="password-heading">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="password-heading" className="font-semibold">
+            <h3 id="password-heading" className="font-semibold">
               Username and password
-            </h2>
+            </h3>
             <p className="mt-1 text-sm text-muted-foreground">
               Use a unique username and a long password saved in a password manager.
             </p>

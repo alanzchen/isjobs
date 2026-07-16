@@ -849,6 +849,18 @@ export async function getAccountCredentialSummary(
   };
 }
 
+export async function updateUserDisplayName(userId: string, name: string): Promise<void> {
+  const rows = await getSql()`
+    update users
+    set name = ${name}, updated_at = now()
+    where id = ${userId}
+    returning id
+  `;
+  if (!rows[0]) {
+    throw new Error("Unable to update account");
+  }
+}
+
 export async function findPasswordCredentialByUsername(
   username: string,
 ): Promise<PasswordCredentialWithUser | undefined> {

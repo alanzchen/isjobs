@@ -1,11 +1,10 @@
 import {
   ClipboardList,
   FilePlus2,
-  Fingerprint,
-  Key,
   LayoutDashboard,
   ShieldCheck,
   TableProperties,
+  UserRound,
 } from "lucide-react";
 
 import { ActiveLink } from "@/components/active-link";
@@ -17,8 +16,7 @@ const viewItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/dashboard/tracker", label: "Tracker", icon: ClipboardList },
   { href: "/dashboard/submissions", label: "Submissions", icon: TableProperties },
-  { href: "/dashboard/settings/sign-in", label: "Sign-in methods", icon: Fingerprint },
-  { href: "/dashboard/settings/api", label: "API access", icon: Key },
+  { href: "/dashboard/settings", label: "Account", icon: UserRound },
 ];
 
 export function DashboardShell({
