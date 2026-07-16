@@ -4,9 +4,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getSql } from "@/lib/db/client";
 import {
+  createSession,
   deleteApplicationForUser,
   exchangeOAuthAuthorizationCode,
+  findApiTokenByHash,
+  findPasskeyCredential,
+  findPasswordCredentialByUsername,
+  findUserBySessionTokenHash,
   getAccountCredentialSummary,
+  insertApiToken,
   insertPasskeyCredentialForUser,
   insertPasswordCredentialForUser,
   insertApplication,
@@ -18,7 +24,10 @@ import {
   moderateJob,
   moveApplicationStatus,
   rotateOAuthRefreshToken,
+  setUserSuspensionByAdmin,
+  storeWebAuthnChallenge,
   updateApplicationForUser,
+  updateJobByModerator,
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
 import type { JobSubmissionResult } from "@/lib/workflows";
@@ -35,6 +44,8 @@ const matchingSeasonEndsOn = `${otherSeasonSlug}-05-31`;
 const otherSeasonStartsOn = `${otherSeasonSlug}-06-01`;
 const otherSeasonEndsOn = `${firstIntegrationSeasonYear + 2}-05-31`;
 const actorId = randomUUID();
+const adminId = randomUUID();
+const suspendedUserId = randomUUID();
 const matchingSeasonId = randomUUID();
 const otherSeasonId = randomUUID();
 const matchingJobId = randomUUID();
@@ -42,11 +53,20 @@ const otherJobId = randomUUID();
 const rollbackJobId = randomUUID();
 const applicationId = randomUUID();
 const oauthClientId = `isj_client_integration_${runId.replaceAll("-", "")}`;
+const suspensionOauthClientId = `isj_client_suspend_${runId.replaceAll("-", "")}`;
 
 const actor: PublicUser = {
   id: actorId,
   name: "Integration Moderator",
   role: "member",
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+};
+
+const admin: PublicUser = {
+  id: adminId,
+  name: "Integration Administrator",
+  role: "admin",
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 };
@@ -60,7 +80,10 @@ integrationDescribe("database authorization and transaction integration", () => 
     await sql.begin(async (transaction) => {
       await transaction`
         insert into users (id, name, role)
-        values (${actorId}, ${actor.name}, 'member')
+        values
+          (${actorId}, ${actor.name}, 'member'),
+          (${adminId}, ${admin.name}, 'admin'),
+          (${suspendedUserId}, 'Integration Account', 'member')
       `;
       await transaction`
         insert into seasons (id, slug, name, starts_on, ends_on)
@@ -111,10 +134,17 @@ integrationDescribe("database authorization and transaction integration", () => 
       return;
     }
     await sql.begin(async (transaction) => {
-      await transaction`delete from audit_log where actor_id = ${actorId}`;
+      await transaction`
+        delete from audit_log
+        where actor_id in (${actorId}, ${adminId}, ${suspendedUserId})
+          or entity_id = ${suspendedUserId}
+      `;
       await transaction`delete from application_events where user_id = ${actorId}`;
       await transaction`delete from applications where user_id = ${actorId}`;
-      await transaction`delete from oauth_clients where client_id = ${oauthClientId}`;
+      await transaction`
+        delete from oauth_clients
+        where client_id in (${oauthClientId}, ${suspensionOauthClientId})
+      `;
       await transaction`
         delete from jobs
         where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId})
@@ -124,7 +154,7 @@ integrationDescribe("database authorization and transaction integration", () => 
           )
       `;
       await transaction`delete from seasons where id in (${matchingSeasonId}, ${otherSeasonId})`;
-      await transaction`delete from users where id = ${actorId}`;
+      await transaction`delete from users where id in (${actorId}, ${adminId}, ${suspendedUserId})`;
     });
     await sql.end({ timeout: 1 });
   });
@@ -146,7 +176,10 @@ integrationDescribe("database authorization and transaction integration", () => 
 
     await expect(
       moderateJob({ action: "approve", actor, jobId: matchingJobId }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({
+      slug: `integration-${runId}-matching`,
+      seasonSlug: matchingSeasonSlug,
+    });
 
     const [matchingJob] = await sql`select status from jobs where id = ${matchingJobId}`;
     const [auditCount] = await sql`
@@ -156,6 +189,58 @@ integrationDescribe("database authorization and transaction integration", () => 
     `;
     expect(matchingJob.status).toBe("published");
     expect(auditCount.count).toBe(1);
+  });
+
+  it("enforces seasonal edits while allowing a global administrator to edit any job", async () => {
+    await expect(updateJobByModerator({
+      actor,
+      jobId: matchingJobId,
+      input: {
+        seasonId: otherSeasonId,
+        universityId: "",
+        positionName: "Matching job",
+        university: "Integration University",
+        schoolDepartment: "",
+        url: `https://example.test/${runId}/matching`,
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "",
+        region: "North America",
+      },
+    })).rejects.toThrow("You do not have permission to move this job to that season");
+
+    await expect(updateJobByModerator({
+      actor: admin,
+      jobId: otherJobId,
+      input: {
+        seasonId: otherSeasonId,
+        universityId: "",
+        positionName: "Globally edited job",
+        university: "Integration University",
+        schoolDepartment: "Information Systems",
+        url: `https://example.test/${runId}/other`,
+        type: ["Assistant Professor"],
+        tenureTrack: "tenure_track",
+        deadline: "",
+        region: "North America",
+      },
+    })).resolves.toMatchObject({
+      slug: `integration-${runId}-other`,
+      previousSeasonSlug: otherSeasonSlug,
+      nextSeasonSlug: otherSeasonSlug,
+    });
+
+    const [editedJob] = await sql`
+      select position_name, school_department, slug, source
+      from jobs
+      where id = ${otherJobId}
+    `;
+    expect(editedJob).toMatchObject({
+      position_name: "Globally edited job",
+      school_department: "Information Systems",
+      slug: `integration-${runId}-other`,
+      source: "user_submission",
+    });
   });
 
   it("stores passkey and password credentials on the same account", async () => {
@@ -182,6 +267,150 @@ integrationDescribe("database authorization and transaction integration", () => 
       hasPasskey: true,
       passwordUsername: username,
     });
+  });
+
+  it("suspends and reactivates an account with transactional, complete access revocation", async () => {
+    const username = `s${runId.replaceAll("-", "").slice(0, 20)}`;
+    const passkeyId = `suspension-${runId}`;
+    const sessionHash = digest(`${runId}:suspension:session`);
+    const personalTokenHash = digest(`${runId}:suspension:personal`);
+    const codeHash = digest(`${runId}:suspension:code`);
+    const accessTokenHash = digest(`${runId}:suspension:access`);
+    const refreshTokenHash = digest(`${runId}:suspension:refresh`);
+    const challengeHash = digest(`${runId}:suspension:challenge`);
+    const familyId = randomUUID();
+    const futureHour = new Date(Date.now() + 60 * 60 * 1000);
+    const futureMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    await insertPasswordCredentialForUser({
+      userId: suspendedUserId,
+      username,
+      passwordHash: "scrypt:v1:synthetic-suspension-hash",
+    });
+    await insertPasskeyCredentialForUser({
+      userId: suspendedUserId,
+      credential: {
+        id: passkeyId,
+        publicKey: new Uint8Array([5, 6, 7, 8]),
+        counter: 0,
+        transports: ["internal"],
+        deviceType: "multiDevice",
+        backedUp: true,
+      },
+    });
+    await createSession({ userId: suspendedUserId, tokenHash: sessionHash, expiresAt: futureMonth });
+    await insertApiToken({
+      userId: suspendedUserId,
+      name: "Synthetic personal token",
+      tokenHash: personalTokenHash,
+      tokenPrefix: "isj_test_suspend",
+      scopes: ["jobs:read"],
+      expiresAt: futureMonth,
+    });
+    await insertOAuthClient({
+      clientId: suspensionOauthClientId,
+      clientName: "Suspension integration client",
+      redirectUris: ["http://127.0.0.1/callback"],
+    });
+    await insertOAuthAuthorizationCode({
+      codeHash,
+      clientId: suspensionOauthClientId,
+      userId: suspendedUserId,
+      redirectUri: "http://127.0.0.1/callback",
+      codeChallenge: "s".repeat(43),
+      scopes: ["tracker:read"],
+      resource: "http://localhost:3000/mcp",
+      expiresAt: futureHour,
+    });
+    await exchangeOAuthAuthorizationCode({
+      codeHash,
+      clientId: suspensionOauthClientId,
+      clientName: "Suspension integration client",
+      redirectUri: "http://127.0.0.1/callback",
+      codeChallenge: "s".repeat(43),
+      requestedResource: "http://localhost:3000/mcp",
+      accessTokenHash,
+      accessTokenPrefix: "isj_oauth_suspend",
+      accessExpiresAt: futureHour,
+      refreshTokenHash,
+      refreshFamilyId: familyId,
+      refreshExpiresAt: futureMonth,
+    });
+    await storeWebAuthnChallenge({
+      tokenHash: challengeHash,
+      challenge: "synthetic-challenge",
+      ceremony: "registration",
+      pendingUserId: suspendedUserId,
+      pendingName: "Integration Account",
+      returnTo: "/dashboard/settings",
+      expiresAt: futureHour,
+    });
+
+    const [beforeSuspension] = await sql`
+      select updated_at from users where id = ${suspendedUserId}
+    `;
+    await setUserSuspensionByAdmin({
+      actorId: adminId,
+      targetUserId: suspendedUserId,
+      expectedUpdatedAt: new Date(String(beforeSuspension.updated_at)).toISOString(),
+      suspended: true,
+    });
+
+    await expect(findUserBySessionTokenHash(sessionHash)).resolves.toBeUndefined();
+    await expect(findPasswordCredentialByUsername(username)).resolves.toBeUndefined();
+    await expect(findPasskeyCredential(passkeyId)).resolves.toBeUndefined();
+    await expect(findApiTokenByHash(personalTokenHash)).resolves.toBeUndefined();
+    await expect(rotateOAuthRefreshToken({
+      currentTokenHash: refreshTokenHash,
+      clientId: suspensionOauthClientId,
+      accessTokenHash: digest(`${runId}:suspension:blocked-access`),
+      accessTokenPrefix: "isj_oauth_blocked",
+      accessExpiresAt: futureHour,
+      refreshTokenHash: digest(`${runId}:suspension:blocked-refresh`),
+      refreshExpiresAt: futureMonth,
+    })).resolves.toBeUndefined();
+
+    const [revocation] = await sql`
+      select
+        (select count(*)::integer from sessions where user_id = ${suspendedUserId}) as sessions,
+        (select count(*) filter (where revoked_at is null)::integer from api_tokens where user_id = ${suspendedUserId}) as active_api_tokens,
+        (select count(*) filter (where revoked_at is null)::integer from oauth_refresh_tokens where user_id = ${suspendedUserId}) as active_refresh_tokens,
+        (select count(*)::integer from oauth_authorization_codes where user_id = ${suspendedUserId}) as authorization_codes,
+        (select count(*)::integer from webauthn_challenges where pending_user_id = ${suspendedUserId}) as challenges
+    `;
+    expect(revocation).toMatchObject({
+      sessions: 0,
+      active_api_tokens: 0,
+      active_refresh_tokens: 0,
+      authorization_codes: 0,
+      challenges: 0,
+    });
+
+    const [afterSuspension] = await sql`
+      select updated_at from users where id = ${suspendedUserId}
+    `;
+    await setUserSuspensionByAdmin({
+      actorId: adminId,
+      targetUserId: suspendedUserId,
+      expectedUpdatedAt: new Date(String(afterSuspension.updated_at)).toISOString(),
+      suspended: false,
+    });
+
+    await expect(findPasswordCredentialByUsername(username)).resolves.toMatchObject({
+      userId: suspendedUserId,
+    });
+    await expect(findPasskeyCredential(passkeyId)).resolves.toMatchObject({
+      userId: suspendedUserId,
+    });
+    await expect(findApiTokenByHash(personalTokenHash)).resolves.toBeUndefined();
+    const [auditCount] = await sql`
+      select count(*)::integer as count
+      from audit_log
+      where actor_id = ${adminId}
+        and entity_id = ${suspendedUserId}
+        and action in ('user.suspended', 'user.reactivated')
+    `;
+    expect(auditCount.count).toBe(2);
   });
 
   it("rolls back moderation state when its audit write fails", async () => {

@@ -100,6 +100,22 @@ describe("migration manifest", () => {
     expect(sql).toContain("validate constraint seasons_slug_start_year_check");
   });
 
+  it("adds account suspension without exposing another table", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0012_user_suspension.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("alter table users");
+    expect(sql).toContain("add column suspended_at timestamptz");
+    expect(sql).toContain("create index users_role_suspended_created_idx");
+    expect(sql).not.toContain("create table");
+  });
+
   it("locks down every public table behind non-forced RLS", async () => {
     const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
     const migrationsDirectory = path.join(projectRoot, "src/lib/db/migrations");
@@ -148,7 +164,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0011"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0012"');
   });
 
   it("keeps every repository-created public table covered by RLS", async () => {

@@ -59,6 +59,12 @@ Migration `0008_password_credentials.sql` additively introduces optional usernam
 credentials. It does not alter or delete existing passkey users, and an authenticated user can
 attach whichever sign-in method is missing from the existing account.
 
+Site roles are `member`, `trusted_submitter`, `moderator`, and `admin`. Global moderators and
+admins can correct and transition every public job; season moderator grants provide the same job
+management capability only for assigned seasons. Only admins can manage user profiles, roles,
+account suspension, sessions, and season grants. Suspension preserves credentials and private data
+while revoking active browser, personal-token, and OAuth access.
+
 ## Verification
 
 ```bash
@@ -129,7 +135,8 @@ npm run test:passkey:browser
 - `/dashboard/settings` display name, sign-in method, API-token, and OAuth-connection management
 - `/dashboard/jobs/new` signed-in submission and private-tracker entry
 - `/dashboard/tracker` private tracker
-- `/moderation/jobs` moderator queue
+- `/moderation/jobs` searchable moderator queue with job editing and status recovery
+- `/admin/users` admin-only account, access, role, and season-grant management
 
 ## API, MCP, and OAuth
 

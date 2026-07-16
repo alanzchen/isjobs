@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
-import { updateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   approveJobAction,
+  reopenJobAction,
+  republishJobAction,
   submitJobAction,
+  updateModerationJobAction,
 } from "@/app/actions/jobs";
 import { initialModerationActionState } from "@/lib/action-states";
 import { getCurrentUser, requireModerator, requireUser } from "@/lib/auth";
@@ -14,7 +17,9 @@ import {
   insertApplication,
   insertJobSubmission,
   moderateJob,
+  updateJobByModerator,
 } from "@/lib/db/queries";
+import type { JobEditActionState } from "@/lib/job-edit-state";
 import { initialJobSubmissionActionState } from "@/lib/job-submission-state";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }));
@@ -30,6 +35,7 @@ vi.mock("@/lib/db/queries", () => ({
   insertApplication: vi.fn(),
   insertJobSubmission: vi.fn(),
   moderateJob: vi.fn(),
+  updateJobByModerator: vi.fn(),
 }));
 
 describe("submitJobAction", () => {
@@ -224,6 +230,11 @@ describe("moderation actions", () => {
       createdAt: "2026-05-01T00:00:00.000Z",
       updatedAt: "2026-05-01T00:00:00.000Z",
     });
+    vi.mocked(findUniversityByNameOrAlias).mockResolvedValue(undefined);
+    vi.mocked(moderateJob).mockResolvedValue({
+      slug: "moderated-job",
+      seasonSlug: "2026",
+    });
   });
 
   it("returns recoverable feedback for stale moderation requests", async () => {
@@ -256,8 +267,6 @@ describe("moderation actions", () => {
   });
 
   it("returns success after moderation", async () => {
-    vi.mocked(moderateJob).mockResolvedValue();
-
     const result = await approveJobAction(
       initialModerationActionState,
       moderationFormData("550e8400-e29b-41d4-a716-446655440000"),
@@ -265,6 +274,79 @@ describe("moderation actions", () => {
 
     expect(result).toEqual({ status: "success", message: "Job approved." });
     expect(updateTag).toHaveBeenCalledWith("public-jobs");
+    expect(revalidatePath).toHaveBeenCalledWith("/jobs/moderated-job");
+    expect(revalidatePath).toHaveBeenCalledWith("/seasons/2026");
+  });
+
+  it("supports recovery transitions with the correct cache behavior", async () => {
+    const reopened = await reopenJobAction(
+      initialModerationActionState,
+      moderationFormData("550e8400-e29b-41d4-a716-446655440000"),
+    );
+    expect(reopened).toEqual({ status: "success", message: "Job reopened for review." });
+    expect(updateTag).toHaveBeenCalledWith("public-jobs");
+
+    vi.mocked(updateTag).mockClear();
+    const republished = await republishJobAction(
+      initialModerationActionState,
+      moderationFormData("550e8400-e29b-41d4-a716-446655440000"),
+    );
+    expect(republished).toEqual({ status: "success", message: "Job republished." });
+    expect(updateTag).toHaveBeenCalledWith("public-jobs");
+  });
+
+  it("edits a job using a canonical institution and revalidates affected public pages", async () => {
+    vi.mocked(findUniversityByNameOrAlias).mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440004",
+      name: "Canonical University",
+      slug: "canonical-university",
+      website: "https://example.edu",
+      city: "Example City",
+      stateProvince: "",
+      country: "Example Country",
+      region: "Europe",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+    vi.mocked(updateJobByModerator).mockResolvedValue({
+      slug: "stable-job-slug",
+      status: "published",
+      previousSeasonSlug: "2025",
+      nextSeasonSlug: "2026",
+    });
+
+    const result = await updateModerationJobAction(initialJobEditState(), validJobEditFormData());
+
+    expect(result).toMatchObject({
+      status: "success",
+      message: "Job updated.",
+      values: { university: "Canonical University", region: "Europe" },
+    });
+    expect(updateJobByModerator).toHaveBeenCalledWith(expect.objectContaining({
+      actor: expect.objectContaining({ role: "moderator" }),
+      jobId: "550e8400-e29b-41d4-a716-446655440000",
+      input: expect.objectContaining({
+        universityId: "550e8400-e29b-41d4-a716-446655440004",
+        university: "Canonical University",
+        region: "Europe",
+      }),
+    }));
+    expect(revalidatePath).toHaveBeenCalledWith("/jobs/stable-job-slug");
+    expect(revalidatePath).toHaveBeenCalledWith("/seasons/2025");
+    expect(revalidatePath).toHaveBeenCalledWith("/seasons/2026");
+  });
+
+  it("returns recoverable guidance when a job edit loses authorization", async () => {
+    vi.mocked(updateJobByModerator).mockRejectedValue(
+      new Error("You do not have permission to move this job to that season"),
+    );
+
+    const result = await updateModerationJobAction(initialJobEditState(), validJobEditFormData());
+
+    expect(result).toMatchObject({
+      status: "error",
+      message: "You do not have permission to move this job to that season",
+    });
   });
 });
 
@@ -301,4 +383,38 @@ function moderationFormData(jobId: string): FormData {
   const formData = new FormData();
   formData.set("jobId", jobId);
   return formData;
+}
+
+function validJobEditFormData(): FormData {
+  return makeFormData({
+    jobId: "550e8400-e29b-41d4-a716-446655440000",
+    seasonId: "550e8400-e29b-41d4-a716-446655440003",
+    positionName: "Assistant Professor",
+    university: "Example University",
+    schoolDepartment: "Information Systems",
+    url: "https://example.edu/jobs/1",
+    type: ["Assistant Professor"],
+    tenureTrack: "tenure_track",
+    deadline: "2026-10-01",
+    region: "North America",
+  });
+}
+
+function initialJobEditState(): JobEditActionState {
+  return {
+    status: "idle",
+    message: "",
+    fieldErrors: {},
+    values: {
+      seasonId: "550e8400-e29b-41d4-a716-446655440003",
+      positionName: "Assistant Professor",
+      university: "Example University",
+      schoolDepartment: "Information Systems",
+      url: "https://example.edu/jobs/1",
+      type: ["Assistant Professor"],
+      tenureTrack: "tenure_track",
+      deadline: "2026-10-01",
+      region: "North America",
+    },
+  };
 }

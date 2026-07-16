@@ -1,9 +1,9 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { issueSession, requirePageUser } from "@/lib/auth";
-import { createSession } from "@/lib/db/queries";
+import { issueSession, requireAdmin, requirePageAdmin, requirePageUser } from "@/lib/auth";
+import { createSession, findUserBySessionTokenHash } from "@/lib/db/queries";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -53,5 +53,31 @@ describe("session authentication", () => {
     expect(redirect).toHaveBeenCalledWith(
       "/sign-in?returnTo=%2Fdashboard%2Ftracker",
     );
+  });
+
+  it("allows only admins through account-management guards", async () => {
+    cookieStore.get.mockReturnValue({ value: "session-token" });
+    vi.mocked(findUserBySessionTokenHash).mockResolvedValue({
+      id: "user_1",
+      name: "Community Moderator",
+      role: "moderator",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+
+    await expect(requireAdmin()).rejects.toThrow(
+      "You do not have permission to manage user accounts",
+    );
+    await requirePageAdmin();
+    expect(notFound).toHaveBeenCalledOnce();
+
+    vi.mocked(findUserBySessionTokenHash).mockResolvedValue({
+      id: "admin_1",
+      name: "Administrator",
+      role: "admin",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+    await expect(requireAdmin()).resolves.toMatchObject({ role: "admin" });
   });
 });
