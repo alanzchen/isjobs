@@ -1,9 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { generateMetadata, JobDetailPageContent } from "@/app/jobs/[slug]/page";
 import { getPublicPublishedJobBySlug } from "@/lib/public-data";
-import type { PublicJobRecord } from "@/lib/public-records";
+import type { PublicJobDetailRecord } from "@/lib/public-records";
 
 vi.mock("@/app/actions/applications", () => ({
   trackPublicJobAction: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(async () => undefined),
 }));
 
-const job: PublicJobRecord = {
+const job: PublicJobDetailRecord = {
   id: "job_1",
   slug: "assistant-professor-information-systems",
   positionName: "Assistant Professor in Information Systems",
@@ -38,6 +38,24 @@ const job: PublicJobRecord = {
   createdAt: "2026-07-01T12:00:00.000Z",
   updatedAt: "2026-07-09T15:30:00.000Z",
   submitterName: "Ada Lovelace",
+  editHistory: [
+    {
+      kind: "published",
+      editedAt: "2026-07-01T12:00:00.000Z",
+      changes: [],
+    },
+    {
+      kind: "updated",
+      editedAt: "2026-07-09T15:30:00.000Z",
+      changes: [
+        {
+          field: "deadline",
+          previousValue: "2026-09-15",
+          newValue: "2026-10-01",
+        },
+      ],
+    },
+  ],
 };
 
 vi.mock("@/lib/db/queries", () => ({
@@ -72,6 +90,12 @@ describe("JobDetailPage", () => {
     expect(
       screen.getByText((_, element) => element?.textContent === "Contributed by Ada Lovelace"),
     ).toBeInTheDocument();
+    const history = screen.getByRole("region", { name: "Edit history" });
+    expect(within(history).getByText("Listing published")).toBeInTheDocument();
+    expect(within(history).getByText("Listing updated")).toBeInTheDocument();
+    expect(within(history).getByText("Sep 15, 2026")).toBeInTheDocument();
+    expect(within(history).getByText("Oct 1, 2026")).toBeInTheDocument();
+    expect(screen.queryByText("Moderator")).not.toBeInTheDocument();
   });
 
   it("provides listing-specific metadata", async () => {
