@@ -772,6 +772,8 @@ describe("db queries", () => {
       granted: true,
     });
 
+    expect(db.calls[1].query).toContain("select id from users");
+    expect(db.calls[2].query).toContain("select id, slug from seasons");
     expect(db.calls[3].query).toContain("insert into season_moderators");
     expect(db.calls[4].values).toContain("user.season_moderator_granted");
     expect(db.calls.every((call) => call.transaction)).toBe(true);

@@ -1186,10 +1186,8 @@ export async function setSeasonModeratorGrantByAdmin({
 }): Promise<void> {
   await getSql().begin(async (transaction) => {
     await assertActiveAdminWith(transaction, actorId);
-    const [targetRows, seasonRows] = await Promise.all([
-      transaction`select id from users where id = ${targetUserId}`,
-      transaction`select id, slug from seasons where id = ${seasonId}`,
-    ]);
+    const targetRows = await transaction`select id from users where id = ${targetUserId}`;
+    const seasonRows = await transaction`select id, slug from seasons where id = ${seasonId}`;
     if (!targetRows[0] || !seasonRows[0]) {
       throw new Error("User account or season was not found");
     }
