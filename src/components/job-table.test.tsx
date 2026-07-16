@@ -5,7 +5,7 @@ import { JobTable } from "@/components/job-table";
 import type { JobRecord, PublicUser } from "@/lib/db/types";
 
 vi.mock("@/app/actions/applications", () => ({
-  trackPublicJobAction: vi.fn(),
+  trackPublicJobFromListingAction: vi.fn(),
 }));
 
 const user: PublicUser = {
@@ -127,7 +127,12 @@ describe("JobTable", () => {
     expect(within(secondCard).getByText("Rolling")).toBeInTheDocument();
     expect(within(secondCard).getByText("Not provided")).toBeInTheDocument();
     expect(within(secondCard).getByRole("cell", { name: "Deadline:Rolling" })).toBeInTheDocument();
-    expect(within(secondCard).getByRole("button", { name: "Track" })).toBeInTheDocument();
+    const trackButton = within(secondCard).getByRole("button", { name: "Track" });
+    expect(trackButton).toBeInTheDocument();
+    expect(trackButton.closest("form")).toHaveFormValues({
+      jobId: "job_2",
+      listingPath: "/",
+    });
   });
 
   it("exposes responsive date-sort controls and sortable desktop headers", () => {

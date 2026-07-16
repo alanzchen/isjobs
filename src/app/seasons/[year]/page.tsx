@@ -180,6 +180,7 @@ export async function SeasonPageContent({
               jobs={jobs}
               caption={`${season.name} openings, sorted by ${sortDescription}`}
               emptyState={emptyState}
+              listingPath={basePath}
               sort={sort}
               sortLinks={sortLinks}
             />
@@ -189,6 +190,7 @@ export async function SeasonPageContent({
             jobs={jobs}
             caption={`${season.name} openings, sorted by ${sortDescription}`}
             emptyState={emptyState}
+            listingPath={basePath}
             sort={sort}
             sortLinks={sortLinks}
           />
@@ -236,12 +238,14 @@ async function PersonalizedJobTable({
   jobs,
   caption,
   emptyState,
+  listingPath,
   sort,
   sortLinks,
 }: {
   jobs: PublicJobRecord[];
   caption: string;
   emptyState: JobTableEmptyState;
+  listingPath: string;
   sort: JobSort;
   sortLinks: Record<JobSortKey, string>;
 }) {
@@ -259,6 +263,7 @@ async function PersonalizedJobTable({
       trackedApplications={trackedApplications}
       caption={caption}
       emptyState={emptyState}
+      listingPath={listingPath}
       sort={sort}
       sortLinks={sortLinks}
     />

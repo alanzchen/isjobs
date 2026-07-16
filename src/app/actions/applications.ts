@@ -19,6 +19,7 @@ import {
   trackerTitlePreferences,
   uuidSchema,
 } from "@/lib/domain";
+import { safeJobBasePath } from "@/lib/job-filter-utils";
 import { createPublicJobApplicationDraft } from "@/lib/workflows";
 
 export type MoveApplicationStatusResult =
@@ -36,14 +37,17 @@ const applicationStatusUpdateSchema = z.object({
 });
 
 export async function trackPublicJobAction(formData: FormData): Promise<void> {
-  const user = await requireUser();
-  const application = createPublicJobApplicationDraft({
-    actor: { id: user.id, role: user.role },
-    jobId: String(formData.get("jobId") ?? ""),
-  });
-  const savedApplication = await ensureApplicationForPublicJob(application);
+  const savedApplication = await trackPublicJob(formData);
   revalidatePath("/dashboard/tracker");
   redirect(`/dashboard/tracker/${savedApplication.id}`);
+}
+
+export async function trackPublicJobFromListingAction(formData: FormData): Promise<void> {
+  await trackPublicJob(formData);
+  const requestedListingPath = String(formData.get("listingPath") ?? "");
+  const listingPath = requestedListingPath === "/" ? "/" : safeJobBasePath(requestedListingPath);
+  revalidatePath("/dashboard/tracker");
+  revalidatePath(listingPath);
 }
 
 export async function updateApplicationStatusAction(
@@ -150,6 +154,15 @@ export async function updateTrackerTitlePreferenceAction(
       message: `Unable to save title preference. Reference: ${correlationId}`,
     };
   }
+}
+
+async function trackPublicJob(formData: FormData) {
+  const user = await requireUser();
+  const application = createPublicJobApplicationDraft({
+    actor: { id: user.id, role: user.role },
+    jobId: String(formData.get("jobId") ?? ""),
+  });
+  return ensureApplicationForPublicJob(application);
 }
 
 function publicApplicationMutationError(error: unknown): string {

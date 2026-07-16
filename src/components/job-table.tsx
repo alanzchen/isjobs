@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CheckCircle2, ListPlus, LogIn } from "lucide-react";
 
-import { trackPublicJobAction } from "@/app/actions/applications";
+import { trackPublicJobFromListingAction } from "@/app/actions/applications";
 import {
   JobDateSortControls,
   JobDateTableHead,
@@ -38,6 +38,7 @@ type JobTableProps = {
   showTrackerAction?: boolean;
   caption?: string;
   emptyState?: JobTableEmptyState;
+  listingPath?: string;
   sort?: JobSort;
   sortLinks?: Record<JobSortKey, string>;
 };
@@ -49,6 +50,7 @@ export function JobTable({
   showTrackerAction = true,
   caption = "Job openings",
   emptyState = { title: "No jobs available." },
+  listingPath = "/",
   sort = publicJobsDefaultSort,
   sortLinks,
 }: JobTableProps) {
@@ -179,6 +181,7 @@ export function JobTable({
                       <TrackerAction
                         currentUser={currentUser}
                         jobId={job.id}
+                        listingPath={listingPath}
                         returnTo={`/jobs/${job.slug}`}
                         trackedApplicationId={trackedApplicationId}
                         className="w-full xl:inline-flex xl:w-auto"
@@ -222,6 +225,7 @@ function ResponsiveTableCell({
 function TrackerAction({
   currentUser,
   jobId,
+  listingPath,
   returnTo,
   trackedApplicationId,
   className,
@@ -229,6 +233,7 @@ function TrackerAction({
 }: {
   currentUser?: PublicUser;
   jobId: string;
+  listingPath: string;
   returnTo: string;
   trackedApplicationId?: string;
   className?: string;
@@ -257,8 +262,9 @@ function TrackerAction({
   }
 
   return (
-    <form action={trackPublicJobAction} className={cn("inline-flex", className)}>
+    <form action={trackPublicJobFromListingAction} className={cn("inline-flex", className)}>
       <input type="hidden" name="jobId" value={jobId} />
+      <input type="hidden" name="listingPath" value={listingPath} />
       <Button type="submit" variant="outline" size="sm" className={buttonClassName}>
         <ListPlus className="h-4 w-4" />
         Track
