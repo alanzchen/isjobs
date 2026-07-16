@@ -1,13 +1,17 @@
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   moveApplicationStatusAction,
+  trackPublicJobAction,
+  trackPublicJobFromListingAction,
   updateTrackerTitlePreferenceAction,
   updateApplicationStatusAction,
 } from "@/app/actions/applications";
 import { requireUser } from "@/lib/auth";
 import {
+  ensureApplicationForPublicJob,
   moveApplicationStatus,
   updateApplicationStatus,
   updateTrackerTitlePreferenceForUser,
@@ -32,6 +36,73 @@ vi.mock("@/lib/db/queries", () => ({
   updateApplicationStatus: vi.fn(),
   updateTrackerTitlePreferenceForUser: vi.fn(),
 }));
+
+describe("trackPublicJobFromListingAction", () => {
+  const applicationId = "f30fe818-5e87-47d9-a9f7-94be0e3b4274";
+  const jobId = "550e8400-e29b-41d4-a716-446655440000";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requireUser).mockResolvedValue({
+      id: "user_1",
+      name: "Test User",
+      role: "member",
+      createdAt: "2026-05-07T00:00:00.000Z",
+      updatedAt: "2026-05-07T00:00:00.000Z",
+    });
+    vi.mocked(ensureApplicationForPublicJob).mockResolvedValue({
+      id: applicationId,
+      userId: "user_1",
+      jobId,
+      externalTitle: "",
+      externalOrganization: "",
+      externalUrl: "",
+      status: "saved",
+      priority: "medium",
+      deadline: "",
+      notes: "",
+      createdAt: "2026-05-07T00:00:00.000Z",
+      updatedAt: "2026-05-07T00:00:00.000Z",
+    });
+  });
+
+  it("refreshes the current listing after tracking without redirecting", async () => {
+    const formData = new FormData();
+    formData.set("jobId", jobId);
+    formData.set("listingPath", "/seasons/2026");
+
+    await trackPublicJobFromListingAction(formData);
+
+    expect(ensureApplicationForPublicJob).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user_1", jobId }),
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/tracker");
+    expect(revalidatePath).toHaveBeenCalledWith("/seasons/2026");
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("preserves the tracker redirect for tracking from a job detail page", async () => {
+    const formData = new FormData();
+    formData.set("jobId", jobId);
+
+    await trackPublicJobAction(formData);
+
+    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/tracker");
+    expect(redirect).toHaveBeenCalledWith(`/dashboard/tracker/${applicationId}`);
+  });
+
+  it("does not revalidate an untrusted listing path", async () => {
+    const formData = new FormData();
+    formData.set("jobId", jobId);
+    formData.set("listingPath", "//evil.example");
+
+    await trackPublicJobFromListingAction(formData);
+
+    expect(revalidatePath).toHaveBeenCalledWith("/jobs");
+    expect(revalidatePath).not.toHaveBeenCalledWith("//evil.example");
+    expect(redirect).not.toHaveBeenCalled();
+  });
+});
 
 describe("moveApplicationStatusAction", () => {
   beforeEach(() => {
