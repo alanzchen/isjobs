@@ -10,9 +10,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { ApplicationRecord } from "@/lib/db/types";
+import type { TrackerTitlePreference } from "@/lib/domain-values";
+import { getApplicationDisplayTitles } from "@/lib/tracker-board";
 import { formatDate, titleize } from "@/lib/utils";
 
-export function TrackerTable({ applications }: { applications: ApplicationRecord[] }) {
+export function TrackerTable({
+  applications,
+  titlePreference,
+}: {
+  applications: ApplicationRecord[];
+  titlePreference: TrackerTitlePreference;
+}) {
   return (
     <div className="overflow-hidden rounded-md border bg-card">
       <Table data-testid="tracker-table" className="block sm:table">
@@ -27,48 +35,54 @@ export function TrackerTable({ applications }: { applications: ApplicationRecord
           </TableRow>
         </TableHeader>
         <TableBody className="block divide-y sm:table-row-group sm:divide-y-0">
-          {applications.map((application) => (
-            <TableRow
-              key={application.id}
-              data-testid={`tracker-table-row-${application.id}`}
-              className="grid gap-3 p-3 sm:table-row sm:p-0"
-            >
-              <TableCell className="block p-0 sm:table-cell sm:px-3 sm:py-2">
-                <div className="font-medium">
-                  <Link
-                    href={`/dashboard/tracker/${application.id}`}
-                    className="line-clamp-2 text-sm font-semibold leading-5 hover:underline sm:font-medium"
-                  >
-                    {application.job?.positionName || application.externalTitle}
-                  </Link>
-                </div>
-                <div className="text-xs leading-5 text-muted-foreground">
-                  {application.job?.university || application.externalOrganization || "External opportunity"}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <Badge variant="neutral">{application.job ? "Public database" : "External"}</Badge>
-                  {application.job?.status === "published" ? (
-                    <Link href={`/jobs/${application.job.slug}`} className="text-xs text-primary hover:underline">
-                      Public post
+          {applications.map((application) => {
+            const { primaryTitle, secondaryTitle } = getApplicationDisplayTitles(
+              application,
+              titlePreference,
+            );
+            return (
+              <TableRow
+                key={application.id}
+                data-testid={`tracker-table-row-${application.id}`}
+                className="grid gap-3 p-3 sm:table-row sm:p-0"
+              >
+                <TableCell className="block p-0 sm:table-cell sm:px-3 sm:py-2">
+                  <div className="font-medium">
+                    <Link
+                      href={`/dashboard/tracker/${application.id}`}
+                      className="line-clamp-2 text-sm font-semibold leading-5 hover:underline sm:font-medium"
+                    >
+                      {primaryTitle}
                     </Link>
-                  ) : null}
-                </div>
-              </TableCell>
-              <ResponsiveTrackerCell label="Status">
-                <Badge variant="blue">{titleize(application.status)}</Badge>
-              </ResponsiveTrackerCell>
-              <ResponsiveTrackerCell label="Priority">
-                {titleize(application.priority)}
-              </ResponsiveTrackerCell>
-              <ResponsiveTrackerCell label="Deadline">
-                {formatDate(application.deadline)}
-              </ResponsiveTrackerCell>
-              <TableCell className="block p-0 text-xs text-muted-foreground sm:table-cell sm:max-w-xs sm:truncate sm:px-3 sm:py-2 sm:text-sm">
-                <span className="mr-3 font-semibold uppercase text-muted-foreground sm:hidden">Notes: </span>
-                <span className="line-clamp-3 sm:inline sm:line-clamp-none">{application.notes || "—"}</span>
-              </TableCell>
-            </TableRow>
-          ))}
+                  </div>
+                  <div className="text-xs leading-5 text-muted-foreground">
+                    {secondaryTitle}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <Badge variant="neutral">{application.job ? "Public database" : "External"}</Badge>
+                    {application.job?.status === "published" ? (
+                      <Link href={`/jobs/${application.job.slug}`} className="text-xs text-primary hover:underline">
+                        Public post
+                      </Link>
+                    ) : null}
+                  </div>
+                </TableCell>
+                <ResponsiveTrackerCell label="Status">
+                  <Badge variant="blue">{titleize(application.status)}</Badge>
+                </ResponsiveTrackerCell>
+                <ResponsiveTrackerCell label="Priority">
+                  {titleize(application.priority)}
+                </ResponsiveTrackerCell>
+                <ResponsiveTrackerCell label="Deadline">
+                  {formatDate(application.deadline)}
+                </ResponsiveTrackerCell>
+                <TableCell className="block p-0 text-xs text-muted-foreground sm:table-cell sm:max-w-xs sm:truncate sm:px-3 sm:py-2 sm:text-sm">
+                  <span className="mr-3 font-semibold uppercase text-muted-foreground sm:hidden">Notes: </span>
+                  <span className="line-clamp-3 sm:inline sm:line-clamp-none">{application.notes || "—"}</span>
+                </TableCell>
+              </TableRow>
+            );
+          })}
           {applications.length === 0 ? (
             <TableRow className="block sm:table-row">
               <TableCell colSpan={5} className="block py-10 text-center text-muted-foreground sm:table-cell">

@@ -6,11 +6,13 @@ import {
   canModerateJobs,
   correctApplicationStatus,
   detectDuplicateJob,
+  trackerTitlePreferences,
   type ApiScope,
   type ApplicationStatus,
   type JobIdentity,
   type JobType,
   type Region,
+  type TrackerTitlePreference,
   type TrackerApplicationPatch,
   type TrackerEventInput,
 } from "@/lib/domain";
@@ -861,6 +863,49 @@ export async function updateUserDisplayName(userId: string, name: string): Promi
   const rows = await getSql()`
     update users
     set name = ${name}, updated_at = now()
+    where id = ${userId}
+    returning id
+  `;
+  if (!rows[0]) {
+    throw new Error("Unable to update account");
+  }
+}
+
+export async function getTrackerTitlePreferenceForUser(
+  userId: string,
+): Promise<TrackerTitlePreference> {
+  if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
+    return "job";
+  }
+
+  const rows = await getSql()`
+    select tracker_title_preference
+    from users
+    where id = ${userId}
+    limit 1
+  `;
+  if (!rows[0]) {
+    throw new Error("Account not found");
+  }
+
+  const storedPreference = String(rows[0].tracker_title_preference);
+  const preference = trackerTitlePreferences.find(
+    (candidate) => candidate === storedPreference,
+  );
+  if (!preference) {
+    throw new Error("Unsupported tracker title preference");
+  }
+  return preference;
+}
+
+export async function updateTrackerTitlePreferenceForUser(
+  userId: string,
+  preference: TrackerTitlePreference,
+): Promise<void> {
+  const rows = await getSql()`
+    update users
+    set tracker_title_preference = ${preference}, updated_at = now()
     where id = ${userId}
     returning id
   `;
