@@ -10,11 +10,15 @@ vi.mock("@/lib/db/queries", () => ({
   getAccountCredentialSummary: vi.fn(),
   listApiTokensForUser: vi.fn(),
 }));
-vi.mock("@/components/account-profile-form", () => ({
-  AccountProfileForm: ({ displayName }: { displayName: string }) => (
-    <div data-testid="profile-form">{displayName}</div>
-  ),
-}));
+vi.mock("@/components/account-profile-form", async () => {
+  const { useState } = await import("react");
+  return {
+    AccountProfileForm: ({ displayName }: { displayName: string }) => {
+      const [mountedDisplayName] = useState(displayName);
+      return <div data-testid="profile-form">{mountedDisplayName}</div>;
+    },
+  };
+});
 vi.mock("@/components/sign-in-methods-manager", () => ({
   SignInMethodsManager: () => <div data-testid="sign-in-manager" />,
 }));
@@ -58,5 +62,38 @@ describe("AccountSettingsPage", () => {
   it("exports account-focused metadata", () => {
     expect(metadata.title).toBe("Account settings");
     expect(metadata.description).toMatch(/profile, sign-in methods, and API access/i);
+  });
+
+  it("remounts the profile form after the account record changes", async () => {
+    vi.mocked(requirePageUser)
+      .mockResolvedValueOnce({
+        id: "user_1",
+        name: "Maya Chen",
+        role: "member",
+        createdAt: "2026-07-15T12:00:00.000Z",
+        updatedAt: "2026-07-15T12:00:00.000Z",
+      })
+      .mockResolvedValueOnce({
+        id: "user_1",
+        name: "Maya Rao",
+        role: "member",
+        createdAt: "2026-07-15T12:00:00.000Z",
+        updatedAt: "2026-07-16T12:00:00.000Z",
+      });
+    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
+      hasPasskey: true,
+      passwordUsername: "maya.chen",
+    });
+    vi.mocked(listApiTokensForUser).mockResolvedValue([]);
+
+    const view = render(
+      await AccountSettingsPage({ searchParams: Promise.resolve({}) }),
+    );
+    expect(screen.getByTestId("profile-form")).toHaveTextContent("Maya Chen");
+
+    view.rerender(
+      await AccountSettingsPage({ searchParams: Promise.resolve({}) }),
+    );
+    expect(screen.getByTestId("profile-form")).toHaveTextContent("Maya Rao");
   });
 });

@@ -46,5 +46,5 @@ export async function updateDisplayNameAction(
     };
   }
 
-  redirect("/dashboard/settings?saved=profile#profile");
+  redirect("/dashboard/settings?saved=profile");
 }

@@ -66,7 +66,11 @@ export default async function AccountSettingsPage({
         <p className="mb-3 mt-1 text-sm text-muted-foreground">
           Choose the name associated with your account and credited contributions.
         </p>
-        <AccountProfileForm displayName={user.name} action={updateDisplayNameAction} />
+        <AccountProfileForm
+          key={user.updatedAt}
+          displayName={user.name}
+          action={updateDisplayNameAction}
+        />
       </section>
 
       <section

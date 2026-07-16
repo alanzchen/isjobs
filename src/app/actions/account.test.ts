@@ -33,7 +33,7 @@ describe("account actions", () => {
 
     expect(updateUserDisplayName).toHaveBeenCalledWith(user.id, "Maya Rao");
     expect(redirect).toHaveBeenCalledWith(
-      "/dashboard/settings?saved=profile#profile",
+      "/dashboard/settings?saved=profile",
     );
   });
 
