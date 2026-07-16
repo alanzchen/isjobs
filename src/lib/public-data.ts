@@ -13,6 +13,12 @@ import {
 import { hasDatabaseUrl } from "@/lib/db/client";
 import type { SeasonRecord } from "@/lib/db/types";
 import {
+  jobSortEquals,
+  privateJobsDefaultSort,
+  publicJobsDefaultSort,
+  type JobSort,
+} from "@/lib/job-sort";
+import {
   publicJobsCacheTag,
   publicSeasonsCacheTag,
   publicUniversitiesCacheTag,
@@ -65,7 +71,7 @@ export async function listPublicHomepageJobs(): Promise<PublicJobRecord[]> {
   "use cache";
   cacheLife(publicJobsCacheLife);
   cacheTag(publicJobsCacheTag);
-  return listCurrentSeasonPublishedJobs({ limit: 8 });
+  return listCurrentSeasonPublishedJobs({ limit: 8, sort: privateJobsDefaultSort });
 }
 
 export async function getPublicPublishedJobBySlug(
@@ -90,22 +96,31 @@ async function loadDefaultPublishedJobsPage(
   "use cache";
   cacheLife(publicJobsCacheLife);
   cacheTag(publicJobsCacheTag);
-  return listPublishedJobsPageForSeason(seasonSlug, {}, 1);
+  return listPublishedJobsPageForSeason(
+    seasonSlug,
+    { sort: publicJobsDefaultSort },
+    1,
+  );
 }
 
 export async function listPublicJobsPageForSeason(
   seasonSlug: string,
-  filters: Omit<JobFilters, "seasonSlug" | "limit">,
+  filters: Omit<JobFilters, "seasonSlug" | "limit" | "sort">,
+  sort: JobSort,
   page: number,
 ): Promise<PublishedJobsPage> {
-  if (page === 1 && !hasActivePublicJobFilters(filters)) {
+  if (
+    page === 1 &&
+    !hasActivePublicJobFilters(filters) &&
+    jobSortEquals(sort, publicJobsDefaultSort)
+  ) {
     return loadDefaultPublishedJobsPage(seasonSlug);
   }
-  return listPublishedJobsPageForSeason(seasonSlug, filters, page);
+  return listPublishedJobsPageForSeason(seasonSlug, { ...filters, sort }, page);
 }
 
 function hasActivePublicJobFilters(
-  filters: Omit<JobFilters, "seasonSlug" | "limit">,
+  filters: Omit<JobFilters, "seasonSlug" | "limit" | "sort">,
 ): boolean {
   return Boolean(
     filters.q?.trim() ||

@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildJobFilterHref,
   buildJobPageHref,
+  buildJobSortLinks,
   generateJobFilterName,
   normalizeJobFilters,
   normalizeJobPage,
   safeJobBasePath,
   type NormalizedJobFilters,
 } from "@/lib/job-filter-utils";
+import { privateJobsDefaultSort } from "@/lib/job-sort";
 
 describe("job filter URL utilities", () => {
   it("accepts only job and season listing return paths", () => {
@@ -55,6 +57,29 @@ describe("job filter URL utilities", () => {
     ).toBe("/jobs?q=ai&type=Assistant+Professor&type=Teaching+Faculty&region=North+America&region=Asia");
   });
 
+  it("preserves nondefault sort state while keeping the public default canonical", () => {
+    const filters: NormalizedJobFilters = {
+      q: "ai",
+      types: ["Assistant Professor"],
+      regions: ["Europe"],
+    };
+
+    expect(
+      buildJobFilterHref(filters, "/seasons/2023", {
+        key: "posted",
+        direction: "desc",
+      }),
+    ).toBe(
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&sort=posted&direction=desc",
+    );
+    expect(
+      buildJobFilterHref(filters, "/seasons/2023", {
+        key: "deadline",
+        direction: "asc",
+      }),
+    ).toBe("/seasons/2023?q=ai&type=Assistant+Professor&region=Europe");
+  });
+
   it("normalizes absent, repeated, and invalid page values", () => {
     expect(normalizeJobPage(undefined)).toBe(1);
     expect(normalizeJobPage(["2", "9"])).toBe(2);
@@ -76,6 +101,45 @@ describe("job filter URL utilities", () => {
     );
     expect(buildJobPageHref(filters, 3, "/seasons/2023")).toBe(
       "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&page=3",
+    );
+    expect(
+      buildJobPageHref(filters, 3, "/seasons/2023", {
+        key: "added",
+        direction: "asc",
+      }),
+    ).toBe(
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&sort=added&direction=asc&page=3",
+    );
+  });
+
+  it("builds date-sort links that reset pagination and toggle the active direction", () => {
+    const filters: NormalizedJobFilters = {
+      q: "ai",
+      types: [],
+      regions: ["Europe"],
+    };
+
+    expect(
+      buildJobSortLinks(
+        filters,
+        { key: "posted", direction: "desc" },
+        "/seasons/2023",
+      ),
+    ).toEqual({
+      deadline: "/seasons/2023?q=ai&region=Europe",
+      posted: "/seasons/2023?q=ai&region=Europe&sort=posted&direction=asc",
+      added: "/seasons/2023?q=ai&region=Europe&sort=added&direction=desc",
+    });
+
+    expect(
+      buildJobSortLinks(
+        filters,
+        privateJobsDefaultSort,
+        "/dashboard/submissions",
+        privateJobsDefaultSort,
+      ).deadline,
+    ).toBe(
+      "/dashboard/submissions?q=ai&region=Europe&sort=deadline&direction=asc",
     );
   });
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { HomePageContent } from "@/app/page";
 import type { SeasonRecord } from "@/lib/db/types";
+import type { JobSort } from "@/lib/job-sort";
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 
@@ -10,14 +11,17 @@ vi.mock("@/components/job-table", () => ({
   JobTable: ({
     caption,
     emptyState,
+    sort,
   }: {
     caption?: string;
     emptyState?: { title: string };
+    sort?: JobSort;
   }) => (
     <div
       data-testid="job-table"
       data-caption={caption}
       data-empty-title={emptyState?.title}
+      data-sort={JSON.stringify(sort)}
     />
   ),
 }));
@@ -60,7 +64,16 @@ describe("HomePage", () => {
         name: "2025 Job Market database and private application tracking.",
       }),
     ).not.toBeInTheDocument();
-    expect(screen.getByTestId("job-table")).toHaveAttribute("data-caption", "Recent openings");
+    expect(screen.getByRole("heading", { level: 2, name: "Recently added" })).toBeInTheDocument();
+    expect(screen.getByText("The latest current-season listings added to IS Jobs.")).toBeInTheDocument();
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-caption",
+      "Recently added openings",
+    );
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-sort",
+      JSON.stringify({ key: "added", direction: "desc" }),
+    );
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-empty-title",
       "No current-season openings yet.",

@@ -75,6 +75,26 @@ describe("migration manifest", () => {
     expect(sql).not.toContain("jobs_search_idx");
   });
 
+  it("adds season-scoped indexes for the default posted and added date sorts", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0012_job_date_sort_indexes.sql"),
+      "utf8",
+    );
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    expect(normalizedSql).toContain(
+      "create index jobs_published_season_posted_order_idx on jobs (season_id, posted_on desc nulls last, created_at desc, id asc) where status = 'published'",
+    );
+    expect(normalizedSql).toContain(
+      "create index jobs_published_season_created_order_idx on jobs (season_id, created_at desc, id desc) where status = 'published'",
+    );
+    expect(sql).not.toContain("drop index");
+  });
+
   it("backfills and constrains canonical season slugs", async () => {
     const migrationsDirectory = path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),
@@ -148,7 +168,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0011"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0012"');
   });
 
   it("keeps every repository-created public table covered by RLS", async () => {

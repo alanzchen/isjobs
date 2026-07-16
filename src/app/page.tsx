@@ -15,6 +15,7 @@ import {
   listPublicHomepageJobs,
   listPublicSeasons,
 } from "@/lib/public-data";
+import { privateJobsDefaultSort } from "@/lib/job-sort";
 import type { PublicJobRecord } from "@/lib/public-records";
 import { resolveCurrentSeason } from "@/lib/seasons";
 
@@ -81,8 +82,10 @@ export async function HomePageContent() {
         <div className="min-w-0">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-xl font-semibold">Recent openings</h2>
-              <p className="text-sm text-muted-foreground">Current-season listings for scanning and comparison.</p>
+              <h2 className="text-xl font-semibold">Recently added</h2>
+              <p className="text-sm text-muted-foreground">
+                The latest current-season listings added to IS Jobs.
+              </p>
             </div>
             <Button asChild variant="ghost" size="sm">
               <Link href={currentSeasonPath}>View all</Link>
@@ -92,8 +95,9 @@ export async function HomePageContent() {
             fallback={(
               <JobTable
                 jobs={jobs}
-                caption="Recent openings"
+                caption="Recently added openings"
                 emptyState={{ title: "No current-season openings yet." }}
+                sort={privateJobsDefaultSort}
               />
             )}
           >
@@ -142,7 +146,7 @@ function HomePageFallback() {
           </Button>
         </div>
       </section>
-      <p className="mt-6 text-sm text-muted-foreground">Loading recent openings…</p>
+      <p className="mt-6 text-sm text-muted-foreground">Loading recently added openings…</p>
     </main>
   );
 }
@@ -160,8 +164,9 @@ async function PersonalizedRecentJobs({ jobs }: { jobs: PublicJobRecord[] }) {
       jobs={jobs}
       currentUser={currentUser}
       trackedApplications={trackedApplications}
-      caption="Recent openings"
+      caption="Recently added openings"
       emptyState={{ title: "No current-season openings yet." }}
+      sort={privateJobsDefaultSort}
     />
   );
 }

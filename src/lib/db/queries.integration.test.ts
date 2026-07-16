@@ -15,12 +15,14 @@ import {
   insertOAuthAuthorizationCode,
   insertOAuthClient,
   listApplicationEvents,
+  listPublishedJobsForSeason,
   moderateJob,
   moveApplicationStatus,
   rotateOAuthRefreshToken,
   updateApplicationForUser,
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
+import type { JobSort } from "@/lib/job-sort";
 import type { JobSubmissionResult } from "@/lib/workflows";
 
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
@@ -40,8 +42,49 @@ const otherSeasonId = randomUUID();
 const matchingJobId = randomUUID();
 const otherJobId = randomUUID();
 const rollbackJobId = randomUUID();
+const sortAlphaJobId = randomUUID();
+const sortBetaJobId = randomUUID();
+const sortNullJobId = randomUUID();
+const sortSearchToken = `orderingbeacon${runId.replaceAll("-", "")}`;
 const applicationId = randomUUID();
 const oauthClientId = `isj_client_integration_${runId.replaceAll("-", "")}`;
+
+const publicJobSortCases: Array<{
+  name: string;
+  sort: JobSort;
+  expectedIds: string[];
+}> = [
+  {
+    name: "deadline ascending",
+    sort: { key: "deadline", direction: "asc" },
+    expectedIds: [sortAlphaJobId, sortBetaJobId, sortNullJobId],
+  },
+  {
+    name: "deadline descending",
+    sort: { key: "deadline", direction: "desc" },
+    expectedIds: [sortBetaJobId, sortAlphaJobId, sortNullJobId],
+  },
+  {
+    name: "job posted ascending",
+    sort: { key: "posted", direction: "asc" },
+    expectedIds: [sortBetaJobId, sortAlphaJobId, sortNullJobId],
+  },
+  {
+    name: "job posted descending",
+    sort: { key: "posted", direction: "desc" },
+    expectedIds: [sortAlphaJobId, sortBetaJobId, sortNullJobId],
+  },
+  {
+    name: "added ascending",
+    sort: { key: "added", direction: "asc" },
+    expectedIds: [sortBetaJobId, sortAlphaJobId, sortNullJobId],
+  },
+  {
+    name: "added descending",
+    sort: { key: "added", direction: "desc" },
+    expectedIds: [sortNullJobId, sortAlphaJobId, sortBetaJobId],
+  },
+];
 
 const actor: PublicUser = {
   id: actorId,
@@ -98,6 +141,41 @@ integrationDescribe("database authorization and transaction integration", () => 
           )
       `;
       await transaction`
+        insert into jobs (
+          id, slug, position_name, season_id, university, school_department,
+          url, canonical_url, job_types, tenure_track, deadline, posted_on,
+          region, status, created_at
+        )
+        values
+          (
+            ${sortAlphaJobId}, ${`integration-${runId}-sort-alpha`},
+            ${`${sortSearchToken} alpha appointment`}, ${matchingSeasonId},
+            'Synthetic Ordering University', 'Synthetic Information Systems',
+            ${`https://example.test/${runId}/sort-alpha`},
+            ${`https://example.test/${runId}/sort-alpha`}, array['Assistant Professor'],
+            'tenure_track', '2001-01-10', '2001-02-20', 'North America', 'published',
+            '2001-03-02T12:00:00.000Z'
+          ),
+          (
+            ${sortBetaJobId}, ${`integration-${runId}-sort-beta`},
+            ${`${sortSearchToken} beta appointment`}, ${matchingSeasonId},
+            'Synthetic Ordering University', 'Synthetic Information Systems',
+            ${`https://example.test/${runId}/sort-beta`},
+            ${`https://example.test/${runId}/sort-beta`}, array['Assistant Professor'],
+            'tenure_track', '2001-01-20', '2001-02-10', 'North America', 'published',
+            '2001-03-01T12:00:00.000Z'
+          ),
+          (
+            ${sortNullJobId}, ${`integration-${runId}-sort-null`},
+            ${`${sortSearchToken} undated appointment`}, ${matchingSeasonId},
+            'Synthetic Ordering University', 'Synthetic Information Systems',
+            ${`https://example.test/${runId}/sort-null`},
+            ${`https://example.test/${runId}/sort-null`}, array['Assistant Professor'],
+            'tenure_track', null, null, 'North America', 'published',
+            '2001-03-03T12:00:00.000Z'
+          )
+      `;
+      await transaction`
         insert into applications (
           id, user_id, external_title, external_organization, status, priority
         )
@@ -117,7 +195,14 @@ integrationDescribe("database authorization and transaction integration", () => 
       await transaction`delete from oauth_clients where client_id = ${oauthClientId}`;
       await transaction`
         delete from jobs
-        where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId})
+        where id in (
+          ${matchingJobId},
+          ${otherJobId},
+          ${rollbackJobId},
+          ${sortAlphaJobId},
+          ${sortBetaJobId},
+          ${sortNullJobId}
+        )
           or slug in (
             ${`integration-${runId}-submission-a`},
             ${`integration-${runId}-submission-b`},
@@ -158,6 +243,18 @@ integrationDescribe("database authorization and transaction integration", () => 
     expect(String(stored.posted_on).slice(0, 10)).toBe(postedOn);
     expect(new Date(stored.created_at).toISOString()).toBe(created.createdAt);
   });
+
+  it.each(publicJobSortCases)(
+    "orders public season jobs by $name with nullable dates last",
+    async ({ sort, expectedIds }) => {
+      const jobs = await listPublishedJobsForSeason(matchingSeasonSlug, {
+        q: sortSearchToken,
+        sort,
+      });
+
+      expect(jobs.map((job) => job.id)).toEqual(expectedIds);
+    },
+  );
 
   it("limits a season moderator to jobs in the granted season", async () => {
     await expect(

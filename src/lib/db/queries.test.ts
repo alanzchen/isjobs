@@ -3,10 +3,17 @@ import path from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { JobSort } from "@/lib/job-sort";
 import type { JobSubmissionResult } from "@/lib/workflows";
 
+type MockRows = Array<Record<string, unknown>>;
+type MockPendingQuery = Promise<MockRows> & {
+  __mockSqlQuery: true;
+  strings: TemplateStringsArray;
+  values: unknown[];
+};
 type MockSql = {
-  (strings: TemplateStringsArray, ...values: unknown[]): Promise<Array<Record<string, unknown>>>;
+  (strings: TemplateStringsArray, ...values: unknown[]): MockPendingQuery;
   begin(callback: (transaction: MockSql) => Promise<unknown>): Promise<unknown>;
 };
 
@@ -21,10 +28,56 @@ vi.mock("@/lib/db/client", () => ({
   hasDatabaseUrl: () => true,
   shouldUseSampleData: () => db.useSampleData,
   getSql: () => {
+    const renderQuery = (
+      strings: TemplateStringsArray,
+      values: unknown[],
+    ): { query: string; values: unknown[] } => {
+      let query = strings[0] ?? "";
+      const flattenedValues: unknown[] = [];
+
+      values.forEach((value, index) => {
+        if (
+          typeof value === "object"
+          && value !== null
+          && "__mockSqlQuery" in value
+          && value.__mockSqlQuery === true
+        ) {
+          const nested = renderQuery(
+            (value as MockPendingQuery).strings,
+            (value as MockPendingQuery).values,
+          );
+          query += nested.query;
+          flattenedValues.push(...nested.values);
+        } else {
+          query += "$";
+          flattenedValues.push(value);
+        }
+        query += strings[index + 1] ?? "";
+      });
+
+      return { query, values: flattenedValues };
+    };
+
     const makeSql = (transaction: boolean): MockSql => {
-      const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
-        db.calls.push({ query: strings.join("$"), values, transaction });
-        return db.rowQueue.shift() ?? [];
+      const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+        let execution: Promise<MockRows> | undefined;
+        const pendingQuery = {
+          __mockSqlQuery: true as const,
+          strings,
+          values,
+          then(
+            onfulfilled?: ((rows: MockRows) => unknown) | null,
+            onrejected?: ((reason: unknown) => unknown) | null,
+          ) {
+            execution ??= Promise.resolve().then(() => {
+              const rendered = renderQuery(strings, values);
+              db.calls.push({ ...rendered, transaction });
+              return db.rowQueue.shift() ?? [];
+            });
+            return execution.then(onfulfilled ?? undefined, onrejected ?? undefined);
+          },
+        } as unknown as MockPendingQuery;
+        return pendingQuery;
       }) as MockSql;
       sql.begin = async (callback: (transaction: MockSql) => Promise<unknown>) => {
         db.beginCalls += 1;
@@ -187,7 +240,9 @@ describe("db queries", () => {
     expect(call.query).toContain("jobs.job_types &&");
     expect(call.query).toContain("coalesce(universities.region, jobs.region) = any");
     expect(call.query).toContain("limit");
-    expect(call.query).toContain("order by jobs.deadline nulls last, jobs.created_at desc, jobs.id");
+    expect(call.query).toContain(
+      "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
+    );
     expect(call.query).toContain("offset");
     expect(call.query).not.toContain("jobs.*");
     expect(call.query).toContain("jobs.posted_on");
@@ -219,7 +274,7 @@ describe("db queries", () => {
     expect(call.query).not.toContain("array_to_string");
     expect(extractRuntimeSearchExpression(call.query)).not.toContain("seasons.name");
     expect(call.query).toContain(
-      "order by jobs.deadline nulls last, jobs.created_at desc, jobs.id",
+      "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
     );
     expect(call.query).toContain("limit");
     expect(call.query).toContain("offset");
@@ -306,6 +361,19 @@ describe("db queries", () => {
     expect(db.calls).toEqual([]);
   });
 
+  it("sorts sample jobs before applying the requested slice", async () => {
+    db.useSampleData = true;
+    const { listPublishedJobs } = await import("@/lib/db/queries");
+
+    await expect(
+      listPublishedJobs({
+        sort: { key: "posted", direction: "desc" },
+        limit: 1,
+      }),
+    ).resolves.toMatchObject([{ id: "sample_3" }]);
+    expect(db.calls).toEqual([]);
+  });
+
   it("orders university autocomplete by deterministic search relevance", async () => {
     db.rowQueue = [[makeUniversityRow({ matched_alias: "UMN" })]];
     const { listUniversityOptions } = await import("@/lib/db/queries");
@@ -372,6 +440,53 @@ describe("db queries", () => {
     expect(db.calls[2].query).toContain(
       "order by application_events.occurred_at desc, application_events.id desc",
     );
+  });
+
+  it.each<{ sort: JobSort; orderBy: string }>([
+    {
+      sort: { key: "deadline", direction: "asc" },
+      orderBy: "jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
+    },
+    {
+      sort: { key: "deadline", direction: "desc" },
+      orderBy: "jobs.deadline desc nulls last, jobs.created_at desc, jobs.id asc",
+    },
+    {
+      sort: { key: "posted", direction: "asc" },
+      orderBy: "jobs.posted_on asc nulls last, jobs.created_at desc, jobs.id asc",
+    },
+    {
+      sort: { key: "posted", direction: "desc" },
+      orderBy: "jobs.posted_on desc nulls last, jobs.created_at desc, jobs.id asc",
+    },
+    {
+      sort: { key: "added", direction: "asc" },
+      orderBy: "jobs.created_at asc, jobs.id asc",
+    },
+    {
+      sort: { key: "added", direction: "desc" },
+      orderBy: "jobs.created_at desc, jobs.id desc",
+    },
+  ])("uses the allowlisted $sort SQL order across job collections", async ({ sort, orderBy }) => {
+    db.rowQueue = [[], [{ total_count: 0 }], [], [], []];
+    const {
+      listModerationJobs,
+      listPublishedJobs,
+      listPublishedJobsPageForSeason,
+      listSubmittedJobsForUser,
+    } = await import("@/lib/db/queries");
+
+    await listPublishedJobs({ sort });
+    await listPublishedJobsPageForSeason("2026", { sort }, 1);
+    await listModerationJobs(makeUser({ role: "moderator" }), { sort });
+    await listSubmittedJobsForUser("user_1", { sort });
+
+    expect(db.calls).toHaveLength(5);
+    for (const callIndex of [0, 2, 3, 4]) {
+      expect(db.calls[callIndex].query).toContain(`order by ${orderBy}`);
+      expect(db.calls[callIndex].values).not.toContain(sort.key);
+      expect(db.calls[callIndex].values).not.toContain(sort.direction);
+    }
   });
 
   it("locks and rechecks the candidate season in the transaction before inserting", async () => {

@@ -46,6 +46,11 @@ import type {
 } from "@/lib/db/types";
 import { filterPublishedJobs, type PublicJobFilters } from "@/lib/job-records";
 import {
+  privateJobsDefaultSort,
+  publicJobsDefaultSort,
+  type JobSort,
+} from "@/lib/job-sort";
+import {
   toPublicJobRecord,
   type PublicJobRecord,
 } from "@/lib/public-records";
@@ -74,6 +79,9 @@ export type CollectionPageOptions = {
   limit?: number;
   offset?: number;
 };
+export type PrivateJobListOptions = CollectionPageOptions & {
+  sort?: JobSort;
+};
 export type ApplicationEventListOptions = CollectionPageOptions;
 
 const defaultPublicJobLimit = 500;
@@ -86,6 +94,25 @@ export type PublishedJobsPage = { jobs: PublicJobRecord[]; totalCount: number };
 
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
 type ModerationAction = "approve" | "archive" | "reject";
+
+function jobOrderByFragment(sql: SqlExecutor, sort: JobSort) {
+  switch (`${sort.key}:${sort.direction}`) {
+    case "deadline:asc":
+      return sql`jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc`;
+    case "deadline:desc":
+      return sql`jobs.deadline desc nulls last, jobs.created_at desc, jobs.id asc`;
+    case "posted:asc":
+      return sql`jobs.posted_on asc nulls last, jobs.created_at desc, jobs.id asc`;
+    case "posted:desc":
+      return sql`jobs.posted_on desc nulls last, jobs.created_at desc, jobs.id asc`;
+    case "added:asc":
+      return sql`jobs.created_at asc, jobs.id asc`;
+    case "added:desc":
+      return sql`jobs.created_at desc, jobs.id desc`;
+    default:
+      throw new Error(`Unsupported job sort: ${sort.key}:${sort.direction}`);
+  }
+}
 
 function oauthAccessTokenName(clientName: string): string {
   return `OAuth: ${clientName}`.slice(0, maximumApiTokenNameLength);
@@ -150,6 +177,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
+  const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
   const rows = await sql`
     select
       jobs.id,
@@ -192,7 +220,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       )
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-    order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
+    order by ${orderBy}
     limit ${limit}
     offset ${offset}
   `;
@@ -233,6 +261,7 @@ export async function listPublishedJobsPageForSeason(
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
+  const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
   const [countRows, rows] = await Promise.all([
     sql`
       select count(*)::integer as total_count
@@ -299,7 +328,7 @@ export async function listPublishedJobsPageForSeason(
         )
         and (${types.length} = 0 or jobs.job_types && ${types}::text[])
         and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-      order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
+      order by ${orderBy}
       limit ${publicJobsPageSize}
       offset ${offset}
     `,
@@ -428,12 +457,13 @@ export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<
 
 export async function listModerationJobs(
   user: PublicUser,
-  options: CollectionPageOptions = {},
+  options: PrivateJobListOptions = {},
 ): Promise<JobRecord[]> {
   const sql = getSql();
   const globallyAuthorized = canModerateJobs(user.role);
   const limit = clampPrivateListLimit(options.limit);
   const offset = clampPrivateListOffset(options.offset);
+  const orderBy = jobOrderByFragment(sql, options.sort ?? privateJobsDefaultSort);
   const rows = await sql`
     select
       jobs.*,
@@ -454,7 +484,7 @@ export async function listModerationJobs(
             and season_moderators.season_id = jobs.season_id
         )
       )
-    order by jobs.created_at desc, jobs.id desc
+    order by ${orderBy}
     limit ${limit}
     offset ${offset}
   `;
@@ -463,7 +493,7 @@ export async function listModerationJobs(
 
 export async function listSubmittedJobsForUser(
   userId: string,
-  options: CollectionPageOptions = {},
+  options: PrivateJobListOptions = {},
 ): Promise<JobRecord[]> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
@@ -473,6 +503,7 @@ export async function listSubmittedJobsForUser(
   const sql = getSql();
   const limit = clampPrivateListLimit(options.limit);
   const offset = clampPrivateListOffset(options.offset);
+  const orderBy = jobOrderByFragment(sql, options.sort ?? privateJobsDefaultSort);
   const rows = await sql`
     select
       jobs.*,
@@ -484,7 +515,7 @@ export async function listSubmittedJobsForUser(
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
     where jobs.submitted_by = ${userId}
-    order by jobs.created_at desc, jobs.id desc
+    order by ${orderBy}
     limit ${limit}
     offset ${offset}
   `;

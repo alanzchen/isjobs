@@ -1,0 +1,117 @@
+import Link from "next/link";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+
+import { TableHead } from "@/components/ui/table";
+import {
+  nextJobSort,
+  type JobSort,
+  type JobSortKey,
+  type SortDirection,
+} from "@/lib/job-sort";
+import { cn } from "@/lib/utils";
+
+const dateSortLabels: Record<JobSortKey, string> = {
+  deadline: "Deadline",
+  posted: "Job posted",
+  added: "Added to IS Jobs",
+};
+
+export function JobDateSortControls({
+  sort,
+  links,
+  className,
+}: {
+  sort: JobSort;
+  links: Record<JobSortKey, string>;
+  className?: string;
+}) {
+  return (
+    <nav aria-label="Sort job openings by date" className={cn("rounded-md border bg-card p-2", className)}>
+      <p className="px-1 pb-1 text-xs font-semibold uppercase text-muted-foreground">Sort by</p>
+      <div className="grid grid-cols-3 gap-1">
+        {(["deadline", "posted", "added"] as const).map((field) => {
+          const active = sort.key === field;
+          const nextSort = nextJobSort(sort, field);
+          return (
+            <Link
+              key={field}
+              href={links[field]}
+              aria-label={sortLinkLabel(dateSortLabels[field], sort, nextSort, active)}
+              className={cn(
+                "flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-md px-2 py-2 text-center text-xs font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active ? "bg-primary/10 text-primary" : "text-muted-foreground",
+              )}
+            >
+              <span className="min-w-0 leading-4">{dateSortLabels[field]}</span>
+              <SortIcon active={active} direction={sort.direction} />
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+export function JobDateTableHead({
+  field,
+  label,
+  sort,
+  href,
+  className,
+}: {
+  field: JobSortKey;
+  label: string;
+  sort: JobSort;
+  href?: string;
+  className?: string;
+}) {
+  const active = sort.key === field;
+  const nextSort = nextJobSort(sort, field);
+  const content = (
+    <>
+      <span>{label}</span>
+      {href || active ? <SortIcon active={active} direction={sort.direction} /> : null}
+    </>
+  );
+
+  return (
+    <TableHead
+      aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
+      className={cn("whitespace-nowrap", className)}
+    >
+      {href ? (
+        <Link
+          href={href}
+          aria-label={sortLinkLabel(label, sort, nextSort, active)}
+          className="inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {content}
+        </Link>
+      ) : (
+        <span className="inline-flex items-center gap-1">{content}</span>
+      )}
+    </TableHead>
+  );
+}
+
+function SortIcon({ active, direction }: { active: boolean; direction: SortDirection }) {
+  const Icon = active ? (direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+  return <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+}
+
+function sortLinkLabel(
+  label: string,
+  currentSort: JobSort,
+  nextSort: JobSort,
+  active: boolean,
+): string {
+  const nextDirection = directionLabel(nextSort.direction);
+  if (!active) {
+    return `Sort by ${label}, ${nextDirection}`;
+  }
+  return `${label}, currently ${directionLabel(currentSort.direction)}; sort ${nextDirection}`;
+}
+
+function directionLabel(direction: SortDirection): string {
+  return direction === "asc" ? "ascending" : "descending";
+}

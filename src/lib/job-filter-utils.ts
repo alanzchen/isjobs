@@ -1,4 +1,11 @@
 import { jobTypes, regions, type JobType, type Region } from "@/lib/domain-values";
+import {
+  jobSortQuery,
+  nextJobSort,
+  publicJobsDefaultSort,
+  type JobSort,
+  type JobSortKey,
+} from "@/lib/job-sort";
 
 export type SearchParamValue = string | string[] | undefined;
 
@@ -20,7 +27,12 @@ export function normalizeJobFilters(params: {
   };
 }
 
-export function buildJobFilterHref(filters: NormalizedJobFilters, basePath = "/jobs"): string {
+export function buildJobFilterHref(
+  filters: NormalizedJobFilters,
+  basePath = "/jobs",
+  sort: JobSort = publicJobsDefaultSort,
+  defaultSort: JobSort = publicJobsDefaultSort,
+): string {
   const params = new URLSearchParams();
   if (filters.q.trim()) {
     params.set("q", filters.q.trim());
@@ -31,8 +43,39 @@ export function buildJobFilterHref(filters: NormalizedJobFilters, basePath = "/j
   for (const region of filters.regions) {
     params.append("region", region);
   }
+  for (const [name, value] of Object.entries(jobSortQuery(sort, defaultSort))) {
+    params.set(name, value);
+  }
   const query = params.toString();
   return query ? `${basePath}?${query}` : basePath;
+}
+
+export function buildJobSortLinks(
+  filters: NormalizedJobFilters,
+  currentSort: JobSort,
+  basePath = "/jobs",
+  defaultSort: JobSort = publicJobsDefaultSort,
+): Record<JobSortKey, string> {
+  return {
+    deadline: buildJobFilterHref(
+      filters,
+      basePath,
+      nextJobSort(currentSort, "deadline"),
+      defaultSort,
+    ),
+    posted: buildJobFilterHref(
+      filters,
+      basePath,
+      nextJobSort(currentSort, "posted"),
+      defaultSort,
+    ),
+    added: buildJobFilterHref(
+      filters,
+      basePath,
+      nextJobSort(currentSort, "added"),
+      defaultSort,
+    ),
+  };
 }
 
 export function normalizeJobPage(value: SearchParamValue): number {
@@ -46,8 +89,10 @@ export function buildJobPageHref(
   filters: NormalizedJobFilters,
   page: number,
   basePath = "/jobs",
+  sort: JobSort = publicJobsDefaultSort,
+  defaultSort: JobSort = publicJobsDefaultSort,
 ): string {
-  const filterHref = buildJobFilterHref(filters, basePath);
+  const filterHref = buildJobFilterHref(filters, basePath, sort, defaultSort);
   if (!Number.isSafeInteger(page) || page <= 1) return filterHref;
   return `${filterHref}${filterHref.includes("?") ? "&" : "?"}page=${page}`;
 }

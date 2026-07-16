@@ -14,6 +14,11 @@ import {
   generateJobFilterName,
   type NormalizedJobFilters,
 } from "@/lib/job-filter-utils";
+import {
+  jobSortQuery,
+  publicJobsDefaultSort,
+  type JobSort,
+} from "@/lib/job-sort";
 
 export function JobFilters({
   q,
@@ -22,6 +27,7 @@ export function JobFilters({
   savedFilters = [],
   canSave = false,
   basePath = "/jobs",
+  sort = publicJobsDefaultSort,
 }: {
   q?: string;
   types?: NormalizedJobFilters["types"];
@@ -29,6 +35,7 @@ export function JobFilters({
   savedFilters?: SavedJobFilterRecord[];
   canSave?: boolean;
   basePath?: string;
+  sort?: JobSort;
 }) {
   const [open, setOpen] = useState(false);
   const filters = {
@@ -38,7 +45,7 @@ export function JobFilters({
   };
   const activeCount = filters.types.length + filters.regions.length + (filters.q.trim() ? 1 : 0);
   const defaultName = generateJobFilterName(filters);
-  const appliedFilterHref = buildJobFilterHref(filters, basePath);
+  const appliedFilterHref = buildJobFilterHref(filters, basePath, sort);
 
   return (
     <section className="rounded-md border bg-card">
@@ -64,7 +71,7 @@ export function JobFilters({
             Filters
             {activeCount > 0 ? <span className="text-muted-foreground">({activeCount})</span> : null}
           </Button>
-          <ActivePreview filters={filters} basePath={basePath} />
+          <ActivePreview filters={filters} basePath={basePath} sort={sort} />
         </div>
 
         {canSave ? (
@@ -77,6 +84,7 @@ export function JobFilters({
             {selectedRegions?.map((jobRegion) => (
               <input key={jobRegion} type="hidden" name="region" value={jobRegion} />
             ))}
+            <JobSortInputs sort={sort} />
             <input type="hidden" name="name" value={defaultName} />
             <Button type="submit" variant="outline" className="w-full sm:w-auto">
               Save filter
@@ -84,12 +92,12 @@ export function JobFilters({
           </form>
         ) : (
           <Button asChild variant="outline" className="w-full justify-self-start sm:w-auto lg:justify-self-end">
-            <Link href={`/sign-in?returnTo=${encodeURIComponent(basePath)}`}>Sign in to save filters</Link>
+            <Link href={`/sign-in?returnTo=${encodeURIComponent(appliedFilterHref)}`}>Sign in to save filters</Link>
           </Button>
         )}
       </div>
 
-      <SavedFilters filters={savedFilters} basePath={basePath} />
+      <SavedFilters filters={savedFilters} basePath={basePath} sort={sort} />
 
       <div id="job-filter-panel" hidden={!open} className="border-t">
         <form key={appliedFilterHref} action={basePath} method="get" className="grid gap-3 px-3 py-3">
@@ -130,6 +138,7 @@ export function JobFilters({
               ))}
             </FilterGroup>
           </div>
+          <JobSortInputs sort={sort} />
         </form>
       </div>
     </section>
@@ -168,7 +177,15 @@ function CheckboxOption({
   );
 }
 
-function SavedFilters({ filters, basePath }: { filters: SavedJobFilterRecord[]; basePath: string }) {
+function SavedFilters({
+  filters,
+  basePath,
+  sort,
+}: {
+  filters: SavedJobFilterRecord[];
+  basePath: string;
+  sort: JobSort;
+}) {
   if (filters.length === 0) {
     return null;
   }
@@ -185,6 +202,7 @@ function SavedFilters({ filters, basePath }: { filters: SavedJobFilterRecord[]; 
                 regions: filter.regions,
               },
               basePath,
+              sort,
             )}
             className="min-w-0 truncate px-3 py-1.5 text-sm hover:bg-accent"
           >
@@ -209,7 +227,15 @@ function SavedFilters({ filters, basePath }: { filters: SavedJobFilterRecord[]; 
   );
 }
 
-function ActivePreview({ filters, basePath }: { filters: NormalizedJobFilters; basePath: string }) {
+function ActivePreview({
+  filters,
+  basePath,
+  sort,
+}: {
+  filters: NormalizedJobFilters;
+  basePath: string;
+  sort: JobSort;
+}) {
   const labels = [
     filters.q.trim() ? `Search: ${filters.q.trim()}` : "",
     ...filters.types,
@@ -228,8 +254,14 @@ function ActivePreview({ filters, basePath }: { filters: NormalizedJobFilters; b
         </span>
       ))}
       <Button asChild variant="ghost" size="sm" className="h-7 px-2">
-        <Link href={buildJobFilterHref({ q: "", types: [], regions: [] }, basePath)}>Clear</Link>
+        <Link href={buildJobFilterHref({ q: "", types: [], regions: [] }, basePath, sort)}>Clear</Link>
       </Button>
     </div>
   );
+}
+
+function JobSortInputs({ sort }: { sort: JobSort }) {
+  return Object.entries(jobSortQuery(sort, publicJobsDefaultSort)).map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
 }

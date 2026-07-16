@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { deleteSavedJobFilter, insertSavedJobFilter } from "@/lib/db/queries";
 import { buildJobFilterHref, normalizeJobFilters, safeJobBasePath } from "@/lib/job-filter-utils";
+import { normalizeJobSort } from "@/lib/job-sort";
 
 export async function saveJobFilterAction(formData: FormData): Promise<void> {
   const user = await requireUser();
@@ -14,6 +15,10 @@ export async function saveJobFilterAction(formData: FormData): Promise<void> {
     q: String(formData.get("q") ?? ""),
     type: formData.getAll("type").map(String),
     region: formData.getAll("region").map(String),
+  });
+  const sort = normalizeJobSort({
+    sort: String(formData.get("sort") ?? ""),
+    direction: String(formData.get("direction") ?? ""),
   });
   const name = String(formData.get("name") ?? "").trim();
   if (!name) {
@@ -28,7 +33,7 @@ export async function saveJobFilterAction(formData: FormData): Promise<void> {
     regions: filters.regions,
   });
   revalidatePath(basePath);
-  redirect(buildJobFilterHref(filters, basePath));
+  redirect(buildJobFilterHref(filters, basePath, sort));
 }
 
 export async function deleteSavedJobFilterAction(formData: FormData): Promise<void> {

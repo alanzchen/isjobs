@@ -53,6 +53,19 @@ describe("public job records", () => {
     ).toEqual(["job_2026_eu"]);
   });
 
+  it("sorts filtered sample records before callers apply pagination", () => {
+    const sorted = filterPublishedJobs(
+      [
+        makeJob({ id: "unknown", postedOn: "", createdAt: "2026-07-01T00:00:00.000Z" }),
+        makeJob({ id: "older", postedOn: "2026-06-01" }),
+        makeJob({ id: "newer", postedOn: "2026-07-01" }),
+      ],
+      { sort: { key: "posted", direction: "desc" } },
+    );
+
+    expect(sorted.map((job) => job.id)).toEqual(["newer", "older", "unknown"]);
+  });
+
   it("exports empty valid seasons as a CSV with headers", () => {
     expect(buildJobsCsv([])).toBe(
       [
