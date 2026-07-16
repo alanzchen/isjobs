@@ -1287,6 +1287,7 @@ function makeJobSubmission(overrides: Partial<JobSubmissionResult>): JobSubmissi
     university: "Concurrent University",
     schoolDepartment: "Concurrent Department",
     url: `https://example.test/${runId}/concurrent-submission`,
+    applicationUrl: `https://apply.example.test/${runId}/concurrent-submission`,
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",

@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { updateModerationJobAction } from "@/app/actions/jobs";
+import { JobUrlFields } from "@/components/job-url-fields";
 import { UniversityCombobox } from "@/components/university-combobox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,9 @@ export function ModerationJobEditForm({
       university: job.university,
       schoolDepartment: job.schoolDepartment,
       url: job.url,
+      applicationUrl: job.applicationUrl,
+      applicationUrlSameAsOriginal:
+        Boolean(job.applicationUrl) && job.applicationUrl === job.url,
       type: job.type,
       tenureTrack: job.tenureTrack,
       deadline: job.deadline,
@@ -85,9 +89,14 @@ export function ModerationJobEditForm({
         </Field>
       </div>
 
-      <Field label="Posting URL" htmlFor="edit-url" required error={fieldErrors.url}>
-        <Input id="edit-url" name="url" type="url" inputMode="url" pattern="https?://.*" maxLength={2048} defaultValue={values.url} required />
-      </Field>
+      <JobUrlFields
+        idPrefix="edit"
+        defaultOriginalUrl={values.url}
+        defaultApplicationUrl={values.applicationUrl}
+        defaultApplicationUrlSameAsOriginal={values.applicationUrlSameAsOriginal}
+        originalUrlError={fieldErrors.url}
+        applicationUrlError={fieldErrors.applicationUrl}
+      />
 
       <fieldset className="grid gap-2" aria-describedby={fieldErrors.type ? "edit-type-error" : undefined}>
         <legend className="text-sm font-medium">Type</legend>

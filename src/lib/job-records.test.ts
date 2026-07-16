@@ -69,18 +69,25 @@ describe("public job records", () => {
   it("exports empty valid seasons as a CSV with headers", () => {
     expect(buildJobsCsv([])).toBe(
       [
-        '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season","Job Posted"',
+        '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season","Job Posted","Application URL"',
       ].join("\n"),
     );
   });
 
-  it("appends the best-known original posting date to preserve existing CSV positions", () => {
-    const csv = buildJobsCsv([makeJob({ postedOn: "2026-04-15" })]);
+  it("appends the application URL after preserving existing CSV positions", () => {
+    const csv = buildJobsCsv([
+      makeJob({
+        postedOn: "2026-04-15",
+        applicationUrl: "https://apply.example.edu/jobs",
+      }),
+    ]);
 
     expect(csv.split("\n")[0]).toBe(
-      '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season","Job Posted"',
+      '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season","Job Posted","Application URL"',
     );
-    expect(csv.split("\n")[1]).toMatch(/,"2026-04-15"$/);
+    expect(csv.split("\n")[1]).toMatch(
+      /,"2026-04-15","https:\/\/apply\.example\.edu\/jobs"$/,
+    );
   });
 
   it.each([
@@ -107,6 +114,7 @@ function makeJob(overrides: Partial<JobRecord>): JobRecord {
     university: "Example University",
     schoolDepartment: "Information Systems",
     url: "https://example.edu/jobs",
+    applicationUrl: "",
     canonicalUrl: "https://example.edu/jobs",
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",

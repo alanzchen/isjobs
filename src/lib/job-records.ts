@@ -26,6 +26,7 @@ const jobsCsvHeaders = [
   "Region",
   "Season",
   "Job Posted",
+  "Application URL",
 ];
 
 export function filterPublishedJobs(
@@ -75,6 +76,7 @@ export function buildJobsCsv(jobs: PublicJobRecord[]): string {
       job.region,
       job.seasonSlug,
       job.postedOn,
+      job.applicationUrl,
     ]),
   ];
 

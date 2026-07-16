@@ -29,6 +29,7 @@ const job: PublicJobDetailRecord = {
   universityId: "university_1",
   schoolDepartment: "Carlson School of Management",
   url: "https://example.edu/jobs/1",
+  applicationUrl: "https://apply.example.edu/jobs/1",
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",
   deadline: "2026-10-01",
@@ -88,7 +89,10 @@ describe("JobDetailPage", () => {
     expect(updatedAt).toHaveAttribute("datetime", job.updatedAt);
     expect(updatedAt.parentElement).toHaveTextContent("Updated Jul 9, 2026");
     expect(
-      screen.getByRole("link", { name: /Open posting \(opens in a new tab\)/i }),
+      screen.getByRole("link", { name: /Apply for this job \(opens in a new tab\)/i }),
+    ).toHaveAttribute("href", job.applicationUrl);
+    expect(
+      screen.getByRole("link", { name: /Open original post \(opens in a new tab\)/i }),
     ).toHaveAttribute("href", job.url);
     expect(
       screen.getByRole("link", { name: /Original posting \(opens in a new tab\)/i }),
@@ -108,6 +112,21 @@ describe("JobDetailPage", () => {
     expect(within(history).getByText("Job posted")).toBeInTheDocument();
     expect(within(history).getByText("Jun 10, 2026")).toBeInTheDocument();
     expect(screen.queryByText("Moderator")).not.toBeInTheDocument();
+  });
+
+  it("omits the application action when no direct application URL is available", async () => {
+    vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({ ...job, applicationUrl: "" });
+
+    render(
+      await JobDetailPageContent({
+        params: Promise.resolve({ slug: job.slug }),
+      }),
+    );
+
+    expect(screen.queryByRole("link", { name: /Apply for this job/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Open original post \(opens in a new tab\)/i }),
+    ).toHaveAttribute("href", job.url);
   });
 
   it("labels an unknown original posting date without calling it rolling", async () => {

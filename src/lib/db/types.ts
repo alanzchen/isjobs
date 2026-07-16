@@ -160,6 +160,7 @@ export type JobRecord = {
   universityId: string | null;
   schoolDepartment: string;
   url: string;
+  applicationUrl: string;
   canonicalUrl: string;
   type: JobType[];
   tenureTrack: TenureTrack;

@@ -118,6 +118,7 @@ function makeJob(overrides: Partial<JobRecord>): JobRecord {
     universityId: null,
     schoolDepartment: "Information Systems",
     url: "https://example.edu/jobs",
+    applicationUrl: "",
     canonicalUrl: "https://example.edu/jobs",
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",

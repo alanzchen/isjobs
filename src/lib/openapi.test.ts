@@ -44,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.3.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.4.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -199,6 +199,7 @@ describe("OpenAPI document", () => {
       "university",
       "schoolDepartment",
       "url",
+      "applicationUrl",
       "type",
       "tenureTrack",
       "deadline",
@@ -478,6 +479,63 @@ describe("OpenAPI document", () => {
     expect(submission.properties.postedOn).toMatchObject({
       description: expect.stringContaining("if known"),
       oneOf: [{ type: "string", format: "date" }, { type: "string", const: "" }],
+    });
+  });
+
+  it("documents the original and optional application URLs across job contracts", () => {
+    const schemas = getOpenApiDocument().components.schemas;
+    const job = schemas.Job as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const jobDetail = schemas.JobDetail as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const submission = schemas.JobSubmissionRequest as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const update = schemas.JobUpdateRequest as unknown as {
+      required?: string[];
+      properties: Record<string, unknown>;
+    };
+    const optionalApplicationUrl = {
+      oneOf: [
+        {
+          type: "string",
+          format: "uri",
+          maxLength: 2048,
+          pattern: "^https?://",
+        },
+        { type: "string", const: "" },
+      ],
+    };
+
+    expect(job.required).toEqual(expect.arrayContaining(["url", "applicationUrl"]));
+    expect(job.properties.url).toMatchObject({
+      type: "string",
+      format: "uri",
+      description: expect.stringContaining("Original employer posting"),
+    });
+    expect(job.properties.applicationUrl).toMatchObject({
+      ...optionalApplicationUrl,
+      description: expect.stringContaining("Direct application URL"),
+    });
+    expect(jobDetail.required).toContain("applicationUrl");
+    expect(jobDetail.properties.applicationUrl).toMatchObject(optionalApplicationUrl);
+
+    expect(submission.required).toContain("url");
+    expect(submission.required).not.toContain("applicationUrl");
+    expect(submission.properties.applicationUrl).toMatchObject({
+      ...optionalApplicationUrl,
+      description: expect.stringContaining("empty string"),
+    });
+
+    expect(update.required).toBeUndefined();
+    expect(update.properties.applicationUrl).toMatchObject({
+      ...optionalApplicationUrl,
+      description: expect.stringContaining("clear"),
     });
   });
 

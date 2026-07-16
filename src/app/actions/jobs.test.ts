@@ -129,6 +129,7 @@ describe("submitJobAction", () => {
       expect.objectContaining({
         status: "published",
         auditAction: "job.published.direct",
+        applicationUrl: "https://apply.example.edu/jobs/1",
         postedOn: "2026-07-15",
       }),
     );
@@ -137,6 +138,38 @@ describe("submitJobAction", () => {
     );
     expect(updateTag).toHaveBeenCalledWith("public-jobs");
     expect(insertApplication).not.toHaveBeenCalled();
+  });
+
+  it("uses the original post URL when the same-URL toggle is checked", async () => {
+    vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
+    const formData = validJobFormData();
+    formData.set("applicationUrlSameAsOriginal", "true");
+
+    await submitJobAction(initialJobSubmissionActionState, formData);
+
+    expect(insertJobSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "https://example.edu/jobs/1",
+        applicationUrl: "https://example.edu/jobs/1",
+      }),
+    );
+  });
+
+  it("returns an application URL field error without rejecting an omitted URL", async () => {
+    const invalid = validJobFormData();
+    invalid.set("applicationUrl", "javascript:alert(1)");
+    const invalidState = await submitJobAction(initialJobSubmissionActionState, invalid);
+
+    expect(invalidState.fieldErrors.applicationUrl).toEqual(expect.any(String));
+    expect(insertJobSubmission).not.toHaveBeenCalled();
+
+    const omitted = validJobFormData();
+    omitted.delete("applicationUrl");
+    vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
+    await submitJobAction(initialJobSubmissionActionState, omitted);
+    expect(insertJobSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationUrl: "" }),
+    );
   });
 
   it("publishes a guest submission immediately without an owner", async () => {
@@ -199,6 +232,7 @@ describe("submitJobAction", () => {
       expect.objectContaining({
         userId: "550e8400-e29b-41d4-a716-446655440010",
         externalTitle: "Assistant Professor",
+        externalUrl: "https://apply.example.edu/jobs/1",
         notes: expect.stringContaining("Job posted: 2026-07-15"),
       }),
     );
@@ -351,6 +385,28 @@ describe("moderation actions", () => {
       message: "You do not have permission to move this job to that season",
     });
   });
+
+  it("normalizes the edit application URL when the same-URL toggle is checked", async () => {
+    vi.mocked(updateJobByModerator).mockResolvedValue({
+      slug: "stable-job-slug",
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+    });
+    const formData = validJobEditFormData();
+    formData.set("applicationUrlSameAsOriginal", "true");
+
+    await updateModerationJobAction(initialJobEditState(), formData);
+
+    expect(updateJobByModerator).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          url: "https://example.edu/jobs/1",
+          applicationUrl: "https://example.edu/jobs/1",
+        }),
+      }),
+    );
+  });
 });
 
 function validJobFormData(): FormData {
@@ -359,6 +415,7 @@ function validJobFormData(): FormData {
     university: "Example University",
     schoolDepartment: "Information Systems",
     url: "https://example.edu/jobs/1",
+    applicationUrl: "https://apply.example.edu/jobs/1",
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
@@ -397,6 +454,7 @@ function validJobEditFormData(): FormData {
     university: "Example University",
     schoolDepartment: "Information Systems",
     url: "https://example.edu/jobs/1",
+    applicationUrl: "https://apply.example.edu/jobs/1",
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
@@ -416,6 +474,8 @@ function initialJobEditState(): JobEditActionState {
       university: "Example University",
       schoolDepartment: "Information Systems",
       url: "https://example.edu/jobs/1",
+      applicationUrl: "https://apply.example.edu/jobs/1",
+      applicationUrlSameAsOriginal: false,
       type: ["Assistant Professor"],
       tenureTrack: "tenure_track",
       deadline: "2026-10-01",

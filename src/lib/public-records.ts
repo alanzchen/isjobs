@@ -7,6 +7,7 @@ export const publicJobEditFields = [
   "university",
   "schoolDepartment",
   "url",
+  "applicationUrl",
   "type",
   "tenureTrack",
   "deadline",
@@ -38,6 +39,7 @@ export type PublicJobRecord = {
   universityId: string | null;
   schoolDepartment: string;
   url: string;
+  applicationUrl: string;
   type: JobType[];
   tenureTrack: TenureTrack;
   deadline: string;
@@ -82,6 +84,7 @@ export function toPublicJobRecord(job: JobRecord): PublicJobRecord {
     universityId: job.universityId,
     schoolDepartment: job.schoolDepartment,
     url: job.url,
+    applicationUrl: job.applicationUrl,
     type: [...job.type],
     tenureTrack: job.tenureTrack,
     deadline: job.deadline,

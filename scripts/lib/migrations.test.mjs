@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0019"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0020"');
   });
 
   it("adds an RLS-protected public-field job edit history", async () => {
@@ -335,6 +335,36 @@ describe("migration manifest", () => {
     expect(sql.replace(/\s+/g, " ")).toContain(
       "after update of position_name, university_id, university, school_department, url, job_types, tenure_track, deadline, posted_on, region, season_id, status on public.jobs",
     );
+    expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
+    expect(sql).not.toContain("security definer");
+  });
+
+  it("adds an optional application URL to coalesced public job history", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0020_job_application_url.sql"),
+      "utf8",
+    );
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    expect(normalizedSql).toContain(
+      "add column application_url text not null default '', add constraint jobs_application_http_url_check check (application_url = '' or application_url ~* '^https?://') not valid",
+    );
+    expect(normalizedSql).toContain(
+      "validate constraint jobs_application_http_url_check",
+    );
+    expect(sql).toContain("create or replace function public.record_job_edit_history()");
+    expect(sql).toContain("if old.application_url is distinct from new.application_url then");
+    expect(sql).toContain("'field', 'applicationUrl'");
+    expect(sql).toContain("'previousValue', old.application_url");
+    expect(sql).toContain("'newValue', new.application_url");
+    expect(normalizedSql).toContain(
+      "after update of position_name, university_id, university, school_department, url, application_url, job_types, tenure_track, deadline, posted_on, region, season_id, status on public.jobs",
+    );
+    expect(sql.match(/'updated', public_changes/g)).toHaveLength(1);
     expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
     expect(sql).not.toContain("security definer");
   });

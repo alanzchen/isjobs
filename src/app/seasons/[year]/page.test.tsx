@@ -112,6 +112,7 @@ const jobs = Array.from({ length: 620 }, (_, index): PublicJobRecord => ({
   universityId: "university_1",
   schoolDepartment: "Information Systems",
   url: "https://example.edu/jobs",
+  applicationUrl: "",
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",
   deadline: "",
