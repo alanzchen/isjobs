@@ -56,8 +56,8 @@ describe("SignInMethodsManager", () => {
     renderManager({ passkeys: [personalLaptop], passwordUsername: "maya.chen" });
 
     expect(screen.getByRole("heading", { name: "Personal laptop" })).toBeInTheDocument();
-    expect(screen.getByText("Multi-device")).toBeInTheDocument();
-    expect(screen.getByText("Backed up")).toBeInTheDocument();
+    expect(screen.queryByText("Multi-device")).not.toBeInTheDocument();
+    expect(screen.queryByText("Backed up")).not.toBeInTheDocument();
     expect(screen.getByText("Created:").parentElement).toHaveTextContent("Jul 14, 2026");
     expect(screen.getByText("Last used:").parentElement).toHaveTextContent("Jul 15, 2026");
     expect(screen.getByText(/current password before adding or revoking/i)).toBeInTheDocument();

@@ -533,15 +533,7 @@ function PasskeyItem({
   return (
     <li className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h4 className="break-words font-medium">{passkey.name}</h4>
-          <Badge variant="neutral">
-            {passkey.deviceType === "multiDevice" ? "Multi-device" : "Device-bound"}
-          </Badge>
-          <Badge variant={passkey.backedUp ? "success" : "neutral"}>
-            {passkey.backedUp ? "Backed up" : "Not backed up"}
-          </Badge>
-        </div>
+        <h4 className="break-words font-medium">{passkey.name}</h4>
         <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
           <PasskeyMetadata label="Created" value={passkey.createdAt} />
           <PasskeyMetadata label="Last used" value={passkey.lastUsedAt} empty="Never" />
