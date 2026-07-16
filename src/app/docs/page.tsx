@@ -428,10 +428,10 @@ export default function DocsPage() {
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">
                       After signing in, open{" "}
                       <Link
-                        href="/dashboard/settings#sign-in-methods"
+                        href="/dashboard/settings/sign-in"
                         className="font-medium text-primary hover:underline"
                       >
-                        Dashboard → Account
+                        Dashboard → Account → Sign-in methods
                       </Link>{" "}
                       to manage your password and passkeys. Every connected method opens this same
                       account and private tracker.

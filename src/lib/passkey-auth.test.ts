@@ -218,7 +218,7 @@ describe("passkey registration", () => {
         pendingUserId,
         pendingName: "Work laptop",
         pendingAuthGeneration: 4,
-        returnTo: "/dashboard/settings?added=passkey#sign-in-methods",
+        returnTo: "/dashboard/settings/sign-in?added=passkey",
       }),
     );
   });
@@ -347,7 +347,7 @@ describe("passkey registration", () => {
       pendingUserId,
       pendingName: "Work laptop",
       pendingAuthGeneration: 4,
-      returnTo: "/dashboard/settings?added=passkey#sign-in-methods",
+      returnTo: "/dashboard/settings/sign-in?added=passkey",
       expiresAt: "2026-07-13T12:05:00.000Z",
       createdAt: "2026-07-13T12:00:00.000Z",
     });
@@ -381,7 +381,7 @@ describe("passkey registration", () => {
         "Work laptop",
       ),
     ).resolves.toEqual({
-      redirectTo: "/dashboard/settings?added=passkey#sign-in-methods",
+      redirectTo: "/dashboard/settings/sign-in?added=passkey",
     });
 
     expect(insertPasskeyCredentialForUser).toHaveBeenCalledWith({
@@ -403,7 +403,7 @@ describe("passkey registration", () => {
       pendingUserId,
       pendingName: "Work laptop",
       pendingAuthGeneration: 4,
-      returnTo: "/dashboard/settings?added=passkey#sign-in-methods",
+      returnTo: "/dashboard/settings/sign-in?added=passkey",
       expiresAt: "2026-07-13T12:05:00.000Z",
       createdAt: "2026-07-13T12:00:00.000Z",
     });
@@ -529,7 +529,7 @@ describe("passkey management authentication", () => {
       pendingUserId: userId,
       pendingName: null,
       pendingAuthGeneration: null,
-      returnTo: "/dashboard/settings#sign-in-methods",
+      returnTo: "/dashboard/settings/sign-in",
       expiresAt: "2026-07-13T12:05:00.000Z",
       createdAt: "2026-07-13T12:00:00.000Z",
     });
@@ -604,7 +604,7 @@ describe("passkey management authentication", () => {
       pendingUserId: userId,
       pendingName: null,
       pendingAuthGeneration: null,
-      returnTo: "/dashboard/settings#sign-in-methods",
+      returnTo: "/dashboard/settings/sign-in",
       expiresAt: "2026-07-13T12:05:00.000Z",
       createdAt: "2026-07-13T12:00:00.000Z",
     });

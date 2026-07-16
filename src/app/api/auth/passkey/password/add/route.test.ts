@@ -67,7 +67,7 @@ describe("add password credential route", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       added: true,
-      redirectTo: "/dashboard/settings?added=password#sign-in-methods",
+      redirectTo: "/dashboard/settings/sign-in?added=password",
     });
     expect(finishPasskeyManagementAuthentication).toHaveBeenCalledWith(
       authenticationResponse(),

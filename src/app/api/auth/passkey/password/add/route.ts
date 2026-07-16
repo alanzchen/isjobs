@@ -21,7 +21,7 @@ const requestSchema = z
   })
   .strict();
 
-const redirectTo = "/dashboard/settings?added=password#sign-in-methods";
+const redirectTo = "/dashboard/settings/sign-in?added=password";
 
 export async function POST(request: Request): Promise<Response> {
   const user = await getCurrentUser();

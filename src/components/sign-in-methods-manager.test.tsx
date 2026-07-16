@@ -264,7 +264,7 @@ describe("SignInMethodsManager", () => {
       .mockResolvedValueOnce(
         jsonResponse({
           added: true,
-          redirectTo: "/dashboard/settings?added=password#sign-in-methods",
+          redirectTo: "/dashboard/settings/sign-in?added=password",
         }),
       );
     vi.mocked(startAuthentication).mockResolvedValue({ id: "management-proof" } as never);
@@ -309,7 +309,7 @@ describe("SignInMethodsManager", () => {
     );
     await waitFor(() => {
       expect(navigation.replace).toHaveBeenCalledWith(
-        "/dashboard/settings?added=password#sign-in-methods",
+        "/dashboard/settings/sign-in?added=password",
       );
     });
     expect(navigation.refresh).toHaveBeenCalledOnce();

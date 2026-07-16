@@ -51,7 +51,7 @@ class JsonRequestError extends Error {
 
 const maximumPasskeys = 10;
 const passwordAddedDestination =
-  "/dashboard/settings?added=password#sign-in-methods";
+  "/dashboard/settings/sign-in?added=password";
 
 export function SignInMethodsManager({
   passkeys: initialPasskeys,
