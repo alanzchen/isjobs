@@ -199,6 +199,13 @@ describe("form validation", () => {
     expect(apiJobFiltersSchema.safeParse({ offset: 10001 }).success).toBe(false);
   });
 
+  it("accepts supported tenure-track job-search filters", () => {
+    expect(apiJobFiltersSchema.parse({ tracks: ["tenure_track", "unsure"] })).toMatchObject({
+      tracks: ["tenure_track", "unsure"],
+    });
+    expect(apiJobFiltersSchema.safeParse({ tracks: ["invalid"] }).success).toBe(false);
+  });
+
   it("supports a least-privilege published-job read scope", () => {
     expect(apiScopes).toEqual([
       "jobs:read",

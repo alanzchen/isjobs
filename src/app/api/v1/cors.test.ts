@@ -150,6 +150,21 @@ describe("REST API browser CORS", () => {
     expect(listApiJobs).toHaveBeenCalledWith({ limit: 50, offset: 0 });
   });
 
+  it("passes repeated tenure-track filters to public job search", async () => {
+    const response = await getJobs(
+      new Request(
+        "https://isjobs.test/api/v1/jobs?track=tenure_track&track=non_tenure_track",
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(listApiJobs).toHaveBeenCalledWith({
+      tracks: ["tenure_track", "non_tenure_track"],
+      limit: 50,
+      offset: 0,
+    });
+  });
+
   it("expires cached public jobs after an API submission", async () => {
     vi.mocked(submitJobForActor).mockResolvedValue({ id: "job_1" } as never);
 

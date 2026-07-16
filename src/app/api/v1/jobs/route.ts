@@ -14,6 +14,7 @@ export async function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     const types = [...params.getAll("type"), ...splitParameter(params.get("types"))];
+    const tracks = [...params.getAll("track"), ...splitParameter(params.get("tracks"))];
     const regions = [...params.getAll("region"), ...splitParameter(params.get("regions"))];
     const limit = params.get("limit");
     const offset = params.get("offset");
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
         ? { seasonSlug: params.get("season") ?? params.get("seasonSlug") }
         : {}),
       ...(types.length ? { types } : {}),
+      ...(tracks.length ? { tracks } : {}),
       ...(regions.length ? { regions } : {}),
       limit: limit ? Number(limit) : 50,
       offset: offset ? Number(offset) : 0,

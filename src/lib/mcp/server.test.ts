@@ -105,6 +105,7 @@ describe("IS Jobs MCP server", () => {
     ]);
     expect(tools.tools.find((tool) => tool.name === "search_jobs")?.inputSchema).toMatchObject({
       properties: {
+        tracks: expect.objectContaining({ type: "array" }),
         limit: expect.objectContaining({ default: 500, maximum: 1000 }),
         offset: expect.objectContaining({ default: 0, maximum: 10000 }),
       },
@@ -183,7 +184,11 @@ describe("IS Jobs MCP server", () => {
   it("routes tools through the authenticated user and enforces operation scopes", async () => {
     const onPublicJobsChanged = vi.fn();
     const { client } = await connectClient({ onPublicJobsChanged });
-    const searchInput = { q: "information systems", limit: 25 };
+    const searchInput = {
+      q: "information systems",
+      tracks: ["tenure_track"] as const,
+      limit: 25,
+    };
     await client.callTool({ name: "search_jobs", arguments: searchInput });
     const getJobResult = await client.callTool({
       name: "get_job",

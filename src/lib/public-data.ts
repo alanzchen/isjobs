@@ -125,6 +125,7 @@ function hasActivePublicJobFilters(
   return Boolean(
     filters.q?.trim() ||
       filters.types?.length ||
+      filters.tracks?.length ||
       filters.regions?.length ||
       filters.offset,
   );

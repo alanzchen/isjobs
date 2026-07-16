@@ -62,9 +62,13 @@ describe("job read service", () => {
   it("searches published jobs while preserving source URLs and adding site links", async () => {
     mocks.listPublishedJobs.mockResolvedValue([makeJob()]);
 
-    const [job] = await listApiJobs({ q: "assistant", limit: 1 });
+    const [job] = await listApiJobs({ q: "assistant", tracks: ["tenure_track"], limit: 1 });
 
-    expect(mocks.listPublishedJobs).toHaveBeenCalledWith({ q: "assistant", limit: 1 });
+    expect(mocks.listPublishedJobs).toHaveBeenCalledWith({
+      q: "assistant",
+      tracks: ["tenure_track"],
+      limit: 1,
+    });
     expect(job).toMatchObject({
       url: "https://example.edu/jobs/1",
       postedOn: "2026-04-15",

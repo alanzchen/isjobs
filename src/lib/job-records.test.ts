@@ -19,6 +19,7 @@ const jobs: JobRecord[] = [
     university: "European Business School",
     region: "Europe",
     type: ["Teaching Faculty"],
+    tenureTrack: "non_tenure_track",
   }),
   makeJob({
     id: "job_2025",
@@ -43,14 +44,23 @@ describe("public job records", () => {
     ]);
   });
 
-  it("filters season-scoped jobs by derived region and job type", () => {
+  it("filters season-scoped jobs by derived region, job type, and track", () => {
     expect(
       filterPublishedJobs(jobs, {
         seasonSlug: "2026",
         regions: ["Europe"],
         types: ["Teaching Faculty"],
+        tracks: ["non_tenure_track"],
       }).map((job) => job.id),
     ).toEqual(["job_2026_eu"]);
+    expect(
+      filterPublishedJobs(jobs, {
+        seasonSlug: "2026",
+        regions: ["Europe"],
+        types: ["Teaching Faculty"],
+        tracks: ["tenure_track"],
+      }),
+    ).toEqual([]);
   });
 
   it("sorts filtered sample records before callers apply pagination", () => {

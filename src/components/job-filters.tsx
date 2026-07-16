@@ -7,7 +7,7 @@ import { SlidersHorizontal, Search, Trash2 } from "lucide-react";
 import { deleteSavedJobFilterAction, saveJobFilterAction } from "@/app/actions/job-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { jobTypes, regions } from "@/lib/domain-values";
+import { jobTypes, regions, tenureTracks } from "@/lib/domain-values";
 import type { SavedJobFilterRecord } from "@/lib/db/types";
 import {
   buildJobFilterHref,
@@ -19,10 +19,12 @@ import {
   publicJobsDefaultSort,
   type JobSort,
 } from "@/lib/job-sort";
+import { titleize } from "@/lib/utils";
 
 export function JobFilters({
   q,
   types,
+  tracks,
   regions: selectedRegions,
   savedFilters = [],
   canSave = false,
@@ -31,6 +33,7 @@ export function JobFilters({
 }: {
   q?: string;
   types?: NormalizedJobFilters["types"];
+  tracks?: NormalizedJobFilters["tracks"];
   regions?: NormalizedJobFilters["regions"];
   savedFilters?: SavedJobFilterRecord[];
   canSave?: boolean;
@@ -41,9 +44,14 @@ export function JobFilters({
   const filters = {
     q: q ?? "",
     types: types ?? [],
+    tracks: tracks ?? [],
     regions: selectedRegions ?? [],
   };
-  const activeCount = filters.types.length + filters.regions.length + (filters.q.trim() ? 1 : 0);
+  const activeCount =
+    filters.types.length +
+    filters.tracks.length +
+    filters.regions.length +
+    (filters.q.trim() ? 1 : 0);
   const defaultName = generateJobFilterName(filters);
   const appliedFilterHref = buildJobFilterHref(filters, basePath, sort);
 
@@ -81,6 +89,9 @@ export function JobFilters({
             {types?.map((jobType) => (
               <input key={jobType} type="hidden" name="type" value={jobType} />
             ))}
+            {tracks?.map((track) => (
+              <input key={track} type="hidden" name="track" value={track} />
+            ))}
             {selectedRegions?.map((jobRegion) => (
               <input key={jobRegion} type="hidden" name="region" value={jobRegion} />
             ))}
@@ -116,7 +127,7 @@ export function JobFilters({
             </div>
             <Button type="submit" className="w-full lg:w-auto">Show results</Button>
           </div>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-3 lg:grid-cols-3">
             <FilterGroup title="Types">
               {jobTypes.map((jobType) => (
                 <CheckboxOption
@@ -124,6 +135,17 @@ export function JobFilters({
                   name="type"
                   value={jobType}
                   defaultChecked={filters.types.includes(jobType)}
+                />
+              ))}
+            </FilterGroup>
+            <FilterGroup title="Track">
+              {tenureTracks.map((track) => (
+                <CheckboxOption
+                  key={track}
+                  name="track"
+                  value={track}
+                  label={titleize(track)}
+                  defaultChecked={filters.tracks.includes(track)}
                 />
               ))}
             </FilterGroup>
@@ -157,10 +179,12 @@ function FilterGroup({ title, children }: { title: string; children: React.React
 function CheckboxOption({
   name,
   value,
+  label = value,
   defaultChecked,
 }: {
-  name: "type" | "region";
+  name: "type" | "track" | "region";
   value: string;
+  label?: string;
   defaultChecked: boolean;
 }) {
   return (
@@ -172,7 +196,7 @@ function CheckboxOption({
         defaultChecked={defaultChecked}
         className="h-4 w-4 rounded border-input"
       />
-      <span>{value}</span>
+      <span>{label}</span>
     </label>
   );
 }
@@ -199,6 +223,7 @@ function SavedFilters({
               {
                 q: filter.q,
                 types: filter.types,
+                tracks: filter.tracks,
                 regions: filter.regions,
               },
               basePath,
@@ -239,6 +264,7 @@ function ActivePreview({
   const labels = [
     filters.q.trim() ? `Search: ${filters.q.trim()}` : "",
     ...filters.types,
+    ...filters.tracks.map(titleize),
     ...filters.regions,
   ].filter(Boolean);
 
@@ -254,7 +280,15 @@ function ActivePreview({
         </span>
       ))}
       <Button asChild variant="ghost" size="sm" className="h-7 px-2">
-        <Link href={buildJobFilterHref({ q: "", types: [], regions: [] }, basePath, sort)}>Clear</Link>
+        <Link
+          href={buildJobFilterHref(
+            { q: "", types: [], tracks: [], regions: [] },
+            basePath,
+            sort,
+          )}
+        >
+          Clear
+        </Link>
       </Button>
     </div>
   );

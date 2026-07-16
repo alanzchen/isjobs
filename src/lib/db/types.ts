@@ -211,6 +211,7 @@ export type SavedJobFilterRecord = {
   name: string;
   q: string;
   types: JobType[];
+  tracks: TenureTrack[];
   regions: Region[];
   createdAt: string;
   updatedAt: string;

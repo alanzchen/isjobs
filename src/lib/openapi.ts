@@ -93,7 +93,7 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.3.0",
+      version: "1.4.0",
       description:
         "Search and read the published Information Systems jobs database, submit and correct jobs, and manage a private job-market application tracker. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
@@ -110,7 +110,7 @@ export function getOpenApiDocument() {
         get: {
           operationId: "listJobs",
           summary: "List published jobs",
-          description: "Returns published jobs. Results can be filtered by season, text, job type, and region.",
+          description: "Returns published jobs. Results can be filtered by season, text, job type, tenure track, and region.",
           tags: ["Jobs"],
           security: [],
           parameters: [
@@ -127,6 +127,10 @@ export function getOpenApiDocument() {
             queryParameter("type", "Job types to include. Repeat the parameter to select multiple values.", {
               type: "array",
               items: schemaRef("JobType"),
+            }),
+            queryParameter("track", "Tenure tracks to include. Repeat the parameter to select multiple values.", {
+              type: "array",
+              items: schemaRef("TenureTrack"),
             }),
             queryParameter("region", "Regions to include. Repeat the parameter to select multiple values.", {
               type: "array",

@@ -15,6 +15,7 @@ import {
   type JobStatus,
   type JobType,
   type Region,
+  type TenureTrack,
   type TrackerTitlePreference,
   type TrackerApplicationPatch,
   type TrackerEventInput,
@@ -208,6 +209,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
   const seasonSlug = filters.seasonSlug?.trim() || null;
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
+  const tracks = filters.tracks ?? [];
   const regions = filters.regions ?? [];
   const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
   const rows = await sql`
@@ -251,6 +253,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
         ) @@ websearch_to_tsquery('english', ${query})
       )
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
+      and (${tracks.length} = 0 or jobs.tenure_track = any(${tracks}::text[]))
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
     order by ${orderBy}
     limit ${limit}
@@ -292,6 +295,7 @@ export async function listPublishedJobsPageForSeason(
   const normalizedSeasonSlug = seasonSlug.trim() || null;
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
+  const tracks = filters.tracks ?? [];
   const regions = filters.regions ?? [];
   const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
   const [countRows, rows] = await Promise.all([
@@ -316,6 +320,7 @@ export async function listPublishedJobsPageForSeason(
           ) @@ websearch_to_tsquery('english', ${query})
         )
         and (${types.length} = 0 or jobs.job_types && ${types}::text[])
+        and (${tracks.length} = 0 or jobs.tenure_track = any(${tracks}::text[]))
         and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
     `,
     sql`
@@ -359,6 +364,7 @@ export async function listPublishedJobsPageForSeason(
           ) @@ websearch_to_tsquery('english', ${query})
         )
         and (${types.length} = 0 or jobs.job_types && ${types}::text[])
+        and (${tracks.length} = 0 or jobs.tenure_track = any(${tracks}::text[]))
         and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
       order by ${orderBy}
       limit ${publicJobsPageSize}
@@ -2635,18 +2641,20 @@ export async function insertSavedJobFilter({
   name,
   q,
   types,
+  tracks,
   regions,
 }: {
   userId: string;
   name: string;
   q: string;
   types: JobType[];
+  tracks: TenureTrack[];
   regions: Region[];
 }): Promise<SavedJobFilterRecord> {
   const sql = getSql();
   const rows = await sql`
-    insert into saved_job_filters (user_id, name, query, job_types, regions)
-    values (${userId}, ${name}, ${q}, ${types}, ${regions})
+    insert into saved_job_filters (user_id, name, query, job_types, tenure_tracks, regions)
+    values (${userId}, ${name}, ${q}, ${types}, ${tracks}, ${regions})
     returning *
   `;
   return mapSavedJobFilter(rows[0]);
@@ -3680,6 +3688,7 @@ function mapSavedJobFilter(row: Record<string, unknown>): SavedJobFilterRecord {
     name: String(row.name),
     q: String(row.query ?? ""),
     types: (row.job_types ?? []) as JobType[],
+    tracks: (row.tenure_tracks ?? []) as TenureTrack[],
     regions: (row.regions ?? []) as Region[],
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),

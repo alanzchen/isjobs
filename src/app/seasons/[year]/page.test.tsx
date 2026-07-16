@@ -160,6 +160,7 @@ describe("SeasonPage", () => {
     const filters = {
       q: "",
       types: [],
+      tracks: [],
       regions: [],
     };
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -268,7 +269,7 @@ describe("SeasonPage", () => {
       }),
     );
 
-    const filters = { q: "", types: [], regions: ["Europe"] };
+    const filters = { q: "", types: [], tracks: [], regions: ["Europe"] };
     const sort = { key: "posted", direction: "asc" };
     expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith(
       "2026",

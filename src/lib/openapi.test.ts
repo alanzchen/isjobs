@@ -44,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.3.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.4.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -549,6 +549,16 @@ describe("OpenAPI document", () => {
           maximum: 10000,
           default: 0,
         },
+      }),
+    );
+    expect(operation.parameters).toContainEqual(
+      expect.objectContaining({
+        name: "track",
+        in: "query",
+        schema: expect.objectContaining({
+          type: "array",
+          items: { $ref: "#/components/schemas/TenureTrack" },
+        }),
       }),
     );
   });

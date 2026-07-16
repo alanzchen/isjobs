@@ -14,6 +14,7 @@ export async function saveJobFilterAction(formData: FormData): Promise<void> {
   const filters = normalizeJobFilters({
     q: String(formData.get("q") ?? ""),
     type: formData.getAll("type").map(String),
+    track: formData.getAll("track").map(String),
     region: formData.getAll("region").map(String),
   });
   const sort = normalizeJobSort({
@@ -30,6 +31,7 @@ export async function saveJobFilterAction(formData: FormData): Promise<void> {
     name: name.slice(0, 80),
     q: filters.q,
     types: filters.types,
+    tracks: filters.tracks,
     regions: filters.regions,
   });
   revalidatePath(basePath);

@@ -30,6 +30,7 @@ describe("saveJobFilterAction", () => {
     const formData = new FormData();
     formData.set("basePath", "/seasons/2026");
     formData.set("q", "systems");
+    formData.append("track", "tenure_track");
     formData.append("region", "Europe");
     formData.set("sort", "posted");
     formData.set("direction", "asc");
@@ -42,11 +43,12 @@ describe("saveJobFilterAction", () => {
       name: "European systems jobs",
       q: "systems",
       types: [],
+      tracks: ["tenure_track"],
       regions: ["Europe"],
     });
     expect(revalidatePath).toHaveBeenCalledWith("/seasons/2026");
     expect(redirect).toHaveBeenCalledWith(
-      "/seasons/2026?q=systems&region=Europe&sort=posted&direction=asc",
+      "/seasons/2026?q=systems&track=tenure_track&region=Europe&sort=posted&direction=asc",
     );
   });
 });

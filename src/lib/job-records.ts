@@ -1,5 +1,5 @@
 import type { JobRecord } from "@/lib/db/types";
-import type { JobType, Region } from "@/lib/domain";
+import type { JobType, Region, TenureTrack } from "@/lib/domain";
 import {
   publicJobsDefaultSort,
   sortJobsByDate,
@@ -10,6 +10,7 @@ import type { PublicJobRecord } from "@/lib/public-records";
 export type PublicJobFilters = {
   q?: string;
   types?: JobType[];
+  tracks?: TenureTrack[];
   regions?: Region[];
   seasonSlug?: string;
   sort?: JobSort;
@@ -34,6 +35,7 @@ export function filterPublishedJobs(
 ): JobRecord[] {
   const query = filters.q?.trim().toLowerCase();
   const selectedTypes = filters.types ?? [];
+  const selectedTracks = filters.tracks ?? [];
   const selectedRegions = filters.regions ?? [];
 
   const matchingJobs = jobs.filter((job) => {
@@ -44,6 +46,9 @@ export function filterPublishedJobs(
       return false;
     }
     if (selectedTypes.length > 0 && !job.type.some((type) => selectedTypes.includes(type))) {
+      return false;
+    }
+    if (selectedTracks.length > 0 && !selectedTracks.includes(job.tenureTrack)) {
       return false;
     }
     if (selectedRegions.length > 0 && !selectedRegions.includes(job.region)) {

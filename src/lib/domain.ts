@@ -171,6 +171,7 @@ export const apiJobFiltersSchema = z.object({
     .regex(seasonSlugPattern, "Season must be a four-digit starting year")
     .optional(),
   types: z.array(z.enum(jobTypes)).max(jobTypes.length).optional(),
+  tracks: z.array(z.enum(tenureTracks)).max(tenureTracks.length).optional(),
   regions: z.array(z.enum(regions)).max(regions.length).optional(),
   limit: z.number().int().min(1).max(1000).optional(),
   offset: z.number().int().min(0).max(10000).optional(),
