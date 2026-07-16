@@ -55,6 +55,7 @@ describe("/api/v1/jobs/{slug}", () => {
     mocks.getApiJobBySlug.mockResolvedValue({
       id: "job_1",
       slug: "assistant-professor-job-1",
+      applicationUrl: "https://apply.example.edu/jobs/1",
       status: "published",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
       editHistory: [
@@ -68,6 +69,7 @@ describe("/api/v1/jobs/{slug}", () => {
     mocks.updateJobForActor.mockResolvedValue({
       id: "job_1",
       slug: "assistant-professor-job-1",
+      applicationUrl: "",
       deadline: "2026-11-01",
       status: "published",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
@@ -100,6 +102,7 @@ describe("/api/v1/jobs/{slug}", () => {
     await expect(response.json()).resolves.toEqual({
       job: expect.objectContaining({
         id: "job_1",
+        applicationUrl: "https://apply.example.edu/jobs/1",
         permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
         editHistory: [expect.objectContaining({ kind: "published" })],
       }),
@@ -135,7 +138,7 @@ describe("/api/v1/jobs/{slug}", () => {
   });
 
   it("updates a job with bearer scope and expires public caches", async () => {
-    const patch = { deadline: "2026-11-01" };
+    const patch = { applicationUrl: "", deadline: "2026-11-01" };
     const response = await PATCH(
       new Request("https://isjobs.test/api/v1/jobs/assistant-professor-job-1", {
         method: "PATCH",
@@ -156,6 +159,7 @@ describe("/api/v1/jobs/{slug}", () => {
     await expect(response.json()).resolves.toEqual({
       job: expect.objectContaining({
         id: "job_1",
+        applicationUrl: "",
         deadline: "2026-11-01",
         editHistory: [expect.objectContaining({ kind: "updated" })],
       }),

@@ -62,13 +62,18 @@ describe("IS Jobs MCP server", () => {
     vi.clearAllMocks();
     vi.mocked(getApiJobBySlug).mockResolvedValue({
       id: "job_1",
+      applicationUrl: "https://apply.example.edu/jobs/1",
       editHistory: [{ kind: "published", editedAt: "2026-07-01T00:00:00.000Z", changes: [] }],
     } as never);
     vi.mocked(listApiJobs).mockResolvedValue([] as never);
-    vi.mocked(submitJobForActor).mockResolvedValue({ id: "job_1" } as never);
+    vi.mocked(submitJobForActor).mockResolvedValue({
+      id: "job_1",
+      applicationUrl: "https://apply.example.edu/jobs/1",
+    } as never);
     vi.mocked(updateJobForActor).mockResolvedValue({
       id: "job_1",
       slug: "assistant-professor-example-university-job-1",
+      applicationUrl: "",
       editHistory: [{ kind: "updated", editedAt: "2026-07-02T00:00:00.000Z", changes: [] }],
     } as never);
     vi.mocked(listTrackerApplications).mockResolvedValue([] as never);
@@ -129,9 +134,16 @@ describe("IS Jobs MCP server", () => {
       "published immediately",
     );
     expect(submitJobTool?.inputSchema).toMatchObject({
-      properties: { postedOn: expect.any(Object) },
+      properties: {
+        applicationUrl: expect.objectContaining({
+          default: "",
+          description: expect.stringContaining("Direct application URL"),
+        }),
+        postedOn: expect.any(Object),
+      },
     });
     expect(submitJobTool?.inputSchema.required).not.toContain("postedOn");
+    expect(submitJobTool?.inputSchema.required).not.toContain("applicationUrl");
     expect(getJobTool?.description).toContain("edit history");
     expect(updateJobTool?.description).toContain("jobs:edit");
     expect(updateJobTool?.description).toContain("moderator authority");
@@ -141,6 +153,9 @@ describe("IS Jobs MCP server", () => {
       minProperties: 2,
       properties: {
         slug: expect.any(Object),
+        applicationUrl: expect.objectContaining({
+          description: expect.stringContaining("clear"),
+        }),
         deadline: expect.any(Object),
         postedOn: expect.any(Object),
         seasonId: expect.objectContaining({ format: "uuid" }),
@@ -195,6 +210,7 @@ describe("IS Jobs MCP server", () => {
         positionName: "Assistant Professor",
         university: "Example University",
         url: "https://example.edu/jobs/1",
+        applicationUrl: "https://apply.example.edu/jobs/1",
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         postedOn: "2026-04-15",
@@ -205,6 +221,7 @@ describe("IS Jobs MCP server", () => {
       name: "update_job",
       arguments: {
         slug: "assistant-professor-example-university-job-1",
+        applicationUrl: "",
         deadline: "2026-11-01",
         postedOn: "2026-04-20",
       },
@@ -249,6 +266,7 @@ describe("IS Jobs MCP server", () => {
     );
     expect(getJobResult.structuredContent).toEqual({
       result: expect.objectContaining({
+        applicationUrl: "https://apply.example.edu/jobs/1",
         editHistory: [
           expect.objectContaining({ kind: "published", changes: [] }),
         ],
@@ -258,16 +276,18 @@ describe("IS Jobs MCP server", () => {
       user,
       expect.objectContaining({
         positionName: "Assistant Professor",
+        applicationUrl: "https://apply.example.edu/jobs/1",
         postedOn: "2026-04-15",
       }),
     );
     expect(updateJobForActor).toHaveBeenCalledWith(
       user,
       "assistant-professor-example-university-job-1",
-      { deadline: "2026-11-01", postedOn: "2026-04-20" },
+      { applicationUrl: "", deadline: "2026-11-01", postedOn: "2026-04-20" },
     );
     expect(updateJobResult.structuredContent).toEqual({
       result: expect.objectContaining({
+        applicationUrl: "",
         editHistory: [expect.objectContaining({ kind: "updated" })],
       }),
     });
@@ -446,6 +466,7 @@ describe("IS Jobs MCP server", () => {
       positionName: "Assistant Professor",
       university: "Example University",
       url: "https://example.edu/jobs/1",
+      applicationUrl: "https://apply.example.edu/jobs/1",
       postedOn: "2026-04-15",
       permalink: "https://isjobs.test/jobs/assistant-professor-example-university-job-1",
       seasonName: "2026-27",
@@ -478,6 +499,7 @@ describe("IS Jobs MCP server", () => {
       text: "The complete result is available in structuredContent.",
     });
     expect(JSON.stringify(result)).toContain("https://example.edu/jobs/1");
+    expect(JSON.stringify(result)).toContain("https://apply.example.edu/jobs/1");
     expect(JSON.stringify(result)).toContain('"postedOn":"2026-04-15"');
   });
 

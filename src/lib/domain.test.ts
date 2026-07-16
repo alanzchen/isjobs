@@ -232,6 +232,28 @@ describe("form validation", () => {
     },
   );
 
+  it("accepts an optional HTTP application URL and rejects unsafe schemes", () => {
+    const input = {
+      positionName: "Assistant Professor",
+      university: "Example University",
+      url: "https://example.edu/job",
+      type: ["Assistant Professor"],
+      tenureTrack: "tenure_track",
+      region: "North America",
+    } as const;
+
+    expect(jobSubmissionSchema.parse(input).applicationUrl).toBe("");
+    expect(
+      jobSubmissionSchema.parse({
+        ...input,
+        applicationUrl: "https://apply.example.edu/job",
+      }).applicationUrl,
+    ).toBe("https://apply.example.edu/job");
+    expect(
+      jobSubmissionSchema.safeParse({ ...input, applicationUrl: "javascript:alert(1)" }).success,
+    ).toBe(false);
+  });
+
   it("rejects malformed IDs and impossible calendar dates", () => {
     expect(
       applicationSchema.safeParse({
@@ -292,6 +314,7 @@ describe("form validation", () => {
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.postedOn).toBe("2026-07-15");
+      expect(result.data.applicationUrl).toBe("");
     }
   });
 
@@ -349,6 +372,10 @@ describe("form validation", () => {
       }).success,
     ).toBe(false);
     expect(jobEditPatchSchema.safeParse({ universityId: "" }).success).toBe(false);
+    expect(jobEditPatchSchema.parse({ applicationUrl: "" })).toEqual({ applicationUrl: "" });
+    expect(
+      jobEditPatchSchema.safeParse({ applicationUrl: "ftp://example.edu/apply" }).success,
+    ).toBe(false);
   });
 
   it("requires exactly one tracker opportunity source", () => {

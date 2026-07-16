@@ -5,6 +5,8 @@ export type JobSubmissionValues = {
   university: string;
   schoolDepartment: string;
   url: string;
+  applicationUrl: string;
+  applicationUrlSameAsOriginal: boolean;
   type: JobType[];
   tenureTrack: TenureTrack;
   deadline: string;
@@ -32,6 +34,8 @@ export const initialJobSubmissionActionState: JobSubmissionActionState = {
     university: "",
     schoolDepartment: "",
     url: "",
+    applicationUrl: "",
+    applicationUrlSameAsOriginal: false,
     type: [],
     tenureTrack: "tenure_track",
     deadline: "",

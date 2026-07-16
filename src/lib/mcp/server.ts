@@ -135,7 +135,7 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.3.0",
+    version: "1.4.0",
     description:
       "Search and read the published IS Jobs database, submit jobs, update jobs within the authenticated user's moderation authority, and manage their private tracker.",
   });

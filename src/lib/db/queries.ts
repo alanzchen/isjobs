@@ -221,6 +221,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       jobs.university,
       jobs.school_department,
       jobs.url,
+      jobs.application_url,
       jobs.job_types,
       jobs.tenure_track,
       jobs.deadline,
@@ -332,6 +333,7 @@ export async function listPublishedJobsPageForSeason(
         jobs.university,
         jobs.school_department,
         jobs.url,
+        jobs.application_url,
         jobs.job_types,
         jobs.tenure_track,
         jobs.deadline,
@@ -525,6 +527,7 @@ export async function listModerationJobs(
         or coalesce(universities.name, jobs.university) ilike ${query ? `%${query}%` : null}
         or jobs.school_department ilike ${query ? `%${query}%` : null}
         or jobs.url ilike ${query ? `%${query}%` : null}
+        or jobs.application_url ilike ${query ? `%${query}%` : null}
       )
       and (${seasonSlug}::text is null or seasons.slug = ${seasonSlug})
       and (
@@ -642,6 +645,7 @@ async function getPublishedJobBySlugFromDb(
       jobs.university,
       jobs.school_department,
       jobs.url,
+      jobs.application_url,
       jobs.job_types,
       jobs.tenure_track,
       jobs.deadline,
@@ -736,6 +740,7 @@ export async function insertJobSubmission(job: JobSubmissionResult): Promise<Job
         university,
         school_department,
         url,
+        application_url,
         canonical_url,
         job_types,
         tenure_track,
@@ -757,6 +762,7 @@ export async function insertJobSubmission(job: JobSubmissionResult): Promise<Job
         ${job.university},
         ${job.schoolDepartment},
         ${job.url},
+        ${job.applicationUrl},
         ${canonicalizeUrl(job.url)},
         ${job.type},
         ${job.tenureTrack},
@@ -978,6 +984,7 @@ export async function updateJobByModerator({
         : input.university ?? String(target.university),
       schoolDepartment: input.schoolDepartment ?? String(target.school_department ?? ""),
       url: input.url ?? String(target.url),
+      applicationUrl: input.applicationUrl ?? String(target.application_url ?? ""),
       type: input.type ?? (target.job_types as JobEditInput["type"]),
       tenureTrack:
         input.tenureTrack ?? (target.tenure_track as JobEditInput["tenureTrack"]),
@@ -1036,6 +1043,7 @@ export async function updateJobByModerator({
       currentUniversity === nextInput.university ? null : "university",
       String(target.school_department ?? "") === nextInput.schoolDepartment ? null : "schoolDepartment",
       String(target.url) === nextInput.url ? null : "url",
+      String(target.application_url ?? "") === nextInput.applicationUrl ? null : "applicationUrl",
       JSON.stringify(target.job_types ?? []) === JSON.stringify(nextInput.type) ? null : "type",
       target.tenure_track === nextInput.tenureTrack ? null : "tenureTrack",
       asDate(target.deadline) === nextInput.deadline ? null : "deadline",
@@ -1053,6 +1061,7 @@ export async function updateJobByModerator({
           university = ${nextInput.university},
           school_department = ${nextInput.schoolDepartment},
           url = ${nextInput.url},
+          application_url = ${nextInput.applicationUrl},
           canonical_url = ${canonicalUrl},
           job_types = ${nextInput.type},
           tenure_track = ${nextInput.tenureTrack},
@@ -3504,6 +3513,7 @@ function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
     universityId: row.university_id ? String(row.university_id) : null,
     schoolDepartment: String(row.school_department ?? ""),
     url: String(row.url),
+    applicationUrl: String(row.application_url ?? ""),
     type: (row.job_types ?? []) as PublicJobRecord["type"],
     tenureTrack: row.tenure_track as PublicJobRecord["tenureTrack"],
     deadline: asDate(row.deadline),
@@ -3599,6 +3609,7 @@ function mapJob(row: Record<string, unknown>): JobRecord {
     universityId: row.university_id ? String(row.university_id) : null,
     schoolDepartment: String(row.school_department ?? ""),
     url: String(row.url),
+    applicationUrl: String(row.application_url ?? ""),
     canonicalUrl: String(row.canonical_url),
     type: (row.job_types ?? []) as JobRecord["type"],
     tenureTrack: row.tenure_track as JobRecord["tenureTrack"],

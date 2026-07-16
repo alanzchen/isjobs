@@ -67,6 +67,7 @@ const datedJob: JobRecord = {
   universityId: "university_1",
   schoolDepartment: "Information Systems",
   url: "https://example.edu/jobs/dated",
+  applicationUrl: "",
   canonicalUrl: "https://example.edu/jobs/dated",
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",

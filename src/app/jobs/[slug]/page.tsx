@@ -22,7 +22,8 @@ const jobEditFieldLabels: Record<PublicJobEditField, string> = {
   positionName: "Position",
   university: "University",
   schoolDepartment: "School or department",
-  url: "Posting URL",
+  url: "Original post URL",
+  applicationUrl: "Application URL",
   type: "Type",
   tenureTrack: "Track",
   deadline: "Deadline",
@@ -82,14 +83,27 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
             <Suspense fallback={<JobTrackerButtonFallback />}>
               <PersonalizedJobTrackerButton jobId={job.id} jobSlug={job.slug} />
             </Suspense>
+            {job.applicationUrl ? (
+              <Button asChild className="w-full sm:w-auto">
+                <a
+                  href={job.applicationUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Apply for this job (opens in a new tab)"
+                >
+                  Apply<span className="sr-only"> (opens in a new tab)</span>{" "}
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              </Button>
+            ) : null}
             <Button asChild variant="outline" className="w-full sm:w-auto">
               <a
                 href={job.url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Open posting (opens in a new tab)"
+                aria-label="Open original post (opens in a new tab)"
               >
-                Open posting<span className="sr-only"> (opens in a new tab)</span>{" "}
+                Original post<span className="sr-only"> (opens in a new tab)</span>{" "}
                 <ExternalLink className="h-4 w-4" />
               </a>
             </Button>

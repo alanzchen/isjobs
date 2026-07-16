@@ -24,6 +24,7 @@ describe("public record boundaries", () => {
       universityId: "university_1",
       schoolDepartment: "Information Systems",
       url: "https://example.edu/jobs/1",
+      applicationUrl: "https://apply.example.edu/jobs/1",
       type: ["Assistant Professor"],
       tenureTrack: "tenure_track",
       deadline: "2026-10-01",
@@ -38,6 +39,7 @@ describe("public record boundaries", () => {
     expect(result).not.toHaveProperty("approvedBy");
     expect(result).not.toHaveProperty("canonicalUrl");
     expect(result).not.toHaveProperty("status");
+    expect(publicJobEditFields).toContain("applicationUrl");
   });
 
   it("allowlists a display name for credited contributions", () => {
@@ -125,6 +127,7 @@ function makeJob(overrides: Partial<JobRecord> = {}): JobRecord {
     universityId: "university_1",
     schoolDepartment: "Information Systems",
     url: "https://example.edu/jobs/1",
+    applicationUrl: "https://apply.example.edu/jobs/1",
     canonicalUrl: "https://example.edu/jobs/1",
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
