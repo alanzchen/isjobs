@@ -100,6 +100,22 @@ describe("migration manifest", () => {
     expect(sql).toContain("validate constraint seasons_slug_start_year_check");
   });
 
+  it("adds a constrained job-first tracker title preference", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0014_tracker_title_preference.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("add column tracker_title_preference text not null default 'job'");
+    expect(sql).toContain("add constraint users_tracker_title_preference_check");
+    expect(sql).toContain("check (tracker_title_preference in ('job', 'university')) not valid");
+    expect(sql).toContain("validate constraint users_tracker_title_preference_check");
+  });
+
   it("locks down every public table behind non-forced RLS", async () => {
     const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
     const migrationsDirectory = path.join(projectRoot, "src/lib/db/migrations");
@@ -148,7 +164,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0013"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0014"');
   });
 
   it("adds an RLS-protected public-field job edit history", async () => {

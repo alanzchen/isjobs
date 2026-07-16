@@ -5,8 +5,12 @@ import { GripVertical } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/select";
 import type { ApplicationRecord } from "@/lib/db/types";
-import { applicationStatuses, type ApplicationStatus } from "@/lib/domain-values";
-import { getApplicationOrganization, getApplicationTitle } from "@/lib/tracker-board";
+import {
+  applicationStatuses,
+  type ApplicationStatus,
+  type TrackerTitlePreference,
+} from "@/lib/domain-values";
+import { getApplicationDisplayTitles } from "@/lib/tracker-board";
 import { cn, formatDate, titleize } from "@/lib/utils";
 
 export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function TrackerCard({
@@ -15,8 +19,12 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
   isDragging = false,
   onStatusChange,
   statusDisabled = false,
+  titlePreference,
 }, ref) {
-  const title = getApplicationTitle(application);
+  const { primaryTitle, secondaryTitle } = getApplicationDisplayTitles(
+    application,
+    titlePreference,
+  );
   return (
     <div
       ref={ref}
@@ -32,17 +40,17 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
             href={`/dashboard/tracker/${application.id}`}
             className="line-clamp-2 text-sm font-semibold leading-snug hover:underline"
           >
-            {title}
+            {primaryTitle}
           </Link>
           <p className="mt-1 truncate text-xs text-muted-foreground">
-            {getApplicationOrganization(application)}
+            {secondaryTitle}
           </p>
         </div>
         {dragHandleRef ? (
           <button
             ref={(element) => dragHandleRef(element)}
             type="button"
-            aria-label={`Move ${title}`}
+            aria-label={`Move ${primaryTitle}`}
             className="inline-flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
           >
             <GripVertical className="h-4 w-4" />
@@ -73,7 +81,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
       {onStatusChange ? (
         <div className="mt-3 border-t pt-3">
           <label htmlFor={`tracker-status-${application.id}`} className="sr-only">
-            Change status for {title}
+            Change status for {primaryTitle}
           </label>
           <Select
             id={`tracker-status-${application.id}`}
@@ -100,4 +108,5 @@ type TrackerCardProps = {
   isDragging?: boolean;
   onStatusChange?: (status: ApplicationStatus) => void;
   statusDisabled?: boolean;
+  titlePreference: TrackerTitlePreference;
 };

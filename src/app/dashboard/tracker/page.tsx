@@ -3,12 +3,18 @@ import Link from "next/link";
 import { Database, Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 
-import { moveApplicationStatusAction } from "@/app/actions/applications";
+import {
+  moveApplicationStatusAction,
+  updateTrackerTitlePreferenceAction,
+} from "@/app/actions/applications";
 import { CollectionPagination } from "@/components/collection-pagination";
 import { TrackerView } from "@/components/tracker-view";
 import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
-import { listApplicationsForUser } from "@/lib/db/queries";
+import {
+  getTrackerTitlePreferenceForUser,
+  listApplicationsForUser,
+} from "@/lib/db/queries";
 import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
 
 export const metadata: Metadata = {
@@ -27,11 +33,14 @@ export default async function TrackerPage({
   const user = await requirePageUser("/dashboard/tracker");
   const page = normalizeJobPage((await searchParams).page);
   if (page > maximumCollectionPage) notFound();
-  const pageRows = await listApplicationsForUser(user.id, {
-    notesPreviewLength: 500,
-    limit: trackerPageSize + 1,
-    offset: (page - 1) * trackerPageSize,
-  });
+  const [pageRows, initialTitlePreference] = await Promise.all([
+    listApplicationsForUser(user.id, {
+      notesPreviewLength: 500,
+      limit: trackerPageSize + 1,
+      offset: (page - 1) * trackerPageSize,
+    }),
+    getTrackerTitlePreferenceForUser(user.id),
+  ]);
   const hasNextPage = pageRows.length > trackerPageSize;
   const applications = pageRows.slice(0, trackerPageSize);
   if (page > 1 && applications.length === 0) notFound();
@@ -61,7 +70,12 @@ export default async function TrackerPage({
         </div>
       </div>
 
-      <TrackerView applications={applications} onMoveStatus={moveApplicationStatusAction} />
+      <TrackerView
+        applications={applications}
+        initialTitlePreference={initialTitlePreference}
+        onMoveStatus={moveApplicationStatusAction}
+        onTitlePreferenceChange={updateTrackerTitlePreferenceAction}
+      />
       <CollectionPagination
         basePath="/dashboard/tracker"
         currentPage={page}

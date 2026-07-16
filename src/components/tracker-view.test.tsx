@@ -88,26 +88,51 @@ const applications: ApplicationRecord[] = [
 ];
 
 const successfulMove = vi.fn(async () => ({ ok: true as const }));
+const successfulTitlePreferenceChange = vi.fn(async () => ({ ok: true as const }));
+
+function trackerViewElement(
+  overrides: Partial<Parameters<typeof TrackerView>[0]> = {},
+) {
+  return (
+    <TrackerView
+      applications={applications}
+      initialTitlePreference="job"
+      onMoveStatus={successfulMove}
+      onTitlePreferenceChange={successfulTitlePreferenceChange}
+      {...overrides}
+    />
+  );
+}
 
 describe("TrackerView", () => {
   beforeEach(() => {
     dndKit.mountCount = 0;
     dndKit.providerProps.length = 0;
     successfulMove.mockClear();
+    successfulTitlePreferenceChange.mockClear();
   });
 
   it("renders the lightweight table by default without loading drag and drop", () => {
-    render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
+    render(trackerViewElement());
 
     expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("group", { name: "Main title" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Job title" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "University" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(screen.getByTestId("tracker-table")).toBeInTheDocument();
     expect(screen.queryByTestId("dnd-kit-provider")).not.toBeInTheDocument();
     expect(dndKit.mountCount).toBe(0);
   });
 
   it("loads the kanban board on demand with grouped lanes and exact status badges", async () => {
-    render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
+    render(trackerViewElement());
 
     expect(screen.queryByTestId("dnd-kit-provider")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
@@ -153,7 +178,7 @@ describe("TrackerView", () => {
   });
 
   it("switches back to the table view", async () => {
-    render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
+    render(trackerViewElement());
 
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     await screen.findByTestId("dnd-kit-provider");
@@ -183,9 +208,7 @@ describe("TrackerView", () => {
   });
 
   it("reconciles refreshed application props without remounting the board", async () => {
-    const { rerender } = render(
-      <TrackerView applications={applications} onMoveStatus={successfulMove} />,
-    );
+    const { rerender } = render(trackerViewElement());
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     await screen.findByTestId("dnd-kit-provider");
     expect(dndKit.mountCount).toBe(1);
@@ -199,9 +222,7 @@ describe("TrackerView", () => {
           }
         : application,
     );
-    rerender(
-      <TrackerView applications={refreshedApplications} onMoveStatus={successfulMove} />,
-    );
+    rerender(trackerViewElement({ applications: refreshedApplications }));
 
     await waitFor(() => {
       expect(
@@ -219,7 +240,7 @@ describe("TrackerView", () => {
       id: "app_archived",
       job: { ...applications[0].job!, status: "archived" as const },
     };
-    render(<TrackerView applications={[archived]} onMoveStatus={successfulMove} />);
+    render(trackerViewElement({ applications: [archived] }));
 
     expect(screen.queryByRole("link", { name: "Public post" })).not.toBeInTheDocument();
     expect(screen.getAllByText("Public database").length).toBeGreaterThan(0);
@@ -227,7 +248,7 @@ describe("TrackerView", () => {
 
   it("requires an explicit terminal status when a card is dropped into Closed", async () => {
     const onMoveStatus = vi.fn().mockResolvedValue({ ok: true });
-    render(<TrackerView applications={applications} onMoveStatus={onMoveStatus} />);
+    render(trackerViewElement({ onMoveStatus }));
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     await screen.findByTestId("dnd-kit-provider");
 
@@ -247,7 +268,7 @@ describe("TrackerView", () => {
   });
 
   it("shows a shadow drop preview while hovering a card over another lane", async () => {
-    render(<TrackerView applications={applications} onMoveStatus={successfulMove} />);
+    render(trackerViewElement());
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     await screen.findByTestId("dnd-kit-provider");
 
@@ -269,7 +290,7 @@ describe("TrackerView", () => {
 
   it("rolls back only the affected card and announces rejected requests", async () => {
     const onMoveStatus = vi.fn().mockRejectedValue(new Error("network detail"));
-    render(<TrackerView applications={applications} onMoveStatus={onMoveStatus} />);
+    render(trackerViewElement({ onMoveStatus }));
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     await screen.findByTestId("dnd-kit-provider");
 
@@ -287,6 +308,104 @@ describe("TrackerView", () => {
     expect(
       screen.getByRole("combobox", { name: /Change status for Open Rank Faculty in AI/i }),
     ).toHaveValue("campus_visit");
+  });
+
+  it("hydrates a saved university-first preference without writing it again", () => {
+    render(trackerViewElement({ initialTitlePreference: "university" }));
+
+    const publicRow = screen.getByTestId("tracker-table-row-app_public");
+    expect(
+      within(publicRow).getByRole("link", { name: "University of Minnesota" }),
+    ).toHaveAttribute("href", "/dashboard/tracker/app_public");
+    expect(within(publicRow).getByText("Assistant Professor in Information Systems"))
+      .toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "University" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(successfulTitlePreferenceChange).not.toHaveBeenCalled();
+  });
+
+  it("reconciles the visible preference when refreshed server props change", () => {
+    const view = render(trackerViewElement());
+
+    expect(screen.getByRole("button", { name: "Job title" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    view.rerender(trackerViewElement({ initialTitlePreference: "university" }));
+
+    expect(screen.getByRole("button", { name: "University" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      within(screen.getByTestId("tracker-table-row-app_public")).getByRole("link", {
+        name: "University of Minnesota",
+      }),
+    ).toBeInTheDocument();
+    expect(successfulTitlePreferenceChange).not.toHaveBeenCalled();
+  });
+
+  it("switches table and board titles and saves the UI preference", async () => {
+    const onTitlePreferenceChange = vi.fn().mockResolvedValue({ ok: true });
+    render(trackerViewElement({ onTitlePreferenceChange }));
+
+    fireEvent.click(screen.getByRole("button", { name: "University" }));
+
+    await waitFor(() => {
+      expect(onTitlePreferenceChange).toHaveBeenCalledWith("university");
+    });
+    const publicRow = screen.getByTestId("tracker-table-row-app_public");
+    expect(
+      within(publicRow).getByRole("link", { name: "University of Minnesota" }),
+    ).toBeInTheDocument();
+    expect(within(publicRow).getByText("Assistant Professor in Information Systems"))
+      .toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
+
+    const publicCard = screen.getByTestId("tracker-card-app_public");
+    expect(
+      within(publicCard).getByRole("link", { name: "University of Minnesota" }),
+    ).toBeInTheDocument();
+    expect(within(publicCard).getByText("Assistant Professor in Information Systems"))
+      .toBeInTheDocument();
+    expect(
+      within(publicCard).getByRole("button", { name: "Move University of Minnesota" }),
+    ).toBeInTheDocument();
+
+    const externalCard = screen.getByTestId("tracker-card-app_external");
+    expect(
+      within(externalCard).getByRole("link", { name: "Private Tech Institute" }),
+    ).toBeInTheDocument();
+    expect(within(externalCard).getByText("Open Rank Faculty in AI")).toBeInTheDocument();
+  });
+
+  it("rolls back the title order and announces a failed preference save", async () => {
+    const onTitlePreferenceChange = vi.fn().mockResolvedValue({
+      ok: false,
+      message: "Unable to save title preference.",
+    });
+    render(trackerViewElement({ onTitlePreferenceChange }));
+
+    fireEvent.click(screen.getByRole("button", { name: "University" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Unable to save title preference.",
+    );
+    const publicRow = screen.getByTestId("tracker-table-row-app_public");
+    expect(
+      within(publicRow).getByRole("link", {
+        name: "Assistant Professor in Information Systems",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Job title" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });
 
