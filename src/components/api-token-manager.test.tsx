@@ -46,14 +46,14 @@ describe("ApiTokenManager", () => {
       "tracker:read",
       "tracker:write",
     ]);
-    expect(screen.getByRole("heading", { name: "Create API token", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Create API token", level: 3 })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /jobs:read/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /jobs:write/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /tracker:read/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /tracker:write/i })).not.toBeChecked();
     expect(screen.getByRole("combobox", { name: "Expires after" })).toHaveValue("90");
 
-    expect(screen.getByRole("heading", { name: "Reporting script", level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Reporting script", level: 4 })).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
     expect(screen.getByText("isjobs_pat_abcd1234…")).toBeInTheDocument();
     expect(screen.getByText("Not revoked")).toBeInTheDocument();
@@ -96,7 +96,7 @@ describe("ApiTokenManager", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Copy token" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("isjobs_pat_plaintext-secret"));
-    expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "I saved it" }));
     expect(screen.queryByRole("textbox", { name: "New API token" })).not.toBeInTheDocument();

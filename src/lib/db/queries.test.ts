@@ -540,6 +540,21 @@ describe("db queries", () => {
     expect(db.calls[0].query).not.toContain("password_hash");
   });
 
+  it("updates a display name only for the selected user", async () => {
+    db.rowQueue = [[{ id: "user_1" }]];
+    const { updateUserDisplayName } = await import("@/lib/db/queries");
+
+    await updateUserDisplayName("user_1", "Maya Rao");
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("update users");
+    expect(db.calls[0].query).toContain("where id =");
+    expect(db.calls[0].query).toContain("updated_at = now()");
+    expect(db.calls[0].query).toContain("returning id");
+    expect(db.calls[0].query).not.toContain("returning *");
+    expect(db.calls[0].values).toEqual(["Maya Rao", "user_1"]);
+  });
+
   it("looks up a private password credential with an explicitly mapped public user", async () => {
     db.rowQueue = [[{
       user_id: "user_1",

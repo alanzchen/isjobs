@@ -27,6 +27,12 @@ describe("navigation and table semantics", () => {
     );
 
     expect(screen.getByRole("navigation", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute(
+      "href",
+      "/dashboard/settings",
+    );
+    expect(screen.queryByRole("link", { name: "Sign-in methods" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "API access" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Moderation" })).toHaveAttribute(
       "href",
       "/moderation/jobs",

@@ -207,9 +207,9 @@ export function ApiTokenManager({ initialTokens }: { initialTokens: ApiTokenSumm
             <KeyRound className="h-4 w-4" />
           </div>
           <div>
-            <h2 id="create-token-heading" className="font-semibold">
+            <h3 id="create-token-heading" className="font-semibold">
               Create API token
-            </h2>
+            </h3>
             <p id="create-token-description" className="mt-1 text-sm text-muted-foreground">
               Choose only the permissions your integration needs. You can revoke a token at any time.
             </p>
@@ -238,9 +238,9 @@ export function ApiTokenManager({ initialTokens }: { initialTokens: ApiTokenSumm
             <div className="flex items-start gap-2">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <h3 id="new-token-heading" className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+                <h4 id="new-token-heading" className="text-sm font-semibold text-amber-900 dark:text-amber-100">
                   Save this token now
-                </h3>
+                </h4>
                 <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-200">
                   This secret is shown only once. Store it securely; IS Jobs cannot show it again.
                 </p>
@@ -352,9 +352,9 @@ export function ApiTokenManager({ initialTokens }: { initialTokens: ApiTokenSumm
 
       <section className="rounded-md border bg-card" aria-labelledby="tokens-heading">
         <div className="border-b p-4 sm:p-5">
-          <h2 id="tokens-heading" className="font-semibold">
+          <h3 id="tokens-heading" className="font-semibold">
             Tokens and OAuth connections
-          </h2>
+          </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             Revoke personal tokens or an OAuth connection and its entire refresh-token family.
           </p>
@@ -397,7 +397,7 @@ function ApiTokenItem({
     <li className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-medium">{token.name}</h3>
+          <h4 className="font-medium">{token.name}</h4>
           {token.tokenKind === "oauth_access" ? <Badge variant="neutral">OAuth connection</Badge> : null}
           <Badge variant={status === "Active" ? "success" : status === "Expired" ? "warning" : "neutral"}>
             {status}
