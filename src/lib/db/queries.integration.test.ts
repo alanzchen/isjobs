@@ -12,6 +12,7 @@ import {
   findPasswordCredentialByUsername,
   findUserBySessionTokenHash,
   getAccountCredentialSummary,
+  getPublishedJobBySlug,
   insertApiToken,
   insertPasskeyCredentialForUser,
   insertPasswordCredentialForUser,
@@ -43,14 +44,27 @@ const matchingSeasonStartsOn = `${matchingSeasonSlug}-06-01`;
 const matchingSeasonEndsOn = `${otherSeasonSlug}-05-31`;
 const otherSeasonStartsOn = `${otherSeasonSlug}-06-01`;
 const otherSeasonEndsOn = `${firstIntegrationSeasonYear + 2}-05-31`;
+const historySeasonYear =
+  1000 + ((firstIntegrationSeasonYear - 1000 + 4000) % 8998);
+const historySeasonSlug = String(historySeasonYear);
+const editedHistorySeasonSlug = String(historySeasonYear + 1);
+const historySeasonStartsOn = `${historySeasonSlug}-06-01`;
+const historySeasonEndsOn = `${historySeasonYear + 1}-05-31`;
 const actorId = randomUUID();
 const adminId = randomUUID();
 const suspendedUserId = randomUUID();
 const matchingSeasonId = randomUUID();
 const otherSeasonId = randomUUID();
+const historySeasonId = randomUUID();
+const historyUniversityId = randomUUID();
+const historyUniversityName = `Integration History University ${runId.slice(0, 8)}`;
+const editedHistoryUniversityName = `Edited ${historyUniversityName}`;
 const matchingJobId = randomUUID();
 const otherJobId = randomUUID();
 const rollbackJobId = randomUUID();
+const historyJobId = randomUUID();
+const fallbackHistoryJobId = randomUUID();
+const privateDraftJobId = randomUUID();
 const applicationId = randomUUID();
 const oauthClientId = `isj_client_integration_${runId.replaceAll("-", "")}`;
 const suspensionOauthClientId = `isj_client_suspend_${runId.replaceAll("-", "")}`;
@@ -89,7 +103,19 @@ integrationDescribe("database authorization and transaction integration", () => 
         insert into seasons (id, slug, name, starts_on, ends_on)
         values
           (${matchingSeasonId}, ${matchingSeasonSlug}, 'Integration A', ${matchingSeasonStartsOn}, ${matchingSeasonEndsOn}),
-          (${otherSeasonId}, ${otherSeasonSlug}, 'Integration B', ${otherSeasonStartsOn}, ${otherSeasonEndsOn})
+          (${otherSeasonId}, ${otherSeasonSlug}, 'Integration B', ${otherSeasonStartsOn}, ${otherSeasonEndsOn}),
+          (${historySeasonId}, ${historySeasonSlug}, 'Integration History', ${historySeasonStartsOn}, ${historySeasonEndsOn})
+      `;
+      await transaction`
+        insert into universities (id, name, slug, city, country, region)
+        values (
+          ${historyUniversityId},
+          ${historyUniversityName},
+          ${`integration-history-${runId}`},
+          'Unknown',
+          'Unknown',
+          'North America'
+        )
       `;
       await transaction`
         insert into season_moderators (season_id, user_id)
@@ -97,26 +123,44 @@ integrationDescribe("database authorization and transaction integration", () => 
       `;
       await transaction`
         insert into jobs (
-          id, slug, position_name, season_id, university, school_department,
+          id, slug, position_name, season_id, university_id, university, school_department,
           url, canonical_url, job_types, tenure_track, region, status
         )
         values
           (
-            ${matchingJobId}, ${`integration-${runId}-matching`}, 'Matching job', ${matchingSeasonId},
+            ${matchingJobId}, ${`integration-${runId}-matching`}, 'Matching job', ${matchingSeasonId}, null,
             'Integration University', '', ${`https://example.test/${runId}/matching`},
             ${`https://example.test/${runId}/matching`}, array['Assistant Professor'],
             'tenure_track', 'North America', 'pending'
           ),
           (
-            ${otherJobId}, ${`integration-${runId}-other`}, 'Other job', ${otherSeasonId},
+            ${otherJobId}, ${`integration-${runId}-other`}, 'Other job', ${otherSeasonId}, null,
             'Integration University', '', ${`https://example.test/${runId}/other`},
             ${`https://example.test/${runId}/other`}, array['Assistant Professor'],
             'tenure_track', 'North America', 'pending'
           ),
           (
-            ${rollbackJobId}, ${`integration-${runId}-rollback`}, 'Rollback job', ${matchingSeasonId},
+            ${rollbackJobId}, ${`integration-${runId}-rollback`}, 'Rollback job', ${matchingSeasonId}, null,
             'Integration University', '', ${`https://example.test/${runId}/rollback`},
             ${`https://example.test/${runId}/rollback`}, array['Assistant Professor'],
+            'tenure_track', 'North America', 'pending'
+          ),
+          (
+            ${historyJobId}, ${`integration-${runId}-history`}, 'History job', ${historySeasonId},
+            ${historyUniversityId}, ${historyUniversityName}, '', ${`https://example.test/${runId}/history`},
+            ${`https://example.test/${runId}/history`}, array['Assistant Professor'],
+            'tenure_track', 'North America', 'published'
+          ),
+          (
+            ${fallbackHistoryJobId}, ${`integration-${runId}-fallback-history`}, 'Fallback history job', ${otherSeasonId}, null,
+            'Fallback Integration University', '', ${`https://example.test/${runId}/fallback-history`},
+            ${`https://example.test/${runId}/fallback-history`}, array['Assistant Professor'],
+            'tenure_track', 'North America', 'published'
+          ),
+          (
+            ${privateDraftJobId}, ${`integration-${runId}-private-draft`}, 'Private draft job', ${otherSeasonId}, null,
+            'Integration University', '', ${`https://example.test/${runId}/private-draft`},
+            ${`https://example.test/${runId}/private-draft`}, array['Assistant Professor'],
             'tenure_track', 'North America', 'pending'
           )
       `;
@@ -147,13 +191,14 @@ integrationDescribe("database authorization and transaction integration", () => 
       `;
       await transaction`
         delete from jobs
-        where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId})
+        where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId}, ${historyJobId}, ${fallbackHistoryJobId}, ${privateDraftJobId})
           or slug in (
             ${`integration-${runId}-submission-a`},
             ${`integration-${runId}-submission-b`}
           )
       `;
-      await transaction`delete from seasons where id in (${matchingSeasonId}, ${otherSeasonId})`;
+      await transaction`delete from universities where id = ${historyUniversityId}`;
+      await transaction`delete from seasons where id in (${matchingSeasonId}, ${otherSeasonId}, ${historySeasonId})`;
       await transaction`delete from users where id in (${actorId}, ${adminId}, ${suspendedUserId})`;
     });
     await sql.end({ timeout: 1 });
@@ -241,6 +286,212 @@ integrationDescribe("database authorization and transaction integration", () => 
       slug: `integration-${runId}-other`,
       source: "user_submission",
     });
+  });
+
+  it("preserves fallback history and records canonical reference transitions", async () => {
+    await sql`
+      update jobs
+      set
+        university = 'Edited Fallback Integration University',
+        region = 'Europe',
+        updated_at = now()
+      where id = ${fallbackHistoryJobId}
+    `;
+
+    let historyRows = await sql`
+      select edit_kind, changes
+      from job_edit_history
+      where job_id = ${fallbackHistoryJobId}
+      order by edited_at, id
+    `;
+
+    expect(historyRows).toEqual([
+      { edit_kind: "published", changes: [] },
+      {
+        edit_kind: "updated",
+        changes: [
+          {
+            field: "university",
+            previousValue: "Fallback Integration University",
+            newValue: "Edited Fallback Integration University",
+          },
+          {
+            field: "region",
+            previousValue: "North America",
+            newValue: "Europe",
+          },
+        ],
+      },
+    ]);
+
+    await sql`
+      update jobs
+      set
+        university_id = ${historyUniversityId},
+        season_id = ${historySeasonId},
+        updated_at = now()
+      where id = ${fallbackHistoryJobId}
+    `;
+
+    historyRows = await sql`
+      select edit_kind, changes
+      from job_edit_history
+      where job_id = ${fallbackHistoryJobId}
+      order by edited_at, id
+    `;
+
+    expect(historyRows[2]).toEqual({
+      edit_kind: "updated",
+      changes: [
+        {
+          field: "university",
+          previousValue: "Edited Fallback Integration University",
+          newValue: historyUniversityName,
+        },
+        {
+          field: "region",
+          previousValue: "Europe",
+          newValue: "North America",
+        },
+        {
+          field: "seasonSlug",
+          previousValue: otherSeasonSlug,
+          newValue: historySeasonSlug,
+        },
+      ],
+    });
+  });
+
+  it("records allowlisted public job edits and returns them on singular public reads", async () => {
+    await sql`
+      update jobs
+      set
+        position_name = 'Edited history job',
+        deadline = '2099-10-15',
+        university = 'Hidden fallback university edit',
+        region = 'Asia',
+        source = 'synthetic_integration_edit',
+        updated_at = now()
+      where id = ${historyJobId}
+    `;
+    await sql`
+      update universities
+      set
+        name = ${editedHistoryUniversityName},
+        region = 'Europe',
+        updated_at = now()
+      where id = ${historyUniversityId}
+    `;
+    await sql`
+      update seasons
+      set
+        slug = ${editedHistorySeasonSlug},
+        starts_on = ${`${editedHistorySeasonSlug}-06-01`},
+        ends_on = ${`${historySeasonYear + 2}-05-31`},
+        updated_at = now()
+      where id = ${historySeasonId}
+    `;
+
+    const detail = await getPublishedJobBySlug(`integration-${runId}-history`);
+    const historyRows = await sql`
+      select edit_kind, changes
+      from job_edit_history
+      where job_id = ${historyJobId}
+      order by edited_at, id
+    `;
+
+    expect(historyRows).toHaveLength(4);
+    expect(historyRows[0]).toMatchObject({ edit_kind: "published", changes: [] });
+    expect(historyRows[1]).toMatchObject({
+      edit_kind: "updated",
+      changes: [
+        {
+          field: "positionName",
+          previousValue: "History job",
+          newValue: "Edited history job",
+        },
+        {
+          field: "deadline",
+          previousValue: null,
+          newValue: "2099-10-15",
+        },
+      ],
+    });
+    expect(JSON.stringify(historyRows[1].changes)).not.toContain("synthetic_integration_edit");
+    expect(JSON.stringify(historyRows[1].changes)).not.toContain("Hidden fallback university edit");
+    expect(historyRows[2]).toMatchObject({
+      edit_kind: "updated",
+      changes: [
+        {
+          field: "university",
+          previousValue: historyUniversityName,
+          newValue: editedHistoryUniversityName,
+        },
+        {
+          field: "region",
+          previousValue: "North America",
+          newValue: "Europe",
+        },
+      ],
+    });
+    expect(historyRows[3]).toMatchObject({
+      edit_kind: "updated",
+      changes: [
+        {
+          field: "seasonSlug",
+          previousValue: historySeasonSlug,
+          newValue: editedHistorySeasonSlug,
+        },
+      ],
+    });
+    expect(detail).toMatchObject({
+      university: editedHistoryUniversityName,
+      region: "Europe",
+      seasonSlug: editedHistorySeasonSlug,
+    });
+    expect(detail?.editHistory).toEqual(
+      historyRows.map((row) => expect.objectContaining({
+        kind: row.edit_kind,
+        changes: row.changes,
+      })),
+    );
+  });
+
+  it("starts public history at publication without exposing draft edits", async () => {
+    await sql`
+      update jobs
+      set
+        position_name = 'Edited private draft job',
+        school_department = 'Never-public draft department',
+        updated_at = now()
+      where id = ${privateDraftJobId}
+    `;
+
+    const beforePublication = await sql`
+      select edit_kind, changes
+      from job_edit_history
+      where job_id = ${privateDraftJobId}
+    `;
+    expect(beforePublication).toEqual([]);
+
+    await sql`
+      update jobs
+      set status = 'published', approved_at = now(), updated_at = now()
+      where id = ${privateDraftJobId}
+    `;
+
+    const historyRows = await sql`
+      select edit_kind, changes
+      from job_edit_history
+      where job_id = ${privateDraftJobId}
+      order by edited_at, id
+    `;
+    const detail = await getPublishedJobBySlug(`integration-${runId}-private-draft`);
+
+    expect(historyRows).toEqual([{ edit_kind: "published", changes: [] }]);
+    expect(detail?.editHistory).toHaveLength(1);
+    expect(JSON.stringify(detail?.editHistory)).not.toContain("Never-public draft department");
+    expect(JSON.stringify(detail?.editHistory)).not.toContain("Private draft job");
   });
 
   it("stores passkey and password credentials on the same account", async () => {

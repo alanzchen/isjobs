@@ -44,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.1.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.2.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -391,8 +391,21 @@ describe("OpenAPI document", () => {
     });
     expect(getOpenApiDocument().components.schemas.JobResponse).toMatchObject({
       required: ["job"],
-      properties: { job: { $ref: "#/components/schemas/Job" } },
+      properties: { job: { $ref: "#/components/schemas/JobDetail" } },
     });
+    expect(getOpenApiDocument().components.schemas.JobDetail).toMatchObject({
+      additionalProperties: false,
+      required: expect.arrayContaining(["editHistory"]),
+      properties: {
+        editHistory: {
+          type: "array",
+          items: { $ref: "#/components/schemas/JobEdit" },
+        },
+      },
+    });
+    expect(getOpenApiDocument().components.schemas.Job.properties).not.toHaveProperty(
+      "editHistory",
+    );
   });
 
   it("documents offset pagination for published job search", () => {

@@ -46,5 +46,8 @@ export type ApplicationStatus = (typeof applicationStatuses)[number];
 export const applicationPriorities = ["low", "medium", "high"] as const;
 export type ApplicationPriority = (typeof applicationPriorities)[number];
 
+export const trackerTitlePreferences = ["job", "university"] as const;
+export type TrackerTitlePreference = (typeof trackerTitlePreferences)[number];
+
 export const apiScopes = ["jobs:read", "jobs:write", "tracker:read", "tracker:write"] as const;
 export type ApiScope = (typeof apiScopes)[number];

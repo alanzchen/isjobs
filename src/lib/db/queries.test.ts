@@ -133,18 +133,70 @@ describe("db queries", () => {
   });
 
   it("qualifies and publication-scopes the public job slug lookup", async () => {
-    db.rowQueue = [[makeJobRow()]];
+    db.rowQueue = [[makeJobRow({
+      edit_history: [
+        {
+          kind: "published",
+          editedAt: "2026-05-01T00:00:00.000Z",
+          changes: [],
+        },
+        {
+          kind: "updated",
+          editedAt: "2026-05-02T00:00:00.000Z",
+          changes: [
+            {
+              field: "deadline",
+              previousValue: "2026-09-15",
+              newValue: "2026-10-01",
+            },
+            {
+              field: "submittedBy",
+              previousValue: null,
+              newValue: "private-user-id",
+            },
+            {
+              field: "url",
+              previousValue: { private: "metadata" },
+              newValue: "https://example.edu/jobs/1",
+            },
+          ],
+        },
+      ],
+    })]];
     const { getPublishedJobBySlug } = await import("@/lib/db/queries");
 
     const job = await getPublishedJobBySlug("assistant-professor-information-systems");
 
     expect(job?.slug).toBe("assistant-professor-information-systems");
+    expect(job?.editHistory).toEqual([
+      {
+        kind: "published",
+        editedAt: "2026-05-01T00:00:00.000Z",
+        changes: [],
+      },
+      {
+        kind: "updated",
+        editedAt: "2026-05-02T00:00:00.000Z",
+        changes: [
+          {
+            field: "deadline",
+            previousValue: "2026-09-15",
+            newValue: "2026-10-01",
+          },
+        ],
+      },
+    ]);
     expect(db.calls[0].values).toEqual(["assistant-professor-information-systems"]);
     expect(db.calls[0].query).toContain("where jobs.slug =");
     expect(db.calls[0].query).toContain("jobs.status = 'published'");
     expect(db.calls[0].query).toContain("left join users as submitters");
     expect(db.calls[0].query).toContain("jobs.submitter_anonymous");
     expect(db.calls[0].query).toContain("submitter_name");
+    expect(db.calls[0].query).toContain("from job_edit_history");
+    expect(db.calls[0].query).toContain(
+      "order by job_edit_history.edited_at, job_edit_history.id",
+    );
+    expect(db.calls[0].query).not.toContain("actor_id");
     expect(db.calls[0].query).not.toContain("where slug =");
   });
 
@@ -1030,6 +1082,44 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("returning id");
     expect(db.calls[0].query).not.toContain("returning *");
     expect(db.calls[0].values).toEqual(["Maya Rao", "user_1"]);
+  });
+
+  it("reads a private tracker title preference for the selected user", async () => {
+    db.rowQueue = [[{ tracker_title_preference: "university" }]];
+    const { getTrackerTitlePreferenceForUser } = await import("@/lib/db/queries");
+
+    await expect(getTrackerTitlePreferenceForUser("user_1")).resolves.toBe("university");
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("select tracker_title_preference");
+    expect(db.calls[0].query).toContain("from users");
+    expect(db.calls[0].query).toContain("where id =");
+    expect(db.calls[0].values).toEqual(["user_1"]);
+  });
+
+  it("updates a tracker title preference only for the selected user", async () => {
+    db.rowQueue = [[{ id: "user_1" }]];
+    const { updateTrackerTitlePreferenceForUser } = await import("@/lib/db/queries");
+
+    await updateTrackerTitlePreferenceForUser("user_1", "university");
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("update users");
+    expect(db.calls[0].query).toContain("set tracker_title_preference =");
+    expect(db.calls[0].query).toContain("updated_at = now()");
+    expect(db.calls[0].query).toContain("where id =");
+    expect(db.calls[0].query).toContain("returning id");
+    expect(db.calls[0].query).not.toContain("returning *");
+    expect(db.calls[0].values).toEqual(["university", "user_1"]);
+  });
+
+  it("rejects tracker preference updates for missing users", async () => {
+    db.rowQueue = [[]];
+    const { updateTrackerTitlePreferenceForUser } = await import("@/lib/db/queries");
+
+    await expect(
+      updateTrackerTitlePreferenceForUser("missing_user", "university"),
+    ).rejects.toThrow("Unable to update account");
   });
 
   it("looks up a private password credential with an explicitly mapped public user", async () => {

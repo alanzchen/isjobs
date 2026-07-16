@@ -17,9 +17,9 @@ import type { MoveApplicationStatusResult } from "@/app/actions/applications";
 import { TrackerCard } from "@/components/tracker-card";
 import { Button } from "@/components/ui/button";
 import type { ApplicationRecord } from "@/lib/db/types";
-import type { ApplicationStatus } from "@/lib/domain-values";
+import type { ApplicationStatus, TrackerTitlePreference } from "@/lib/domain-values";
 import {
-  getApplicationTitle,
+  getApplicationDisplayTitles,
   getDefaultStatusForLane,
   getLaneForApplicationStatus,
   requiresTerminalStatusChoice,
@@ -43,9 +43,11 @@ const TRACKER_CARD_DND_TYPE = "tracker-card";
 export function TrackerBoard({
   applications: initialApplications,
   onMoveStatus,
+  titlePreference,
 }: {
   applications: ApplicationRecord[];
   onMoveStatus: MoveApplicationStatus;
+  titlePreference: TrackerTitlePreference;
 }) {
   const [applications, setApplications] = useState(initialApplications);
   const [sourceApplications, setSourceApplications] = useState(initialApplications);
@@ -206,7 +208,12 @@ export function TrackerBoard({
           >
             <Dialog.Title className="text-base font-semibold">Choose final status</Dialog.Title>
             <Dialog.Description id="closed-status-description" className="mt-1 text-sm text-muted-foreground">
-              {pendingTerminalMove ? getApplicationTitle(pendingTerminalMove.application) : "Choose how this application closed."}
+              {pendingTerminalMove
+                ? getApplicationDisplayTitles(
+                    pendingTerminalMove.application,
+                    titlePreference,
+                  ).primaryTitle
+                : "Choose how this application closed."}
             </Dialog.Description>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {terminalApplicationStatuses.map((status) => (
@@ -258,13 +265,20 @@ export function TrackerBoard({
                 laneApplications={applicationsByLane[lane.id]}
                 onMoveStatus={(applicationId, status) => void commitMove(applicationId, status)}
                 pendingApplicationIds={pendingApplicationIds}
+                titlePreference={titlePreference}
               />
             ))}
           </div>
         </div>
 
         <DragOverlay className="w-[19rem]" dropAnimation={null}>
-          {activeApplication ? <TrackerCard application={activeApplication} isDragging /> : null}
+          {activeApplication ? (
+            <TrackerCard
+              application={activeApplication}
+              isDragging
+              titlePreference={titlePreference}
+            />
+          ) : null}
         </DragOverlay>
       </DragDropProvider>
     </div>
@@ -279,6 +293,7 @@ function TrackerLaneColumn({
   laneApplications,
   onMoveStatus,
   pendingApplicationIds,
+  titlePreference,
 }: {
   activeApplication: ApplicationRecord | null;
   activeApplicationId: string | null;
@@ -287,6 +302,7 @@ function TrackerLaneColumn({
   laneApplications: ApplicationRecord[];
   onMoveStatus: (applicationId: string, status: ApplicationStatus) => void;
   pendingApplicationIds: Set<string>;
+  titlePreference: TrackerTitlePreference;
 }) {
   const { isDropTarget, ref } = useDroppable({
     id: lane.id,
@@ -334,6 +350,7 @@ function TrackerLaneColumn({
             application={application}
             onMoveStatus={onMoveStatus}
             statusDisabled={pendingApplicationIds.has(application.id)}
+            titlePreference={titlePreference}
           />
         ))}
         {laneApplications.length === 0 && !isDropPreviewVisible ? (
@@ -351,11 +368,13 @@ function DraggableTrackerCard({
   application,
   onMoveStatus,
   statusDisabled,
+  titlePreference,
 }: {
   activeApplicationId: string | null;
   application: ApplicationRecord;
   onMoveStatus: (applicationId: string, status: ApplicationStatus) => void;
   statusDisabled: boolean;
+  titlePreference: TrackerTitlePreference;
 }) {
   const { handleRef, isDragSource, ref } = useDraggable({
     id: application.id,
@@ -370,6 +389,7 @@ function DraggableTrackerCard({
       isDragging={isDragSource || activeApplicationId === application.id}
       onStatusChange={(status) => onMoveStatus(application.id, status)}
       statusDisabled={statusDisabled}
+      titlePreference={titlePreference}
     />
   );
 }

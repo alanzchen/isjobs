@@ -7,8 +7,13 @@ import { ApplicationStatusForm } from "@/components/application-status-form";
 import { CollectionPagination } from "@/components/collection-pagination";
 import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
-import { getApplicationForUser, listApplicationEvents } from "@/lib/db/queries";
+import {
+  getApplicationForUser,
+  getTrackerTitlePreferenceForUser,
+  listApplicationEvents,
+} from "@/lib/db/queries";
 import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
+import { getApplicationDisplayTitles } from "@/lib/tracker-board";
 import {
   paginateTimelineEventRows,
   splitStatusChangeBody,
@@ -38,12 +43,13 @@ export default async function TrackerDetailPage({
   const hasPreviousTimelineOverlap = page > 1;
   const timelineOffset = Math.max(0, (page - 1) * timelinePageSize - 1);
   const timelineWindowSize = timelinePageSize + (hasPreviousTimelineOverlap ? 1 : 0) + 2;
-  const [application, pageRows] = await Promise.all([
+  const [application, pageRows, titlePreference] = await Promise.all([
     getApplicationForUser(id, user.id),
     listApplicationEvents(id, user.id, {
       limit: timelineWindowSize,
       offset: timelineOffset,
     }),
+    getTrackerTitlePreferenceForUser(user.id),
   ]);
   if (!application) {
     notFound();
@@ -55,15 +61,17 @@ export default async function TrackerDetailPage({
   });
   if (page > 1 && timelineEntries.length === 0) notFound();
 
-  const title = application.job?.positionName || application.externalTitle;
-  const organization = application.job?.university || application.externalOrganization;
+  const { primaryTitle, secondaryTitle } = getApplicationDisplayTitles(
+    application,
+    titlePreference,
+  );
   return (
     <div className="grid gap-5">
       <section className="rounded-md border bg-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold sm:text-3xl">{title}</h1>
-            <p className="mt-1 text-muted-foreground">{organization || "External opportunity"}</p>
+            <h1 className="text-2xl font-semibold sm:text-3xl">{primaryTitle}</h1>
+            <p className="mt-1 text-muted-foreground">{secondaryTitle}</p>
           </div>
           <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
             {application.job?.status === "published" ? (
