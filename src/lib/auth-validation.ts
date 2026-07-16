@@ -5,11 +5,25 @@ import { z } from "zod";
 import { safeReturnTo } from "@/lib/domain";
 import type { WebAuthnCeremony } from "@/lib/db/types";
 
-const nameSchema = z
+export const displayNameSchema = z
   .string()
   .trim()
-  .min(2, "Name must be at least 2 characters")
-  .max(100, "Name must be at most 100 characters");
+  .min(2, "Display name must be at least 2 characters")
+  .max(100, "Display name must be at most 100 characters");
+
+export type DisplayNameActionState = {
+  status: "idle" | "error";
+  message: string;
+  fieldError: string;
+  value: string;
+};
+
+export const initialDisplayNameActionState: DisplayNameActionState = {
+  status: "idle",
+  message: "",
+  fieldError: "",
+  value: "",
+};
 
 const returnToSchema = z
   .string()
@@ -44,7 +58,7 @@ const passwordSchema = z
   );
 
 export const registrationRequestSchema = z.object({
-  name: nameSchema,
+  name: displayNameSchema,
   returnTo: returnToSchema.default("/dashboard"),
 });
 
@@ -76,7 +90,7 @@ export const passwordCredentialFormSchema = z
 
 export const passwordSignUpFormSchema = z
   .object({
-    name: nameSchema,
+    name: displayNameSchema,
     username: usernameSchema,
     password: passwordSchema,
     confirmPassword: passwordSchema,

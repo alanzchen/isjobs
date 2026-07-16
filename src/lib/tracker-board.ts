@@ -1,7 +1,7 @@
 import type { ApplicationRecord } from "@/lib/db/types";
 import type { ApplicationStatus } from "@/lib/domain";
 
-export type TrackerLaneId = "watch" | "prepare" | "submitted" | "interview" | "closed";
+export type TrackerLaneId = "watch" | "submitted" | "interview" | "campus_visit" | "closed";
 
 export type TrackerLane = {
   id: TrackerLaneId;
@@ -16,17 +16,10 @@ export const terminalApplicationStatuses = ["accepted", "rejected", "withdrawn"]
 export const trackerLanes: TrackerLane[] = [
   {
     id: "watch",
-    title: "Watch",
-    description: "Saved opportunities",
-    statuses: ["saved"],
+    title: "Watch & Prepare",
+    description: "Saved opportunities and materials in progress",
+    statuses: ["saved", "preparing"],
     defaultStatus: "saved",
-  },
-  {
-    id: "prepare",
-    title: "Prepare",
-    description: "Materials in progress",
-    statuses: ["preparing"],
-    defaultStatus: "preparing",
   },
   {
     id: "submitted",
@@ -39,8 +32,15 @@ export const trackerLanes: TrackerLane[] = [
     id: "interview",
     title: "Interview",
     description: "Active interview pipeline",
-    statuses: ["interview", "campus_visit", "offer"],
+    statuses: ["interview", "offer"],
     defaultStatus: "interview",
+  },
+  {
+    id: "campus_visit",
+    title: "Campus Visit",
+    description: "On-campus interview visits",
+    statuses: ["campus_visit"],
+    defaultStatus: "campus_visit",
   },
   {
     id: "closed",

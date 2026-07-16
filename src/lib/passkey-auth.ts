@@ -72,7 +72,7 @@ export async function beginPasskeyAddition(
   return createRegistrationOptions({
     userId: user.id,
     name: user.name,
-    returnTo: "/dashboard/settings/sign-in?added=passkey",
+    returnTo: "/dashboard/settings?added=passkey#sign-in-methods",
   });
 }
 

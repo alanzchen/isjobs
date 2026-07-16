@@ -201,7 +201,7 @@ describe("passkey registration", () => {
       expect.objectContaining({
         pendingUserId,
         pendingName: "Maya Chen",
-        returnTo: "/dashboard/settings/sign-in?added=passkey",
+        returnTo: "/dashboard/settings?added=passkey#sign-in-methods",
       }),
     );
   });
@@ -310,7 +310,7 @@ describe("passkey registration", () => {
       ceremony: "registration",
       pendingUserId,
       pendingName: "Maya Chen",
-      returnTo: "/dashboard/settings/sign-in?added=passkey",
+      returnTo: "/dashboard/settings?added=passkey#sign-in-methods",
       expiresAt: "2026-07-13T12:05:00.000Z",
       createdAt: "2026-07-13T12:00:00.000Z",
     });
@@ -343,7 +343,7 @@ describe("passkey registration", () => {
         user,
       ),
     ).resolves.toEqual({
-      redirectTo: "/dashboard/settings/sign-in?added=passkey",
+      redirectTo: "/dashboard/settings?added=passkey#sign-in-methods",
     });
 
     expect(insertPasskeyCredentialForUser).toHaveBeenCalledWith({
@@ -362,7 +362,7 @@ describe("passkey registration", () => {
       ceremony: "registration",
       pendingUserId,
       pendingName: "Maya Chen",
-      returnTo: "/dashboard/settings/sign-in?added=passkey",
+      returnTo: "/dashboard/settings?added=passkey#sign-in-methods",
       expiresAt: "2026-07-13T12:05:00.000Z",
       createdAt: "2026-07-13T12:00:00.000Z",
     });

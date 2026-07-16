@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -98,6 +98,97 @@ describe("migration manifest", () => {
     );
     expect(sql).toContain("validate constraint seasons_slug_format_check");
     expect(sql).toContain("validate constraint seasons_slug_start_year_check");
+  });
+
+  it("locks down every public table behind non-forced RLS", async () => {
+    const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+    const migrationsDirectory = path.join(projectRoot, "src/lib/db/migrations");
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0010_rls_hardening.sql"),
+      "utf8",
+    );
+    const migrationRunner = await readFile(path.join(projectRoot, "scripts/migrate.mjs"), "utf8");
+    const expectedTables = [
+      "api_tokens",
+      "application_events",
+      "applications",
+      "audit_log",
+      "auth_rate_limits",
+      "import_batches",
+      "job_imports",
+      "job_reports",
+      "jobs",
+      "oauth_authorization_codes",
+      "oauth_clients",
+      "oauth_refresh_tokens",
+      "passkey_credentials",
+      "password_credentials",
+      "saved_job_filters",
+      "schema_migrations",
+      "season_maintainers",
+      "season_moderators",
+      "seasons",
+      "sessions",
+      "universities",
+      "university_aliases",
+      "users",
+      "webauthn_challenges",
+    ];
+    const targetTables = [...sql.matchAll(/^    '([a-z_]+)'[,]?$/gm)].map((match) => match[1]);
+
+    expect(targetTables).toEqual(expectedTables);
+    expect(sql).toContain("set local lock_timeout = '2s'");
+    expect(sql).toContain("Unexpected public table set; refusing RLS migration");
+    expect(sql).toContain("alter table public.%I enable row level security");
+    expect(sql).toContain("create policy deny_data_api_access on public.%I");
+    expect(sql).toContain("as permissive for all to public");
+    expect(sql).toContain("using (false) with check (false)");
+    expect(sql).toContain("array['anon', 'authenticated', 'service_role']");
+    expect(sql).toContain("revoke all privileges on tables from %I");
+    expect(sql).toContain("revoke all privileges on sequences from %I");
+    expect(sql).toContain("revoke execute on functions from %I");
+    expect(sql).not.toMatch(/force row level security/i);
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0011"');
+  });
+
+  it("keeps every repository-created public table covered by RLS", async () => {
+    const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+    const migrationsDirectory = path.join(projectRoot, "src/lib/db/migrations");
+    const migrationFiles = (await readdir(migrationsDirectory))
+      .filter((filename) => filename.endsWith(".sql"))
+      .sort();
+    const sources = [
+      await readFile(path.join(projectRoot, "src/lib/db/schema.sql"), "utf8"),
+      await readFile(path.join(projectRoot, "scripts/migrate.mjs"), "utf8"),
+      ...await Promise.all(
+        migrationFiles.map((filename) =>
+          readFile(path.join(migrationsDirectory, filename), "utf8"),
+        ),
+      ),
+    ];
+    const rlsMigration = await readFile(
+      path.join(migrationsDirectory, "0010_rls_hardening.sql"),
+      "utf8",
+    );
+    const createdTables = new Set();
+    const coveredTables = new Set(
+      [...rlsMigration.matchAll(/^    '([a-z_]+)'[,]?$/gm)].map((match) => match[1]),
+    );
+
+    for (const source of sources) {
+      for (const match of source.matchAll(
+        /\bcreate table(?: if not exists)?\s+(?:public\.)?([a-z][a-z0-9_]*)/gi,
+      )) {
+        createdTables.add(match[1]);
+      }
+      for (const match of source.matchAll(
+        /\balter table\s+(?:public\.)?([a-z][a-z0-9_]*)\s+enable row level security/gi,
+      )) {
+        coveredTables.add(match[1]);
+      }
+    }
+
+    expect([...coveredTables].sort()).toEqual([...createdTables].sort());
   });
 
   it("includes the season-scoped Airtable history migration", async () => {

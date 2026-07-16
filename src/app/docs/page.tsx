@@ -34,10 +34,10 @@ const pageSections = [
 const mcpServerUrl = "https://isjobs.xyz/mcp";
 
 const trackerStages = [
-  { title: "Watch", statuses: "Jobs you may apply to" },
-  { title: "Prepare", statuses: "Applications in progress" },
+  { title: "Watch & Prepare", statuses: "Jobs you may apply to · Applications in progress" },
   { title: "Submitted", statuses: "Applied · Screening" },
-  { title: "Interview", statuses: "Interview · Campus visit · Offer" },
+  { title: "Interview", statuses: "Interview · Offer" },
+  { title: "Campus Visit", statuses: "On-campus interview visits" },
   { title: "Closed", statuses: "Accepted · Rejected · Withdrawn" },
 ] as const;
 
@@ -407,10 +407,10 @@ export default function DocsPage() {
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">
                       After signing in, open{" "}
                       <Link
-                        href="/dashboard/settings/sign-in"
+                        href="/dashboard/settings#sign-in-methods"
                         className="font-medium text-primary hover:underline"
                       >
-                        Dashboard → Sign-in methods
+                        Dashboard → Account
                       </Link>{" "}
                       to connect the other method. Both methods will open this same account and
                       private tracker.
@@ -564,7 +564,7 @@ export default function DocsPage() {
 
             <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
               <Button asChild variant="outline" className="w-full sm:w-auto">
-                <Link href="/dashboard/settings/api">
+                <Link href="/dashboard/settings#api-access">
                   Open API access settings <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>

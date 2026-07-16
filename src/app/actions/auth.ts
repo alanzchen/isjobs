@@ -60,7 +60,7 @@ export async function addPasswordCredentialAction(
     });
   }
 
-  redirect("/dashboard/settings/sign-in?added=password");
+  redirect("/dashboard/settings?added=password#sign-in-methods");
 }
 
 export async function signUpWithPasswordAction(
