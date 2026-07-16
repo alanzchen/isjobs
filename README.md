@@ -36,10 +36,15 @@ the application so their allowlisted response shapes and authorization checks re
 
 Passkeys are the recommended account method and always appear first in the sign-up and sign-in
 flows. A user can instead start with a display name, username, and password. After signing in, a
-user can edit their display name and add the other sign-in method under `/dashboard/settings`;
-both methods remain attached to the same account and open the same private tracker. The application
-does not collect email addresses and has no self-service account recovery or password-reset flow,
-so password users should use a password manager.
+user can edit their display name, change their password, and add or revoke named passkeys under
+`/dashboard/settings`; every connected method opens the same account and private tracker. Accounts
+can connect up to 10 passkeys. Changing a password requires the current password. Adding or
+revoking a passkey requires the current password when one is connected, or verification with an
+existing passkey otherwise. Adding a username and password to a passkey-only account also requires
+verification with an existing passkey. A successful credential change signs out the account's
+other browser sessions while preserving the current browser session. The application does not
+collect email addresses and cannot recover a locked-out account by email, so users should keep at
+least one working sign-in method connected.
 
 Local development defaults to the `localhost` WebAuthn relying party. Production must set
 `WEBAUTHN_RP_NAME`, `WEBAUTHN_RP_ID`, and `WEBAUTHN_ORIGIN`; the origin must use HTTPS and match
@@ -58,6 +63,9 @@ with deleted user references cleared by their foreign-key rules.
 Migration `0008_password_credentials.sql` additively introduces optional username/password
 credentials. It does not alter or delete existing passkey users, and an authenticated user can
 attach whichever sign-in method is missing from the existing account.
+Migration `0018_multiple_passkeys.sql` removes the one-passkey-per-account restriction, adds
+user-facing passkey names, stores last-use timestamps, and preserves indexed owner lookups. Account
+settings prevent revoking the final passkey unless a password remains connected.
 
 Site roles are `member`, `trusted_submitter`, `moderator`, and `admin`. Global moderators and
 admins can correct and transition every public job; season moderator grants provide the same job

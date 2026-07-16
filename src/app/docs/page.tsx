@@ -381,7 +381,7 @@ export default function DocsPage() {
                   <p className="mt-2 text-sm leading-6 text-muted-foreground">
                     Use the fingerprint, face scan, screen lock, or password manager already
                     connected to your device. You do not create an IS Jobs username or password
-                    during sign-up, but you can add one later.
+                    during sign-up. After signing in, you can name and connect up to 10 passkeys.
                   </p>
                 </article>
 
@@ -390,7 +390,8 @@ export default function DocsPage() {
                   <p className="mt-2 text-sm leading-6 text-muted-foreground">
                     On the sign-in or sign-up page, choose Use username and password. Pick a
                     password of at least 15 characters; a long passphrase works well. IS Jobs does
-                    not collect an email address for login.
+                    not collect an email address for login, but you can change your password while
+                    signed in by entering your current password.
                   </p>
                 </article>
               </div>
@@ -399,10 +400,18 @@ export default function DocsPage() {
                 <div className="flex items-start gap-3">
                   <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                   <div>
-                    <h4 className="font-semibold">Plan for how you will get back in</h4>
+                    <h4 className="font-semibold">Keep at least one way to sign in</h4>
                     <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                      IS Jobs has no password reset or self-service account recovery. Keep your
-                      passkey available or save your password in a password manager.
+                      While signed in, you can change your password and add or revoke up to 10
+                      passkeys. Changing your password requires your current password. Adding a
+                      username and password to a passkey-only account requires verification with an
+                      existing passkey. A passkey change requires your current password when one is
+                      connected, or verification with an existing passkey otherwise.
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                      Successful credential changes sign out your other browser sessions while this
+                      browser stays signed in. IS Jobs cannot recover a locked-out account by email,
+                      so keep at least one working sign-in method connected.
                     </p>
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">
                       After signing in, open{" "}
@@ -412,8 +421,8 @@ export default function DocsPage() {
                       >
                         Dashboard → Account
                       </Link>{" "}
-                      to connect the other method. Both methods will open this same account and
-                      private tracker.
+                      to manage your password and passkeys. Every connected method opens this same
+                      account and private tracker.
                     </p>
                   </div>
                 </div>

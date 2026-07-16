@@ -86,14 +86,21 @@ export async function signOut(): Promise<void> {
   cookieStore.delete(sessionCookieName);
 }
 
-export async function issueSession(userId: string): Promise<void> {
+export async function issueSession(
+  userId: string,
+  expectedAuthGeneration?: number,
+): Promise<boolean> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + sessionMaxAgeSeconds * 1000);
-  await createSession({
+  const created = await createSession({
     userId,
     tokenHash: hashToken(token),
     expiresAt,
+    expectedAuthGeneration,
   });
+  if (!created) {
+    return false;
+  }
   const cookieStore = await cookies();
   cookieStore.set(sessionCookieName, token, {
     httpOnly: true,
@@ -102,4 +109,5 @@ export async function issueSession(userId: string): Promise<void> {
     path: "/",
     maxAge: sessionMaxAgeSeconds,
   });
+  return true;
 }

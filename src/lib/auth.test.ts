@@ -26,10 +26,11 @@ describe("session authentication", () => {
     vi.clearAllMocks();
     cookieStore.get.mockReturnValue(undefined);
     vi.mocked(cookies).mockResolvedValue(cookieStore as never);
+    vi.mocked(createSession).mockResolvedValue(true);
   });
 
   it("issues an opaque 30-day session without storing the cookie token", async () => {
-    await issueSession("user_1");
+    await expect(issueSession("user_1", 4)).resolves.toBe(true);
 
     const token = cookieStore.set.mock.calls[0][1];
     expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
@@ -37,6 +38,7 @@ describe("session authentication", () => {
       userId: "user_1",
       tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
       expiresAt: expect.any(Date),
+      expectedAuthGeneration: 4,
     });
     expect(vi.mocked(createSession).mock.calls[0][0].tokenHash).not.toBe(token);
     expect(cookieStore.set).toHaveBeenCalledWith(
@@ -44,6 +46,17 @@ describe("session authentication", () => {
       token,
       expect.objectContaining({ httpOnly: true, sameSite: "lax", maxAge: 2_592_000 }),
     );
+  });
+
+  it("does not set a cookie when the account generation changed", async () => {
+    vi.mocked(createSession).mockResolvedValue(false);
+
+    await expect(issueSession("user_1", 3)).resolves.toBe(false);
+
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user_1", expectedAuthGeneration: 3 }),
+    );
+    expect(cookieStore.set).not.toHaveBeenCalled();
   });
 
   it("redirects signed-out page requests to a validated return path", async () => {

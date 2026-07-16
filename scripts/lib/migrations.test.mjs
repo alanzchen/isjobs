@@ -53,6 +53,46 @@ describe("migration manifest", () => {
     expect(sql).not.toContain("alter table passkey_credentials");
   });
 
+  it("adds generation-bound sessions and named multiple passkeys safely", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0018_multiple_passkeys.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("set local lock_timeout = '2s'");
+    expect(sql).toContain("set local statement_timeout = '30s'");
+    expect(sql).toContain("alter table public.users");
+    expect(sql).toContain("add column auth_generation bigint not null default 0");
+    expect(sql).toContain("users_auth_generation_check");
+    expect(sql).toContain("alter table public.sessions");
+    expect(sql).toContain("sessions_auth_generation_check");
+    expect(sql).toContain("alter table public.webauthn_challenges");
+    expect(sql).toContain("drop constraint webauthn_challenges_check");
+    expect(sql).toContain("pending_auth_generation bigint");
+    expect(sql).toContain("webauthn_challenges_state_check");
+    expect(sql).toContain("ceremony = 'registration'");
+    expect(sql).toContain("pending_user_id is not null");
+    expect(sql).toContain("pending_name is not null");
+    expect(sql).toContain("ceremony = 'authentication'");
+    expect(sql).toContain("pending_name is null");
+    expect(sql).toContain("pending_auth_generation is null");
+    expect(sql).toContain("alter table public.passkey_credentials");
+    expect(sql).toContain("drop constraint if exists passkey_credentials_user_id_key");
+    expect(sql).toContain("add column display_name text not null default 'Passkey'");
+    expect(sql).toContain("add column last_used_at timestamptz");
+    expect(sql).toContain("display_name = btrim(display_name)");
+    expect(sql).toContain("char_length(display_name) between 1 and 80");
+    expect(sql).toContain("create index passkey_credentials_user_id_idx");
+    expect(sql).toContain("on public.passkey_credentials (user_id)");
+    expect(sql).toContain("update public.passkey_credentials");
+    expect(sql).toContain("set last_used_at = updated_at");
+    expect(sql).toContain("where updated_at > created_at");
+  });
+
   it("adds query-path indexes without rewriting historical search migrations", async () => {
     const migrationsDirectory = path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),
@@ -200,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0017"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0018"');
   });
 
   it("adds an RLS-protected public-field job edit history", async () => {

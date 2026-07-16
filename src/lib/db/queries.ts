@@ -40,8 +40,13 @@ import type {
   OAuthAuthorizationCodeRecord,
   OAuthClientRecord,
   OAuthRefreshTokenRecord,
+  NewPasskeyCredential,
+  PasskeyAdditionResult,
+  PasskeyCredentialDescriptor,
   PasskeyCredentialRecord,
+  PasskeyCredentialSummary,
   PasskeyCredentialWithUser,
+  PasskeyRevocationResult,
   PasswordCredentialWithUser,
   PublicUser,
   SavedJobFilterRecord,
@@ -1325,6 +1330,7 @@ export async function findUserBySessionTokenHash(tokenHash: string): Promise<Pub
     join users on users.id = sessions.user_id
     where sessions.token_hash = ${tokenHash}
       and sessions.expires_at > now()
+      and sessions.auth_generation = users.auth_generation
       and users.suspended_at is null
     limit 1
   `;
@@ -1354,7 +1360,7 @@ export async function createPasskeyUser({
 }: {
   id: string;
   name: string;
-  credential: Omit<PasskeyCredentialRecord, "userId" | "createdAt" | "updatedAt">;
+  credential: NewPasskeyCredential;
 }): Promise<PublicUser> {
   const sql = getSql();
   return sql.begin(async (transaction) => {
@@ -1367,6 +1373,7 @@ export async function createPasskeyUser({
       insert into passkey_credentials (
         credential_id,
         user_id,
+        display_name,
         public_key,
         counter,
         transports,
@@ -1376,6 +1383,7 @@ export async function createPasskeyUser({
       values (
         ${credential.id},
         ${id},
+        ${credential.name},
         ${credential.publicKey},
         ${credential.counter},
         ${credential.transports},
@@ -1389,39 +1397,75 @@ export async function createPasskeyUser({
 
 export async function insertPasskeyCredentialForUser({
   userId,
+  expectedAuthGeneration,
+  maximumPasskeys,
   credential,
 }: {
   userId: string;
-  credential: Omit<PasskeyCredentialRecord, "userId" | "createdAt" | "updatedAt">;
-}): Promise<void> {
+  expectedAuthGeneration: number;
+  maximumPasskeys: number;
+  credential: NewPasskeyCredential;
+}): Promise<PasskeyAdditionResult> {
   const sql = getSql();
-  const rows = await sql`
-    insert into passkey_credentials (
-      credential_id,
-      user_id,
-      public_key,
-      counter,
-      transports,
-      device_type,
-      backed_up
-    )
-    select
-      ${credential.id},
-      users.id,
-      ${credential.publicKey},
-      ${credential.counter},
-      ${credential.transports},
-      ${credential.deviceType},
-      ${credential.backedUp}
-    from users
-    where users.id = ${userId}
-      and users.suspended_at is null
-    for share of users
-    returning credential_id
-  `;
-  if (!rows[0]) {
-    throw new Error("Unable to add passkey");
-  }
+  return sql.begin(async (transaction) => {
+    const users = await transaction`
+      select id
+      from users
+      where id = ${userId}
+        and suspended_at is null
+        and auth_generation = ${expectedAuthGeneration}
+      for update
+    `;
+    if (!users[0]) {
+      return { status: "account-changed" };
+    }
+
+    const counts = await transaction`
+      select count(*)::integer as passkey_count
+      from passkey_credentials
+      where user_id = ${userId}
+    `;
+    if (Number(counts[0]?.passkey_count) >= maximumPasskeys) {
+      return { status: "limit-reached" };
+    }
+
+    await transaction`
+      insert into passkey_credentials (
+        credential_id,
+        user_id,
+        display_name,
+        public_key,
+        counter,
+        transports,
+        device_type,
+        backed_up
+      )
+      values (
+        ${credential.id},
+        ${userId},
+        ${credential.name},
+        ${credential.publicKey},
+        ${credential.counter},
+        ${credential.transports},
+        ${credential.deviceType},
+        ${credential.backedUp}
+      )
+    `;
+    const generations = await transaction`
+      update users
+      set auth_generation = auth_generation + 1
+      where id = ${userId}
+      returning auth_generation
+    `;
+    await transaction`
+      delete from sessions
+      where user_id = ${userId}
+    `;
+    return {
+      status: "added",
+      authGeneration: Number(generations[0].auth_generation),
+    };
+  });
 }
 
 export async function createPasswordUser({
@@ -1450,26 +1494,45 @@ export async function createPasswordUser({
 
 export async function insertPasswordCredentialForUser({
   userId,
+  expectedAuthGeneration,
   username,
   passwordHash,
 }: {
   userId: string;
+  expectedAuthGeneration: number;
   username: string;
   passwordHash: string;
-}): Promise<void> {
+}): Promise<number | null> {
   const sql = getSql();
-  const rows = await sql`
-    insert into password_credentials (user_id, username, password_hash)
-    select users.id, ${username}, ${passwordHash}
-    from users
-    where users.id = ${userId}
-      and users.suspended_at is null
-    for share of users
-    returning user_id
-  `;
-  if (!rows[0]) {
-    throw new Error("Unable to add password");
-  }
+  return sql.begin(async (transaction) => {
+    const users = await transaction`
+      select id
+      from users
+      where id = ${userId}
+        and suspended_at is null
+        and auth_generation = ${expectedAuthGeneration}
+      for update
+    `;
+    if (!users[0]) {
+      return null;
+    }
+
+    await transaction`
+      insert into password_credentials (user_id, username, password_hash)
+      values (${userId}, ${username}, ${passwordHash})
+    `;
+    const generations = await transaction`
+      update users
+      set auth_generation = auth_generation + 1
+      where id = ${userId}
+      returning auth_generation
+    `;
+    await transaction`
+      delete from sessions
+      where user_id = ${userId}
+    `;
+    return Number(generations[0].auth_generation);
+  });
 }
 
 export async function getAccountCredentialSummary(
@@ -1495,6 +1558,118 @@ export async function getAccountCredentialSummary(
       ? String(rows[0].password_username)
       : null,
   };
+}
+
+export async function listPasskeyCredentialsForUser(
+  userId: string,
+): Promise<PasskeyCredentialSummary[]> {
+  const rows = await getSql()`
+    select
+      passkey_credentials.credential_id,
+      passkey_credentials.display_name,
+      passkey_credentials.device_type,
+      passkey_credentials.backed_up,
+      passkey_credentials.last_used_at,
+      passkey_credentials.created_at
+    from passkey_credentials
+    join users on users.id = passkey_credentials.user_id
+    where passkey_credentials.user_id = ${userId}
+      and users.suspended_at is null
+    order by passkey_credentials.created_at, passkey_credentials.credential_id
+  `;
+  return rows.map(mapPasskeyCredentialSummary);
+}
+
+export async function listPasskeyCredentialDescriptorsForUser(
+  userId: string,
+): Promise<PasskeyCredentialDescriptor[]> {
+  const rows = await getSql()`
+    select passkey_credentials.credential_id, passkey_credentials.transports
+    from passkey_credentials
+    join users on users.id = passkey_credentials.user_id
+    where passkey_credentials.user_id = ${userId}
+      and users.suspended_at is null
+    order by passkey_credentials.created_at, passkey_credentials.credential_id
+  `;
+  return rows.map((row) => ({
+    id: String(row.credential_id),
+    transports: (row.transports ?? []) as PasskeyCredentialDescriptor["transports"],
+  }));
+}
+
+export async function revokePasskeyCredentialForUser({
+  userId,
+  credentialId,
+  expectedAuthGeneration,
+}: {
+  userId: string;
+  credentialId: string;
+  expectedAuthGeneration: number;
+}): Promise<PasskeyRevocationResult> {
+  const sql = getSql();
+  return sql.begin(async (transaction) => {
+    const users = await transaction`
+      select id
+      from users
+      where id = ${userId}
+        and suspended_at is null
+        and auth_generation = ${expectedAuthGeneration}
+      for update
+    `;
+    if (!users[0]) {
+      return { status: "account-changed" };
+    }
+
+    const rows = await transaction`
+      select
+        exists (
+          select 1
+          from passkey_credentials
+          where user_id = ${userId}
+            and credential_id = ${credentialId}
+        ) as owns_credential,
+        (
+          select count(*)::integer
+          from passkey_credentials
+          where user_id = ${userId}
+        ) as passkey_count,
+        exists (
+          select 1
+          from password_credentials
+          where user_id = ${userId}
+        ) as has_password
+    `;
+    if (!rows[0]?.owns_credential) {
+      return { status: "not-found" };
+    }
+    if (!rows[0].has_password && Number(rows[0].passkey_count) <= 1) {
+      return { status: "last-sign-in-method" };
+    }
+
+    const deleted = await transaction`
+      delete from passkey_credentials
+      where user_id = ${userId}
+        and credential_id = ${credentialId}
+      returning credential_id
+    `;
+    if (!deleted[0]) {
+      return { status: "not-found" };
+    }
+    const generations = await transaction`
+      update users
+      set auth_generation = auth_generation + 1
+      where id = ${userId}
+      returning auth_generation
+    `;
+    await transaction`
+      delete from sessions
+      where user_id = ${userId}
+    `;
+    return {
+      status: "revoked",
+      authGeneration: Number(generations[0].auth_generation),
+    };
+  });
 }
 
 export async function updateUserDisplayName(userId: string, name: string): Promise<void> {
@@ -1563,6 +1738,7 @@ export async function findPasswordCredentialByUsername(
       password_credentials.password_hash,
       password_credentials.created_at as credential_created_at,
       password_credentials.updated_at as credential_updated_at,
+      users.auth_generation,
       users.name as user_name,
       users.role as user_role,
       users.created_at as user_created_at,
@@ -1576,6 +1752,81 @@ export async function findPasswordCredentialByUsername(
   return rows[0] ? mapPasswordCredentialWithUser(rows[0]) : undefined;
 }
 
+export async function findPasswordCredentialForUser(
+  userId: string,
+): Promise<PasswordCredentialWithUser | undefined> {
+  const sql = getSql();
+  const rows = await sql`
+    select
+      password_credentials.user_id,
+      password_credentials.username,
+      password_credentials.password_hash,
+      password_credentials.created_at as credential_created_at,
+      password_credentials.updated_at as credential_updated_at,
+      users.auth_generation,
+      users.name as user_name,
+      users.role as user_role,
+      users.created_at as user_created_at,
+      users.updated_at as user_updated_at
+    from password_credentials
+    join users on users.id = password_credentials.user_id
+    where password_credentials.user_id = ${userId}
+      and users.suspended_at is null
+    limit 1
+  `;
+  return rows[0] ? mapPasswordCredentialWithUser(rows[0]) : undefined;
+}
+
+export async function replacePasswordCredentialForUser({
+  userId,
+  expectedAuthGeneration,
+  currentPasswordHash,
+  passwordHash,
+}: {
+  userId: string;
+  expectedAuthGeneration: number;
+  currentPasswordHash: string;
+  passwordHash: string;
+}): Promise<number | null> {
+  const sql = getSql();
+  return sql.begin(async (transaction) => {
+    const users = await transaction`
+      select id
+      from users
+      where id = ${userId}
+        and suspended_at is null
+        and auth_generation = ${expectedAuthGeneration}
+      for update
+    `;
+    if (!users[0]) {
+      return null;
+    }
+
+    const updated = await transaction`
+      update password_credentials
+      set password_hash = ${passwordHash}, updated_at = now()
+      where user_id = ${userId}
+        and password_hash = ${currentPasswordHash}
+      returning user_id
+    `;
+    if (!updated[0]) {
+      return null;
+    }
+
+    const generations = await transaction`
+      update users
+      set auth_generation = auth_generation + 1
+      where id = ${userId}
+      returning auth_generation
+    `;
+    await transaction`
+      delete from sessions
+      where user_id = ${userId}
+    `;
+    return Number(generations[0].auth_generation);
+  });
+}
+
 export async function findPasskeyCredential(
   credentialId: string,
 ): Promise<PasskeyCredentialWithUser | undefined> {
@@ -1583,6 +1834,7 @@ export async function findPasskeyCredential(
   const rows = await sql`
     select
       passkey_credentials.*,
+      users.auth_generation,
       users.name as user_name,
       users.role as user_role,
       users.created_at as user_created_at,
@@ -1598,19 +1850,31 @@ export async function findPasskeyCredential(
 
 export async function updatePasskeyCredential({
   credentialId,
+  userId,
+  expectedCounter,
   counter,
   backedUp,
 }: {
   credentialId: string;
+  userId: string;
+  expectedCounter: number;
   counter: number;
   backedUp: boolean;
-}): Promise<void> {
+}): Promise<boolean> {
   const sql = getSql();
-  await sql`
+  const rows = await sql`
     update passkey_credentials
-    set counter = ${counter}, backed_up = ${backedUp}, updated_at = now()
+    set
+      counter = ${counter},
+      backed_up = ${backedUp},
+      last_used_at = now(),
+      updated_at = now()
     where credential_id = ${credentialId}
+      and user_id = ${userId}
+      and counter = ${expectedCounter}
+    returning credential_id
   `;
+  return Boolean(rows[0]);
 }
 
 export async function storeWebAuthnChallenge({
@@ -1619,6 +1883,7 @@ export async function storeWebAuthnChallenge({
   ceremony,
   pendingUserId,
   pendingName,
+  pendingAuthGeneration = null,
   returnTo,
   expiresAt,
 }: {
@@ -1627,6 +1892,7 @@ export async function storeWebAuthnChallenge({
   ceremony: WebAuthnCeremony;
   pendingUserId: string | null;
   pendingName: string | null;
+  pendingAuthGeneration?: number | null;
   returnTo: string;
   expiresAt: Date;
 }): Promise<void> {
@@ -1651,6 +1917,7 @@ export async function storeWebAuthnChallenge({
       ceremony,
       pending_user_id,
       pending_name,
+      pending_auth_generation,
       return_to,
       expires_at
     )
@@ -1660,6 +1927,7 @@ export async function storeWebAuthnChallenge({
       ${ceremony},
       ${pendingUserId},
       ${pendingName},
+      ${pendingAuthGeneration},
       ${returnTo},
       ${expiresAt}
     where ${pendingUserId}::uuid is null
@@ -1673,6 +1941,10 @@ export async function storeWebAuthnChallenge({
         from users
         where users.id = ${pendingUserId}
           and users.suspended_at is null
+          and (
+            ${pendingAuthGeneration}::bigint is null
+            or users.auth_generation = ${pendingAuthGeneration}
+          )
         for share of users
       )
     returning token_hash
@@ -1701,11 +1973,13 @@ export async function createSession({
   userId,
   tokenHash,
   expiresAt,
+  expectedAuthGeneration = null,
 }: {
   userId: string;
   tokenHash: string;
   expiresAt: Date;
-}): Promise<void> {
+  expectedAuthGeneration?: number | null;
+}): Promise<boolean> {
   const sql = getSql();
   const rows = await sql`
     with expired_sessions as (
@@ -1721,17 +1995,19 @@ export async function createSession({
       using expired_sessions
       where sessions.id = expired_sessions.id
     )
-    insert into sessions (user_id, token_hash, expires_at)
-    select users.id, ${tokenHash}, ${expiresAt}
+    insert into sessions (user_id, token_hash, auth_generation, expires_at)
+    select users.id, ${tokenHash}, users.auth_generation, ${expiresAt}
     from users
     where users.id = ${userId}
       and users.suspended_at is null
+      and (
+        ${expectedAuthGeneration}::bigint is null
+        or users.auth_generation = ${expectedAuthGeneration}
+      )
     for share of users
     returning id
   `;
-  if (!rows[0]) {
-    throw new Error("Unable to create session");
-  }
+  return Boolean(rows[0]);
 }
 
 export async function consumeAuthRateLimit({
@@ -3018,13 +3294,26 @@ function mapPasskeyCredential(row: Record<string, unknown>): PasskeyCredentialRe
   return {
     id: String(row.credential_id),
     userId: String(row.user_id),
+    name: String(row.display_name),
     publicKey: new Uint8Array(row.public_key as Uint8Array),
     counter: Number(row.counter),
     transports: (row.transports ?? []) as PasskeyCredentialRecord["transports"],
     deviceType: row.device_type as PasskeyCredentialRecord["deviceType"],
     backedUp: Boolean(row.backed_up),
+    lastUsedAt: row.last_used_at ? asIso(row.last_used_at) : null,
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
+  };
+}
+
+function mapPasskeyCredentialSummary(row: Record<string, unknown>): PasskeyCredentialSummary {
+  return {
+    id: String(row.credential_id),
+    name: String(row.display_name),
+    deviceType: row.device_type as PasskeyCredentialSummary["deviceType"],
+    backedUp: Boolean(row.backed_up),
+    lastUsedAt: row.last_used_at ? asIso(row.last_used_at) : null,
+    createdAt: asIso(row.created_at),
   };
 }
 
@@ -3033,6 +3322,7 @@ function mapPasskeyCredentialWithUser(
 ): PasskeyCredentialWithUser {
   return {
     ...mapPasskeyCredential(row),
+    authGeneration: Number(row.auth_generation),
     user: mapUser({
       id: row.user_id,
       name: row.user_name,
@@ -3048,6 +3338,7 @@ function mapPasswordCredentialWithUser(
 ): PasswordCredentialWithUser {
   return {
     userId: String(row.user_id),
+    authGeneration: Number(row.auth_generation),
     username: String(row.username),
     passwordHash: String(row.password_hash),
     createdAt: asIso(row.credential_created_at),
@@ -3069,6 +3360,10 @@ function mapWebAuthnChallenge(row: Record<string, unknown>): WebAuthnChallengeRe
     ceremony: row.ceremony as WebAuthnCeremony,
     pendingUserId: row.pending_user_id ? String(row.pending_user_id) : null,
     pendingName: row.pending_name ? String(row.pending_name) : null,
+    pendingAuthGeneration:
+      row.pending_auth_generation === null || row.pending_auth_generation === undefined
+        ? null
+        : Number(row.pending_auth_generation),
     returnTo: String(row.return_to),
     expiresAt: asIso(row.credential_expires_at ?? row.expires_at),
     createdAt: asIso(row.credential_created_at ?? row.created_at),

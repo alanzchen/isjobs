@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
 
 import { safeReturnTo } from "@/lib/domain";
@@ -10,6 +11,15 @@ export const displayNameSchema = z
   .trim()
   .min(2, "Display name must be at least 2 characters")
   .max(100, "Display name must be at most 100 characters");
+
+export const passkeyNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Passkey name is required")
+  .refine(
+    (value) => [...value].length <= 80,
+    "Passkey name must be at most 80 characters",
+  );
 
 export type DisplayNameActionState = {
   status: "idle" | "error";
@@ -57,6 +67,43 @@ const passwordSchema = z
     "Password must be at most 512 bytes",
   );
 
+export const currentPasswordProofSchema = z
+  .string()
+  .transform((value) => value.normalize("NFC"))
+  .refine((value) => value.length > 0, "Enter your current password")
+  .refine(
+    (value) => new TextEncoder().encode(value).length <= 512,
+    "Current password must be at most 512 bytes",
+  );
+
+const base64UrlSchema = z
+  .string()
+  .min(1)
+  .max(64 * 1024)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+const authenticationResponseShape = z
+  .object({
+    id: base64UrlSchema,
+    rawId: base64UrlSchema,
+    response: z
+      .object({
+        clientDataJSON: base64UrlSchema,
+        authenticatorData: base64UrlSchema,
+        signature: base64UrlSchema,
+        userHandle: base64UrlSchema.optional(),
+      })
+      .strict(),
+    authenticatorAttachment: z.enum(["cross-platform", "platform"]).optional(),
+    clientExtensionResults: z.record(z.string(), z.unknown()),
+    type: z.literal("public-key"),
+  })
+  .strict();
+
+export const authenticationResponseSchema = z.custom<AuthenticationResponseJSON>(
+  (value) => authenticationResponseShape.safeParse(value).success,
+);
+
 export const registrationRequestSchema = z.object({
   name: displayNameSchema,
   returnTo: returnToSchema.default("/dashboard"),
@@ -75,6 +122,22 @@ export const passwordSignInFormSchema = z.object({
 export const passwordCredentialFormSchema = z
   .object({
     username: usernameSchema,
+    password: passwordSchema,
+    confirmPassword: passwordSchema,
+  })
+  .superRefine((value, context) => {
+    if (value.password !== value.confirmPassword) {
+      context.addIssue({
+        code: "custom",
+        message: "Passwords do not match",
+        path: ["confirmPassword"],
+      });
+    }
+  });
+
+export const passwordResetFormSchema = z
+  .object({
+    currentPassword: currentPasswordProofSchema,
     password: passwordSchema,
     confirmPassword: passwordSchema,
   })
@@ -107,7 +170,7 @@ export const passwordSignUpFormSchema = z
   });
 
 export type PasswordAuthFieldErrors = Partial<
-  Record<"confirmPassword" | "name" | "password" | "username", string>
+  Record<"confirmPassword" | "currentPassword" | "name" | "password" | "username", string>
 >;
 
 export type PasswordAuthActionState = {
@@ -133,7 +196,7 @@ export function authRateLimitKey(
 }
 
 export function passwordAddressRateLimitKey(
-  operation: "authentication" | "registration",
+  operation: "authentication" | "registration" | "reset",
   clientAddress: string,
 ): string {
   const address = clientAddress.trim() || "unknown";
@@ -142,6 +205,19 @@ export function passwordAddressRateLimitKey(
 
 export function passwordAccountRateLimitKey(accountId: string): string {
   return `auth:password:account:${digest(accountId)}`;
+}
+
+export function passwordResetAccountRateLimitKey(accountId: string): string {
+  return `auth:password:reset:account:${digest(accountId)}`;
+}
+
+export function authManagementAddressRateLimitKey(clientAddress: string): string {
+  const address = clientAddress.trim() || "unknown";
+  return `auth:management:address:${digest(address)}`;
+}
+
+export function authManagementAccountRateLimitKey(accountId: string): string {
+  return `auth:management:account:${digest(accountId)}`;
 }
 
 export function passwordAuthValidationErrorState(
@@ -153,6 +229,7 @@ export function passwordAuthValidationErrorState(
     const field = issue.path[0];
     if (
       (field === "confirmPassword" ||
+        field === "currentPassword" ||
         field === "name" ||
         field === "password" ||
         field === "username") &&

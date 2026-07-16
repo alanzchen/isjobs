@@ -233,6 +233,11 @@ export function AuthForm({
           ) : null}
 
           <PasswordSubmitButton mode={mode} />
+          <p className="text-xs leading-5 text-muted-foreground">
+            {isSignUp
+              ? "After signing in, you can change this password and manage up to 10 passkeys. Passkey changes require your current password or an existing passkey and sign out your other browser sessions. IS Jobs cannot recover a locked-out account by email."
+              : "You can change your password and manage passkeys from Account settings while signed in. Credential changes require fresh verification and sign out your other browser sessions. IS Jobs cannot recover a locked-out account by email."}
+          </p>
         </form>
       )}
 

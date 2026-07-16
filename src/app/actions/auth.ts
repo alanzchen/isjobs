@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 
 import {
   passwordAuthValidationErrorState,
-  passwordCredentialFormSchema,
+  passwordResetFormSchema,
   passwordSignInFormSchema,
   passwordSignUpFormSchema,
   type PasswordAuthActionState,
@@ -15,52 +15,52 @@ import {
 import { getCurrentUser, signOut } from "@/lib/auth";
 import { clientAddressFromHeaders } from "@/lib/client-address";
 import {
-  addPasswordCredentialToAccount,
   authenticatePasswordAccount,
   PasswordAuthError,
   registerPasswordAccount,
+  resetPasswordCredentialForAccount,
 } from "@/lib/password-auth";
 
-export async function addPasswordCredentialAction(
+export async function resetPasswordAction(
   _previousState: PasswordAuthActionState,
   formData: FormData,
 ): Promise<PasswordAuthActionState> {
-  const values = { username: String(formData.get("username") ?? "") };
   const user = await getCurrentUser();
   if (!user) {
     return {
       status: "error",
-      message: "Sign in to add a username and password.",
+      message: "Sign in to reset your password.",
       fieldErrors: {},
-      values,
+      values: {},
     };
   }
 
-  const parsed = passwordCredentialFormSchema.safeParse({
-    username: values.username,
+  const parsed = passwordResetFormSchema.safeParse({
+    currentPassword: String(formData.get("currentPassword") ?? ""),
     password: String(formData.get("password") ?? ""),
     confirmPassword: String(formData.get("confirmPassword") ?? ""),
   });
   if (!parsed.success) {
-    return passwordAuthValidationErrorState(parsed.error, values);
+    return passwordAuthValidationErrorState(parsed.error, {});
   }
 
   try {
-    await addPasswordCredentialToAccount(
+    await resetPasswordCredentialForAccount(
       user.id,
-      { username: parsed.data.username, password: parsed.data.password },
+      {
+        currentPassword: parsed.data.currentPassword,
+        password: parsed.data.password,
+      },
       await requestClientAddress(),
     );
   } catch (error) {
     if (error instanceof PasswordAuthError) {
-      return passwordAuthErrorState(error, { username: parsed.data.username });
+      return passwordAuthErrorState(error, {});
     }
-    return unexpectedAuthErrorState("credential-addition", error, {
-      username: parsed.data.username,
-    });
+    return unexpectedAuthErrorState("password-reset", error, {});
   }
 
-  redirect("/dashboard/settings?added=password#sign-in-methods");
+  redirect("/dashboard/settings?saved=password#sign-in-methods");
 }
 
 export async function signUpWithPasswordAction(
@@ -153,23 +153,13 @@ function passwordAuthErrorState(
 }
 
 function unexpectedAuthErrorState(
-  operation: "registration" | "sign-in" | "credential-addition",
+  operation: "registration" | "sign-in" | "password-reset",
   error: unknown,
   values: PasswordAuthActionState["values"],
 ): PasswordAuthActionState {
   const reference = randomUUID();
-  const label =
-    operation === "registration"
-      ? "Account registration"
-      : operation === "sign-in"
-        ? "Account sign-in"
-        : "Password credential addition";
-  const message =
-    operation === "registration"
-      ? "Unable to create an account"
-      : operation === "sign-in"
-        ? "Unable to sign in"
-        : "Unable to add a username and password";
+  const label = authOperationLabel(operation);
+  const message = authOperationErrorMessage(operation);
   console.error(`${label} failed`, { reference, error });
   return {
     status: "error",
@@ -177,4 +167,30 @@ function unexpectedAuthErrorState(
     fieldErrors: {},
     values,
   };
+}
+
+function authOperationLabel(
+  operation: "registration" | "sign-in" | "password-reset",
+): string {
+  switch (operation) {
+    case "registration":
+      return "Account registration";
+    case "sign-in":
+      return "Account sign-in";
+    case "password-reset":
+      return "Password reset";
+  }
+}
+
+function authOperationErrorMessage(
+  operation: "registration" | "sign-in" | "password-reset",
+): string {
+  switch (operation) {
+    case "registration":
+      return "Unable to create an account";
+    case "sign-in":
+      return "Unable to sign in";
+    case "password-reset":
+      return "Unable to reset your password";
+  }
 }
