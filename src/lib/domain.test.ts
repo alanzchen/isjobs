@@ -12,6 +12,7 @@ import {
   canonicalizeUrl,
   correctApplicationStatus,
   detectDuplicateJob,
+  jobEditPatchSchema,
   jobSubmissionSchema,
   jobTypes,
   safeReturnTo,
@@ -202,6 +203,7 @@ describe("form validation", () => {
     expect(apiScopes).toEqual([
       "jobs:read",
       "jobs:write",
+      "jobs:edit",
       "tracker:read",
       "tracker:write",
     ]);
@@ -329,6 +331,24 @@ describe("form validation", () => {
         unexpected: "must not be stripped",
       }).success,
     ).toBe(false);
+  });
+
+  it("accepts partial job edits but rejects empty or unknown patches", () => {
+    expect(jobEditPatchSchema.parse({ deadline: "2026-11-01" })).toEqual({
+      deadline: "2026-11-01",
+    });
+    expect(jobEditPatchSchema.safeParse({}).success).toBe(false);
+    expect(jobEditPatchSchema.safeParse({ status: "archived" }).success).toBe(false);
+    expect(jobEditPatchSchema.safeParse({ seasonId: "" }).success).toBe(false);
+    expect(jobEditPatchSchema.parse({ seasonSlug: "2027" })).toEqual({ seasonSlug: "2027" });
+    expect(jobEditPatchSchema.safeParse({ seasonSlug: "2027-28" }).success).toBe(false);
+    expect(
+      jobEditPatchSchema.safeParse({
+        seasonId: "550e8400-e29b-41d4-a716-446655440100",
+        seasonSlug: "2027",
+      }).success,
+    ).toBe(false);
+    expect(jobEditPatchSchema.safeParse({ universityId: "" }).success).toBe(false);
   });
 
   it("requires exactly one tracker opportunity source", () => {

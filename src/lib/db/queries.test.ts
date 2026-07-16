@@ -755,7 +755,7 @@ describe("db queries", () => {
     db.rowQueue = [
       [makeJobRow()],
       [{ id: "season_2026" }],
-      [{ id: "university_1" }],
+      [makeUniversityRow()],
       [],
       [],
       [],
@@ -792,11 +792,105 @@ describe("db queries", () => {
     expect(db.calls.some((call) => call.values.includes("job.updated"))).toBe(true);
   });
 
+  it("merges partial job edits after locking the authorized target", async () => {
+    db.rowQueue = [
+      [makeJobRow()],
+      [{ id: "season_2026" }],
+      [makeUniversityRow()],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [{ slug: "2026" }],
+      [makeJobRow({ deadline: "2026-12-01", edit_history: [] })],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await expect(updateJobByModerator({
+      actor: makeUser({ role: "moderator" }),
+      jobId: "job_1",
+      expectedStatus: "published",
+      input: { deadline: "2026-12-01" },
+    })).resolves.toMatchObject({ slug: "assistant-professor-information-systems" });
+
+    const targetCall = db.calls[0];
+    expect(targetCall.query).toContain("for update of jobs");
+    expect(targetCall.query).toContain("jobs.status =");
+    const updateCall = db.calls.find(
+      (call) => call.query.includes("update jobs") && call.query.includes("position_name"),
+    );
+    expect(updateCall?.values).toEqual(expect.arrayContaining([
+      "Assistant Professor in Information Systems",
+      "https://example.edu/jobs/1",
+      "2026-12-01",
+    ]));
+  });
+
+  it("rejects a region that conflicts with the locked canonical university", async () => {
+    db.rowQueue = [
+      [makeJobRow()],
+      [{ id: "season_2026" }],
+      [makeUniversityRow()],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await expect(updateJobByModerator({
+      actor: makeUser({ role: "moderator" }),
+      jobId: "job_1",
+      input: { region: "Europe" },
+    })).rejects.toThrow("The linked university determines this job's region");
+
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
+  it("preserves the locked region when moving from a linked to an unlisted university", async () => {
+    db.rowQueue = [
+      [makeJobRow()],
+      [{ id: "season_2026" }],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [{ slug: "2026" }],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await updateJobByModerator({
+      actor: makeUser({ role: "moderator" }),
+      jobId: "job_1",
+      input: { university: "Unlisted University", universityId: "" },
+    });
+
+    const updateCall = db.calls.find(
+      (call) => call.query.includes("update jobs") && call.query.includes("position_name"),
+    );
+    expect(updateCall?.values[2]).toBeNull();
+    expect(updateCall?.values[3]).toBe("Unlisted University");
+    expect(updateCall?.values[11]).toBe("North America");
+  });
+
+  it("rolls back when the requested published job changed status before its lock", async () => {
+    db.rowQueue = [[], [{ status: "archived" }]];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await expect(updateJobByModerator({
+      actor: makeUser({ role: "moderator" }),
+      jobId: "job_1",
+      expectedStatus: "published",
+      input: { deadline: "2026-12-01" },
+    })).rejects.toThrow("Published job not found");
+
+    expect(db.calls.some((call) => call.query.includes("update jobs"))).toBe(false);
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
   it("prevents a season moderator from moving a job outside granted seasons", async () => {
     db.rowQueue = [
       [makeJobRow()],
       [{ id: "season_2027" }],
-      [{ id: "university_1" }],
+      [makeUniversityRow()],
       [],
     ];
     const { updateJobByModerator } = await import("@/lib/db/queries");
@@ -826,7 +920,7 @@ describe("db queries", () => {
     db.rowQueue = [
       [makeJobRow()],
       [{ id: "season_2026" }],
-      [{ id: "university_1" }],
+      [makeUniversityRow()],
       [],
       [],
       [{ id: "job_2" }],

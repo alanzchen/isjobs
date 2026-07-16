@@ -44,6 +44,10 @@ const trackerStages = [
 const accessRows = [
   { action: "Browse current and past job-market seasons", requirement: "No account needed" },
   { action: "Submit a missing public job", requirement: "No account needed" },
+  {
+    action: "Correct an existing public job directly",
+    requirement: "Moderator permission required",
+  },
   { action: "Save a set of search filters", requirement: "Sign in required" },
   { action: "Use the private application tracker", requirement: "Sign in required" },
   { action: "See your contribution history", requirement: "Sign in required" },
@@ -62,6 +66,12 @@ const integrationPermissions = [
     label: "Submit jobs",
     description:
       "Submit a job to the shared list using your account. Successful submissions appear immediately.",
+  },
+  {
+    permission: "jobs:edit",
+    label: "Correct jobs",
+    description:
+      "Edit existing listings when your account also has moderator/admin access or a moderator grant for that listing’s season. Submitting or owning a listing does not grant edit access.",
   },
   {
     permission: "tracker:read",
@@ -317,9 +327,11 @@ export default function DocsPage() {
             <div className="mt-8 border-t pt-6">
               <h3 className="font-semibold">Correct an existing listing</h3>
               <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
-                Open the listing and follow its Season maintainers link. If a contact link is
-                available, send the IS Jobs listing, the exact correction, and the employer’s
-                original posting. Do not submit the same job again as a correction.
+                Submitting a listing—even while signed in—does not give you edit access. Moderators,
+                admins, and people with a moderator grant for the listing’s season can correct it
+                directly. Everyone else should open the listing and follow its Season maintainers
+                link. If a contact link is available, send the IS Jobs listing, the exact correction,
+                and the employer’s original posting. Do not submit the same job again as a correction.
               </p>
               <Link
                 href="/seasons"
@@ -480,8 +492,10 @@ export default function DocsPage() {
                 </summary>
                 <div className="mt-4 border-t pt-4 text-sm leading-6 text-muted-foreground">
                   <p>
-                    MCP lets a compatible assistant search and open published jobs and, with your
-                    permission, work with your private tracker.
+                    MCP lets a compatible assistant search and open published jobs, submit a missing
+                    listing, and work with your private tracker. It can correct a published job only
+                    when your account already has moderator/admin access or a moderator grant for that
+                    listing’s season.
                   </p>
                   <p className="mt-3">Copy this MCP server address into your assistant:</p>
                   <div className="mt-2">

@@ -44,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.2.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.3.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -79,6 +79,7 @@ describe("OpenAPI document", () => {
       "listJobs",
       "submitJob",
       "getJob",
+      "updateJob",
       "listTrackerApplications",
       "createTrackerApplication",
       "getTrackerApplication",
@@ -103,6 +104,10 @@ describe("OpenAPI document", () => {
 
     expect(paths["/api/v1/jobs"].get.security).toEqual([]);
     expect(paths["/api/v1/jobs/{slug}"].get.security).toEqual([]);
+    expect(paths["/api/v1/jobs/{slug}"].patch.security).toEqual([
+      { oauth2: ["jobs:edit"] },
+      { bearerToken: [] },
+    ]);
     expect(paths["/api/v1/jobs"].post.security).toEqual([
       { oauth2: ["jobs:write"] },
       { bearerToken: [] },
@@ -132,6 +137,99 @@ describe("OpenAPI document", () => {
     >;
 
     expect(paths["/api/v1/jobs"].post.description).toContain("published immediately");
+  });
+
+  it("documents strict partial job updates with a dedicated edit permission", () => {
+    const document = getOpenApiDocument();
+    const paths = document.paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation>
+    >;
+    const operation = paths["/api/v1/jobs/{slug}"].patch;
+    const schema = document.components.schemas.JobUpdateRequest as unknown as {
+      type: string;
+      additionalProperties: boolean;
+      minProperties: number;
+      required?: string[];
+      properties: Record<string, unknown>;
+    };
+
+    expect(operation).toMatchObject({
+      operationId: "updateJob",
+      security: [{ oauth2: ["jobs:edit"] }, { bearerToken: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/JobUpdateRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/JobResponse" },
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/InvalidJson" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "409": { $ref: "#/components/responses/DuplicateJob" },
+        "413": { $ref: "#/components/responses/PayloadTooLarge" },
+        "415": { $ref: "#/components/responses/UnsupportedJsonMediaType" },
+        "422": { $ref: "#/components/responses/ValidationError" },
+      },
+    });
+    expect(operation.description).toContain("job-management permission");
+    expect(schema).toMatchObject({
+      type: "object",
+      additionalProperties: false,
+      minProperties: 1,
+      allOf: [{ not: { required: ["seasonId", "seasonSlug"] } }],
+    });
+    expect(schema.required).toBeUndefined();
+    expect(Object.keys(schema.properties)).toEqual([
+      "seasonId",
+      "seasonSlug",
+      "universityId",
+      "positionName",
+      "university",
+      "schoolDepartment",
+      "url",
+      "type",
+      "tenureTrack",
+      "deadline",
+      "postedOn",
+      "region",
+    ]);
+    for (const immutableField of [
+      "id",
+      "slug",
+      "status",
+      "source",
+      "submittedBy",
+      "submitterAnonymous",
+      "approvedBy",
+      "createdAt",
+      "updatedAt",
+    ]) {
+      expect(schema.properties).not.toHaveProperty(immutableField);
+    }
+    expect(operation.description).toContain("canonical university determines");
+    expect(operation.description).toContain("Set seasonSlug");
+    expect(schema.properties.seasonSlug).toMatchObject({
+      pattern: "^\\d{4}$",
+      description: expect.stringContaining("destination season"),
+    });
+    expect(schema.properties.universityId).toMatchObject({
+      description: expect.stringContaining("directory name and region"),
+    });
+    expect(schema.properties.region).toMatchObject({
+      description: expect.stringContaining("canonical region"),
+    });
   });
 
   it("documents opt-in private tracker collection pagination", () => {
@@ -191,6 +289,7 @@ describe("OpenAPI document", () => {
 
     for (const [path, method] of [
       ["/api/v1/jobs/{slug}", "get"],
+      ["/api/v1/jobs/{slug}", "patch"],
       ["/api/v1/jobs", "post"],
       ["/api/v1/tracker/applications", "post"],
       ["/api/v1/tracker/applications/{id}", "get"],
@@ -219,6 +318,7 @@ describe("OpenAPI document", () => {
 
     for (const [path, method] of [
       ["/api/v1/jobs", "post"],
+      ["/api/v1/jobs/{slug}", "patch"],
       ["/api/v1/tracker/applications", "post"],
       ["/api/v1/tracker/applications/{id}", "patch"],
       ["/api/v1/tracker/applications/{id}/events", "post"],
@@ -231,9 +331,14 @@ describe("OpenAPI document", () => {
       });
     }
 
-    expect(paths["/api/v1/jobs"].post.responses["409"]).toEqual({
-      $ref: "#/components/responses/DuplicateJob",
-    });
+    for (const [path, method] of [
+      ["/api/v1/jobs", "post"],
+      ["/api/v1/jobs/{slug}", "patch"],
+    ] as const) {
+      expect(paths[path][method].responses["409"]).toEqual({
+        $ref: "#/components/responses/DuplicateJob",
+      });
+    }
     expect(paths["/mcp"].post.responses).toMatchObject({
       "400": expect.any(Object),
       "406": expect.any(Object),

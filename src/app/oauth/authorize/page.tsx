@@ -126,6 +126,8 @@ function scopeDescription(scope: string): string {
       return "Search and read published jobs.";
     case "jobs:write":
       return "Submit jobs using your account.";
+    case "jobs:edit":
+      return "Edit existing listings when your account also has moderator/admin access or a moderator grant for that listing’s season. Submitting or owning a listing does not grant edit access.";
     case "tracker:read":
       return "Read your private tracker.";
     case "tracker:write":

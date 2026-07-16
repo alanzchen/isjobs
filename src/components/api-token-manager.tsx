@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 export const apiTokenScopes = [
   "jobs:read",
   "jobs:write",
+  "jobs:edit",
   "tracker:read",
   "tracker:write",
 ] as const;
@@ -51,6 +52,12 @@ const scopeOptions: Array<{
     value: "jobs:write",
     label: "Submit jobs",
     description: "Create job submissions through the API and MCP tools.",
+  },
+  {
+    value: "jobs:edit",
+    label: "Correct jobs",
+    description:
+      "Edit existing listings when your account also has moderator/admin access or a moderator grant for that listing’s season. Submitting or owning a listing does not grant edit access.",
   },
   {
     value: "tracker:read",
