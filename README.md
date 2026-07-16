@@ -28,6 +28,10 @@ application pool is capped at five connections per warm instance, disables prepa
 transaction-pooler compatibility, and retires idle connections promptly. Size the Supabase pooler
 and Vercel concurrency together before increasing that cap.
 
+The application intentionally accesses Postgres only through that server-side connection. Raw
+Supabase Data API table access is denied: public REST, MCP, CSV, and page responses are served by
+the application so their allowlisted response shapes and authorization checks remain in force.
+
 ## Authentication
 
 Passkeys are the recommended account method and always appear first in the sign-up and sign-in
