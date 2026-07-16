@@ -70,4 +70,17 @@ describe("HomePage", () => {
       "/jobs/new",
     );
   });
+
+  it("keeps the season sidebar compact", async () => {
+    const { container } = render(await HomePageContent());
+
+    expect(screen.getByRole("link", { name: /2025-26\s*Current/ })).toHaveAttribute(
+      "href",
+      "/seasons/2025",
+    );
+    expect(screen.queryByText("2025 Job Market")).not.toBeInTheDocument();
+    expect(container.querySelector("aside")?.parentElement).toHaveClass(
+      "lg:grid-cols-[minmax(0,1fr)_12rem]",
+    );
+  });
 });

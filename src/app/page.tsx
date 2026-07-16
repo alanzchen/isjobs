@@ -16,7 +16,7 @@ import {
   listPublicSeasons,
 } from "@/lib/public-data";
 import type { PublicJobRecord } from "@/lib/public-records";
-import { resolveCurrentSeason } from "@/lib/seasons";
+import { formatSeasonLabel, resolveCurrentSeason } from "@/lib/seasons";
 
 export const metadata: Metadata = {
   title: { absolute: "IS Jobs" },
@@ -77,7 +77,7 @@ export async function HomePageContent() {
         </div>
       </section>
 
-      <section className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 sm:mt-7 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+      <section className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 sm:mt-7 lg:grid-cols-[minmax(0,1fr)_12rem] lg:items-start">
         <div className="min-w-0">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>
@@ -109,7 +109,7 @@ export async function HomePageContent() {
                 href={`/seasons/${season.slug}`}
                 className="flex items-center justify-between rounded-md border px-3 py-2 text-sm hover:bg-accent"
               >
-                <span>{season.name}</span>
+                <span>{formatSeasonLabel(season.slug)}</span>
                 {currentSeason?.id === season.id ? (
                   <span className="text-xs font-medium text-primary">Current</span>
                 ) : null}
