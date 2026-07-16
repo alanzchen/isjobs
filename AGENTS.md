@@ -146,6 +146,43 @@ Database safety takes priority over convenience.
 - Run `npm run db:migrations:check` after migration changes. Run database
   integration tests only against a migrated disposable database.
 
+### Applying Production Migrations
+
+Production migration is a separate, explicitly authorized operation. Merging a
+pull request or completing a Vercel deployment does not by itself authorize a
+database mutation.
+
+- Prefer the repository runner, `node scripts/migrate.mjs`, when an authorized
+  production `DATABASE_URL` is already available without exposing or copying
+  it. The runner verifies checksums, takes the
+  `isjobs_schema_migrations` advisory lock, and updates
+  `public.schema_migrations` transactionally.
+- Do not use `vercel env pull` or `vercel env run` as a way to recover the
+  production database credential. Vercel production values may be encrypted or
+  sensitive and therefore unavailable to the CLI. Never weaken, replace, or
+  print a secret to make it downloadable.
+- When the credential is not available but the authenticated Supabase
+  integration is, use its migration operation against the unambiguously
+  selected `isjobs` project. Use raw SQL execution only for read-only preflight
+  and verification queries, not for production DDL.
+- Before applying anything, run `npm run db:migrations:check`, read
+  `public.schema_migrations`, verify every applied version and checksum against
+  the repository manifest, and identify the contiguous pending migrations.
+  Stop on drift, gaps, an unexpected project, or an already-present schema
+  change without its matching ledger entry.
+- A Supabase-applied migration must execute the exact committed migration SQL in
+  version order and keep this repository's separate ledger consistent in the
+  same transaction: acquire
+  `pg_advisory_xact_lock(hashtext('isjobs_schema_migrations')::bigint)`, execute
+  each pending file, and insert its exact `(version, name, checksum)` into
+  `public.schema_migrations`. Supabase records its own migration history; do not
+  substitute that for the repository ledger.
+- Afterward, verify the ledger checksums and affected catalog objects with
+  read-only queries, run Supabase security and performance advisors, confirm
+  `/api/health`, and smoke-test the changed production behavior. Do not expose
+  project IDs, connection details, environment values, or production rows in
+  commands, logs, or handoff notes.
+
 ## Verification
 
 Start with the smallest relevant test while iterating, for example:
