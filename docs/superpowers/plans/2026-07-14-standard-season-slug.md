@@ -4,16 +4,17 @@
 
 **Goal:** Keep season identifiers as four-digit starting years such as `2026` while automatically displaying the academic-year label `2026-27`.
 
-**Architecture:** `src/lib/seasons.ts` owns validation and formatting. Request schemas and lookups reject noncanonical slugs, while database/public record mapping derives every season display name from the canonical slug so stored `seasons.name` text is not authoritative.
+**Architecture:** `src/lib/seasons.ts` owns validation and formatting. Request schemas and lookups reject noncanonical slugs, database/public record mapping derives every season display name from the canonical slug, and a forward PostgreSQL migration normalizes existing rows before enforcing the invariant.
 
-**Tech Stack:** TypeScript, Zod 4, Next.js App Router, Vitest
+**Tech Stack:** TypeScript, Zod 4, Next.js App Router, PostgreSQL, Vitest
 
 ## Global Constraints
 
 - The canonical internal slug is exactly four decimal digits, such as `2026`.
 - Routes and filters continue using `/seasons/2026` and `season=2026`.
 - Public labels are derived as `2026-27`; full titles are derived as `2026-27 Job Market`.
-- Do not add route aliases, redirects, a database migration, or a database constraint.
+- Do not add route aliases or redirects.
+- Add a forward migration that derives stored slugs from `starts_on`, aborts on ambiguous duplicate starting years, and enforces both exactly four digits and equality with the starting year in PostgreSQL.
 - Preserve all unrelated pre-existing worktree changes and do not stage them with this feature.
 - Do not create implementation commits from overlapping dirty files; leave the verified feature changes unstaged for user review.
 
@@ -318,14 +319,47 @@ Expected: PASS.
 
 ---
 
-### Task 4: Regression verification
+### Task 4: Migrate and constrain stored season slugs
+
+**Files:**
+- Create: `src/lib/db/migrations/0011_standard_season_slug.sql`
+- Modify: `scripts/migrate.mjs`
+- Modify: `scripts/lib/migrations.test.mjs`
+- Modify: `src/lib/db/queries.integration.test.ts`
+
+**Interfaces:**
+- Produces: existing season slugs derived from each row's `starts_on` year.
+- Produces: database checks reject future non-four-digit slugs and slugs that disagree with `starts_on`.
+- Produces: migration compatibility frontier `0011`.
+
+- [ ] **Step 1: Add failing migration contract tests**
+
+Verify the migration backfills from `starts_on`, rejects duplicate starting years, adds the named check constraint as `not valid`, and validates it after the backfill.
+
+- [ ] **Step 2: Add the forward migration**
+
+Use short lock and statement timeouts, preflight ambiguous rows, update legacy slugs transactionally, and validate both the format and starting-year constraints.
+
+- [ ] **Step 3: Update database integration fixtures and coverage**
+
+Use canonical four-digit fixture slugs and prove PostgreSQL rejects `2026-27`.
+
+- [ ] **Step 4: Verify migration history**
+
+Run: `npm run db:migrations:check`
+
+Expected: migration versions `0001` through `0011` are valid and checksummed.
+
+---
+
+### Task 5: Regression verification
 
 **Files:**
 - No planned file changes.
 
 **Interfaces:**
 - Consumes all behavior from Tasks 1–3.
-- Produces a repository-wide verified implementation without changing route shapes or stored data.
+- Produces a repository-wide verified implementation without changing route shapes.
 
 - [ ] **Step 1: Run focused static checks**
 

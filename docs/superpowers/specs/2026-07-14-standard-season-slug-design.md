@@ -16,7 +16,7 @@ The canonical slug is the four-digit starting year. For example, the 2026–2027
 - A shared formatter derives `2026-27` from the slug. The ending year is the final two zero-padded digits of the following year.
 - Interfaces that need a full title may render the derived label as `2026-27 Job Market`.
 - Public display does not depend on manually keeping a stored season name synchronized with its slug.
-- Existing season data requires no migration.
+- Existing season slugs are migrated from each record's `starts_on` year, then PostgreSQL enforces the four-digit format.
 
 ## Architecture
 
@@ -30,6 +30,8 @@ Season presentation will use these helpers at the shared record or public-record
 
 External season input will be validated before it reaches filtering or lookup logic. Invalid API filter values produce the existing validation-error response. Invalid season page and export route values use the existing not-found behavior.
 
+Migration `0011_standard_season_slug.sql` derives every stored slug from the season's starting date. It aborts rather than guessing if multiple rows share a starting year, then validates constraints requiring both four digits and equality with the year of `starts_on`. Once migrated, internal formatters fail fast on invariant violations instead of falling back to stale stored labels.
+
 ## Testing
 
 - Accept `2026` as a season slug.
@@ -37,10 +39,10 @@ External season input will be validated before it reaches filtering or lookup lo
 - Format `2026` as `2026-27` and a full title as `2026-27 Job Market`.
 - Verify public season records and representative UI/API surfaces use the derived display name while URLs continue using `/seasons/2026`.
 - Keep current-season resolution and season-scoped queries operating on the four-digit slug.
+- Verify legacy stored slugs are normalized from `starts_on` and future non-four-digit slugs are rejected by PostgreSQL.
 
 ## Out of Scope
 
 - Changing route shapes.
-- Supporting alternate or legacy season slugs.
-- Adding a database constraint or rewriting existing rows.
+- Supporting alternate or legacy season slugs at runtime.
 - Removing the existing `seasons.name` column.

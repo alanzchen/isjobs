@@ -26,6 +26,14 @@ import type { JobSubmissionResult } from "@/lib/workflows";
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
 const integrationDescribe = runIntegration ? describe : describe.skip;
 const runId = randomUUID();
+const firstIntegrationSeasonYear =
+  1000 + (Number.parseInt(runId.replaceAll("-", "").slice(0, 4), 16) % 8998);
+const matchingSeasonSlug = String(firstIntegrationSeasonYear);
+const otherSeasonSlug = String(firstIntegrationSeasonYear + 1);
+const matchingSeasonStartsOn = `${matchingSeasonSlug}-06-01`;
+const matchingSeasonEndsOn = `${otherSeasonSlug}-05-31`;
+const otherSeasonStartsOn = `${otherSeasonSlug}-06-01`;
+const otherSeasonEndsOn = `${firstIntegrationSeasonYear + 2}-05-31`;
 const actorId = randomUUID();
 const matchingSeasonId = randomUUID();
 const otherSeasonId = randomUUID();
@@ -57,8 +65,8 @@ integrationDescribe("database authorization and transaction integration", () => 
       await transaction`
         insert into seasons (id, slug, name, starts_on, ends_on)
         values
-          (${matchingSeasonId}, ${`integration-${runId}-a`}, 'Integration A', '2026-06-01', '2027-05-31'),
-          (${otherSeasonId}, ${`integration-${runId}-b`}, 'Integration B', '2026-06-01', '2027-05-31')
+          (${matchingSeasonId}, ${matchingSeasonSlug}, 'Integration A', ${matchingSeasonStartsOn}, ${matchingSeasonEndsOn}),
+          (${otherSeasonId}, ${otherSeasonSlug}, 'Integration B', ${otherSeasonStartsOn}, ${otherSeasonEndsOn})
       `;
       await transaction`
         insert into season_moderators (season_id, user_id)
@@ -119,6 +127,13 @@ integrationDescribe("database authorization and transaction integration", () => 
       await transaction`delete from users where id = ${actorId}`;
     });
     await sql.end({ timeout: 1 });
+  });
+
+  it("rejects a noncanonical season slug at the database boundary", async () => {
+    await expect(sql`
+      insert into seasons (slug, name, starts_on, ends_on)
+      values ('2026-27', 'Invalid integration season', '2026-06-01', '2027-05-31')
+    `).rejects.toThrow("seasons_slug_format_check");
   });
 
   it("limits a season moderator to jobs in the granted season", async () => {

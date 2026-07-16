@@ -73,22 +73,22 @@ describe("public record boundaries", () => {
     );
   });
 
-  it("does not format noncanonical season slugs at the public boundary", () => {
-    expect(
+  it("fails fast if an internal record violates the canonical season slug invariant", () => {
+    expect(() =>
       toPublicJobRecord(
         makeJob({
           seasonSlug: "2026-27",
           seasonName: "Legacy 2026-27 Job Market",
         }),
-      ).seasonName,
-    ).toBe("Unassigned season");
-    expect(
+      ),
+    ).toThrow("Season slug must be exactly four digits");
+    expect(() =>
       toPublicSeasonRecord({
         ...makeSeason(),
         slug: "2026-27",
         name: "Legacy 2026-27 Job Market",
-      }).name,
-    ).toBe("Legacy 2026-27 Job Market");
+      }),
+    ).toThrow("Season slug must be exactly four digits");
   });
 });
 

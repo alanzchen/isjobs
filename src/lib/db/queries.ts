@@ -2315,7 +2315,7 @@ function mapSeason(row: Record<string, unknown>, maintainers: SeasonMaintainerRe
   return {
     id: String(row.id),
     slug,
-    name: isSeasonSlug(slug) ? formatSeasonName(slug) : String(row.name ?? slug),
+    name: formatSeasonName(slug),
     startsOn: asDate(row.starts_on),
     endsOn: asDate(row.ends_on),
     description: String(row.description ?? ""),
@@ -2368,10 +2368,7 @@ function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
     deadline: asDate(row.deadline),
     region: (row.university_region ?? row.region) as PublicJobRecord["region"],
     seasonSlug,
-    seasonName:
-      seasonSlug && isSeasonSlug(seasonSlug)
-        ? formatSeasonName(seasonSlug)
-        : String(row.season_name ?? "Unassigned season"),
+    seasonName: seasonSlug ? formatSeasonName(seasonSlug) : "Unassigned season",
     ...(row.submitter_name ? { submitterName: String(row.submitter_name) } : {}),
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
@@ -2397,10 +2394,7 @@ function mapJob(row: Record<string, unknown>): JobRecord {
     source: String(row.source ?? "user_submission"),
     seasonId: row.season_id ? String(row.season_id) : null,
     seasonSlug,
-    seasonName:
-      seasonSlug && isSeasonSlug(seasonSlug)
-        ? formatSeasonName(seasonSlug)
-        : String(row.season_name ?? "Unassigned season"),
+    seasonName: seasonSlug ? formatSeasonName(seasonSlug) : "Unassigned season",
     submittedBy: row.submitted_by ? String(row.submitted_by) : null,
     submitterAnonymous: Boolean(row.submitter_anonymous ?? false),
     ...(row.submitter_name ? { submitterName: String(row.submitter_name) } : {}),

@@ -86,7 +86,7 @@ describe("db queries", () => {
     });
   });
 
-  it("falls back to stored season names for noncanonical database slugs", async () => {
+  it("fails fast if storage violates the canonical season slug invariant", async () => {
     db.rowQueue = [
       [
         {
@@ -105,9 +105,7 @@ describe("db queries", () => {
     ];
     const { getJobById, listPublishedJobs, listSeasons } = await import("@/lib/db/queries");
 
-    await expect(listSeasons()).resolves.toMatchObject([
-      { slug: "2026-27", name: "Legacy 2026-27 Job Market" },
-    ]);
+    await expect(listSeasons()).rejects.toThrow("Season slug must be exactly four digits");
 
     db.rowQueue = [
       [
@@ -117,9 +115,9 @@ describe("db queries", () => {
         }),
       ],
     ];
-    await expect(listPublishedJobs()).resolves.toMatchObject([
-      { seasonSlug: "2026-27", seasonName: "Legacy 2026-27 Job Market" },
-    ]);
+    await expect(listPublishedJobs()).rejects.toThrow(
+      "Season slug must be exactly four digits",
+    );
 
     db.rowQueue = [
       [
@@ -129,10 +127,9 @@ describe("db queries", () => {
         }),
       ],
     ];
-    await expect(getJobById("job_1")).resolves.toMatchObject({
-      seasonSlug: "2026-27",
-      seasonName: "Legacy 2026-27 Job Market",
-    });
+    await expect(getJobById("job_1")).rejects.toThrow(
+      "Season slug must be exactly four digits",
+    );
   });
 
   it("qualifies and publication-scopes the public job slug lookup", async () => {
