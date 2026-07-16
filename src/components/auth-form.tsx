@@ -159,15 +159,6 @@ export function AuthForm({
         <form action={passwordFormAction} className="grid gap-4">
           <input type="hidden" name="returnTo" value={returnTo} />
 
-          <div>
-            <p className="text-sm font-medium">Username and password</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {isSignUp
-                ? "There is no password reset or self-service account recovery, so use a password manager."
-                : "Enter the username and password you chose when creating your account."}
-            </p>
-          </div>
-
           {passwordState.message ? (
             <div
               role="alert"

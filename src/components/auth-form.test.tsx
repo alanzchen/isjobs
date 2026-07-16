@@ -133,10 +133,10 @@ describe("AuthForm", () => {
     expect(confirmation).not.toHaveAttribute("minlength");
     expect(confirmation).not.toHaveAttribute("maxlength");
     expect(
-      screen.getByText(
+      screen.queryByText(
         "There is no password reset or self-service account recovery, so use a password manager.",
       ),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
     expect(document.querySelector('input[name="returnTo"]')).toHaveValue(
       "/jobs/example?tracked=1",
     );
