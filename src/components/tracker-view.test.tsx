@@ -113,10 +113,11 @@ describe("TrackerView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     expect(await screen.findByTestId("dnd-kit-provider")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("heading", { name: "Watch" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Prepare" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Watch & Prepare" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Prepare" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Submitted" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Interview" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Campus Visit" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Closed" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Application tracker board" })).toHaveAttribute(
       "tabindex",
@@ -140,6 +141,11 @@ describe("TrackerView", () => {
     expect(within(publicCard).getByRole("combobox", { name: /Change status for Assistant Professor in Information Systems/i })).toBeInTheDocument();
 
     const externalCard = screen.getByTestId("tracker-card-app_external");
+    expect(
+      within(screen.getByRole("region", { name: "Campus Visit" })).getByTestId(
+        "tracker-card-app_external",
+      ),
+    ).toBe(externalCard);
     expect(within(externalCard).getByText("Open Rank Faculty in AI")).toBeInTheDocument();
     expect(within(externalCard).getByText("Private Tech Institute")).toBeInTheDocument();
     expect(within(externalCard).getByText("External")).toBeInTheDocument();
