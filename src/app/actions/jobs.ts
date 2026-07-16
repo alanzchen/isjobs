@@ -288,6 +288,7 @@ function readJobSubmissionValues(formData: FormData): JobSubmissionValues {
     type: formData.getAll("type").map(String) as JobSubmissionValues["type"],
     tenureTrack: String(formData.get("tenureTrack") ?? "tenure_track") as JobSubmissionValues["tenureTrack"],
     deadline: String(formData.get("deadline") ?? ""),
+    postedOn: String(formData.get("postedOn") ?? ""),
     region: String(formData.get("region") ?? "North America") as JobSubmissionValues["region"],
     submitterAnonymous: formData.get("submitterAnonymous") === "true",
     keepPrivate: formData.get("keepPrivate") === "true",
@@ -304,6 +305,7 @@ function readJobEditValues(formData: FormData): JobEditValues {
     type: formData.getAll("type").map(String) as JobEditValues["type"],
     tenureTrack: String(formData.get("tenureTrack") ?? "tenure_track") as JobEditValues["tenureTrack"],
     deadline: String(formData.get("deadline") ?? ""),
+    postedOn: String(formData.get("postedOn") ?? ""),
     region: String(formData.get("region") ?? "North America") as JobEditValues["region"],
   };
 }
@@ -340,6 +342,7 @@ const initialJobSubmissionFields: Record<keyof JobSubmissionValues, true> = {
   type: true,
   tenureTrack: true,
   deadline: true,
+  postedOn: true,
   region: true,
   submitterAnonymous: true,
   keepPrivate: true,
@@ -354,5 +357,6 @@ const initialJobEditFields: Record<keyof JobEditValues, true> = {
   type: true,
   tenureTrack: true,
   deadline: true,
+  postedOn: true,
   region: true,
 };

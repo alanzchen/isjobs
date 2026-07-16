@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import type { JobRecord, SeasonRecord } from "@/lib/db/types";
 import {
+  publicJobEditFields,
   toPublicJobDetailRecord,
   toPublicJobRecord,
   toPublicSeasonRecord,
 } from "@/lib/public-records";
 
 describe("public record boundaries", () => {
+  it("allows original posting date changes in public edit history", () => {
+    expect(publicJobEditFields).toContain("postedOn");
+  });
+
   it("allowlists public job fields without actor or moderation identifiers", () => {
     const result = toPublicJobRecord(makeJob());
 
@@ -22,6 +27,7 @@ describe("public record boundaries", () => {
       type: ["Assistant Professor"],
       tenureTrack: "tenure_track",
       deadline: "2026-10-01",
+      postedOn: "2026-04-15",
       region: "North America",
       seasonSlug: "2026",
       seasonName: "2026-27 Job Market",
@@ -123,6 +129,7 @@ function makeJob(overrides: Partial<JobRecord> = {}): JobRecord {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    postedOn: "2026-04-15",
     region: "North America",
     status: "published",
     source: "user_submission",

@@ -22,6 +22,7 @@ import {
   insertOAuthAuthorizationCode,
   insertOAuthClient,
   listApplicationEvents,
+  listPublishedJobsForSeason,
   moderateJob,
   moveApplicationStatus,
   rotateOAuthRefreshToken,
@@ -31,6 +32,7 @@ import {
   updateJobByModerator,
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
+import type { JobSort } from "@/lib/job-sort";
 import type { JobSubmissionResult } from "@/lib/workflows";
 
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
@@ -62,12 +64,59 @@ const editedHistoryUniversityName = `Edited ${historyUniversityName}`;
 const matchingJobId = randomUUID();
 const otherJobId = randomUUID();
 const rollbackJobId = randomUUID();
+const sortAlphaJobId = randomUUID();
+const sortBetaJobId = randomUUID();
+const sortNullJobId = randomUUID();
+const sortSearchToken = `orderingbeacon${runId.replaceAll("-", "")}`;
 const historyJobId = randomUUID();
 const fallbackHistoryJobId = randomUUID();
 const privateDraftJobId = randomUUID();
 const applicationId = randomUUID();
 const oauthClientId = `isj_client_integration_${runId.replaceAll("-", "")}`;
 const suspensionOauthClientId = `isj_client_suspend_${runId.replaceAll("-", "")}`;
+
+function asIsoTimestamp(value: unknown): string {
+  return value instanceof Date
+    ? value.toISOString()
+    : new Date(String(value)).toISOString();
+}
+
+const publicJobSortCases: Array<{
+  name: string;
+  sort: JobSort;
+  expectedIds: string[];
+}> = [
+  {
+    name: "deadline ascending",
+    sort: { key: "deadline", direction: "asc" },
+    expectedIds: [sortAlphaJobId, sortBetaJobId, sortNullJobId],
+  },
+  {
+    name: "deadline descending",
+    sort: { key: "deadline", direction: "desc" },
+    expectedIds: [sortBetaJobId, sortAlphaJobId, sortNullJobId],
+  },
+  {
+    name: "job posted ascending",
+    sort: { key: "posted", direction: "asc" },
+    expectedIds: [sortBetaJobId, sortAlphaJobId, sortNullJobId],
+  },
+  {
+    name: "job posted descending",
+    sort: { key: "posted", direction: "desc" },
+    expectedIds: [sortAlphaJobId, sortBetaJobId, sortNullJobId],
+  },
+  {
+    name: "added ascending",
+    sort: { key: "added", direction: "asc" },
+    expectedIds: [sortBetaJobId, sortAlphaJobId, sortNullJobId],
+  },
+  {
+    name: "added descending",
+    sort: { key: "added", direction: "desc" },
+    expectedIds: [sortNullJobId, sortAlphaJobId, sortBetaJobId],
+  },
+];
 
 const actor: PublicUser = {
   id: actorId,
@@ -165,6 +214,41 @@ integrationDescribe("database authorization and transaction integration", () => 
           )
       `;
       await transaction`
+        insert into jobs (
+          id, slug, position_name, season_id, university, school_department,
+          url, canonical_url, job_types, tenure_track, deadline, posted_on,
+          region, status, created_at
+        )
+        values
+          (
+            ${sortAlphaJobId}, ${`integration-${runId}-sort-alpha`},
+            ${`${sortSearchToken} alpha appointment`}, ${matchingSeasonId},
+            'Synthetic Ordering University', 'Synthetic Information Systems',
+            ${`https://example.test/${runId}/sort-alpha`},
+            ${`https://example.test/${runId}/sort-alpha`}, array['Assistant Professor'],
+            'tenure_track', '2001-01-10', '2001-02-20', 'North America', 'published',
+            '2001-03-02T12:00:00.000Z'
+          ),
+          (
+            ${sortBetaJobId}, ${`integration-${runId}-sort-beta`},
+            ${`${sortSearchToken} beta appointment`}, ${matchingSeasonId},
+            'Synthetic Ordering University', 'Synthetic Information Systems',
+            ${`https://example.test/${runId}/sort-beta`},
+            ${`https://example.test/${runId}/sort-beta`}, array['Assistant Professor'],
+            'tenure_track', '2001-01-20', '2001-02-10', 'North America', 'published',
+            '2001-03-01T12:00:00.000Z'
+          ),
+          (
+            ${sortNullJobId}, ${`integration-${runId}-sort-null`},
+            ${`${sortSearchToken} undated appointment`}, ${matchingSeasonId},
+            'Synthetic Ordering University', 'Synthetic Information Systems',
+            ${`https://example.test/${runId}/sort-null`},
+            ${`https://example.test/${runId}/sort-null`}, array['Assistant Professor'],
+            'tenure_track', null, null, 'North America', 'published',
+            '2001-03-03T12:00:00.000Z'
+          )
+      `;
+      await transaction`
         insert into applications (
           id, user_id, external_title, external_organization, status, priority
         )
@@ -191,10 +275,21 @@ integrationDescribe("database authorization and transaction integration", () => 
       `;
       await transaction`
         delete from jobs
-        where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId}, ${historyJobId}, ${fallbackHistoryJobId}, ${privateDraftJobId})
+        where id in (
+          ${matchingJobId},
+          ${otherJobId},
+          ${rollbackJobId},
+          ${sortAlphaJobId},
+          ${sortBetaJobId},
+          ${sortNullJobId},
+          ${historyJobId},
+          ${fallbackHistoryJobId},
+          ${privateDraftJobId}
+        )
           or slug in (
             ${`integration-${runId}-submission-a`},
-            ${`integration-${runId}-submission-b`}
+            ${`integration-${runId}-submission-b`},
+            ${`integration-${runId}-posted-date`}
           )
       `;
       await transaction`delete from universities where id = ${historyUniversityId}`;
@@ -210,6 +305,40 @@ integrationDescribe("database authorization and transaction integration", () => 
       values ('2026-27', 'Invalid integration season', '2026-06-01', '2027-05-31')
     `).rejects.toThrow("seasons_slug_format_check");
   });
+
+  it("persists an original posting date independently from database creation time", async () => {
+    const postedOn = "2001-02-03";
+    const created = await insertJobSubmission(
+      makeJobSubmission({
+        slug: `integration-${runId}-posted-date`,
+        url: `https://example.test/${runId}/posted-date`,
+        postedOn,
+      }),
+    );
+
+    expect(created.postedOn).toBe(postedOn);
+    expect(created.createdAt).not.toBe(`${postedOn}T00:00:00.000Z`);
+
+    const [stored] = await sql`
+      select posted_on::text as posted_on, created_at
+      from jobs
+      where id = ${created.id}
+    `;
+    expect(String(stored.posted_on).slice(0, 10)).toBe(postedOn);
+    expect(new Date(stored.created_at).toISOString()).toBe(created.createdAt);
+  });
+
+  it.each(publicJobSortCases)(
+    "orders public season jobs by $name with nullable dates last",
+    async ({ sort, expectedIds }) => {
+      const jobs = await listPublishedJobsForSeason(matchingSeasonSlug, {
+        q: sortSearchToken,
+        sort,
+      });
+
+      expect(jobs.map((job) => job.id)).toEqual(expectedIds);
+    },
+  );
 
   it("limits a season moderator to jobs in the granted season", async () => {
     await expect(
@@ -250,6 +379,7 @@ integrationDescribe("database authorization and transaction integration", () => 
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "",
+        postedOn: "",
         region: "North America",
       },
     })).rejects.toThrow("You do not have permission to move this job to that season");
@@ -267,6 +397,7 @@ integrationDescribe("database authorization and transaction integration", () => 
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "",
+        postedOn: "2001-02-01",
         region: "North America",
       },
     })).resolves.toMatchObject({
@@ -365,6 +496,11 @@ integrationDescribe("database authorization and transaction integration", () => 
   it("records allowlisted public job edits and returns them on singular public reads", async () => {
     await sql`
       update jobs
+      set posted_on = '2099-08-15', updated_at = now()
+      where id = ${historyJobId}
+    `;
+    await sql`
+      update jobs
       set
         position_name = 'Edited history job',
         deadline = '2099-10-15',
@@ -400,9 +536,19 @@ integrationDescribe("database authorization and transaction integration", () => 
       order by edited_at, id
     `;
 
-    expect(historyRows).toHaveLength(4);
+    expect(historyRows).toHaveLength(5);
     expect(historyRows[0]).toMatchObject({ edit_kind: "published", changes: [] });
     expect(historyRows[1]).toMatchObject({
+      edit_kind: "updated",
+      changes: [
+        {
+          field: "postedOn",
+          previousValue: null,
+          newValue: "2099-08-15",
+        },
+      ],
+    });
+    expect(historyRows[2]).toMatchObject({
       edit_kind: "updated",
       changes: [
         {
@@ -417,9 +563,9 @@ integrationDescribe("database authorization and transaction integration", () => 
         },
       ],
     });
-    expect(JSON.stringify(historyRows[1].changes)).not.toContain("synthetic_integration_edit");
-    expect(JSON.stringify(historyRows[1].changes)).not.toContain("Hidden fallback university edit");
-    expect(historyRows[2]).toMatchObject({
+    expect(JSON.stringify(historyRows[2].changes)).not.toContain("synthetic_integration_edit");
+    expect(JSON.stringify(historyRows[2].changes)).not.toContain("Hidden fallback university edit");
+    expect(historyRows[3]).toMatchObject({
       edit_kind: "updated",
       changes: [
         {
@@ -434,7 +580,7 @@ integrationDescribe("database authorization and transaction integration", () => 
         },
       ],
     });
-    expect(historyRows[3]).toMatchObject({
+    expect(historyRows[4]).toMatchObject({
       edit_kind: "updated",
       changes: [
         {
@@ -603,7 +749,7 @@ integrationDescribe("database authorization and transaction integration", () => 
     await setUserSuspensionByAdmin({
       actorId: adminId,
       targetUserId: suspendedUserId,
-      expectedUpdatedAt: new Date(String(beforeSuspension.updated_at)).toISOString(),
+      expectedUpdatedAt: asIsoTimestamp(beforeSuspension.updated_at),
       suspended: true,
     });
 
@@ -643,7 +789,7 @@ integrationDescribe("database authorization and transaction integration", () => 
     await setUserSuspensionByAdmin({
       actorId: adminId,
       targetUserId: suspendedUserId,
-      expectedUpdatedAt: new Date(String(afterSuspension.updated_at)).toISOString(),
+      expectedUpdatedAt: asIsoTimestamp(afterSuspension.updated_at),
       suspended: false,
     });
 
@@ -880,6 +1026,7 @@ function makeJobSubmission(overrides: Partial<JobSubmissionResult>): JobSubmissi
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    postedOn: "2026-07-15",
     region: "North America",
     status: "pending",
     submittedBy: actorId,

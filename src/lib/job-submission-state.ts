@@ -8,6 +8,7 @@ export type JobSubmissionValues = {
   type: JobType[];
   tenureTrack: TenureTrack;
   deadline: string;
+  postedOn: string;
   region: Region;
   submitterAnonymous: boolean;
   keepPrivate: boolean;
@@ -34,6 +35,7 @@ export const initialJobSubmissionActionState: JobSubmissionActionState = {
     type: [],
     tenureTrack: "tenure_track",
     deadline: "",
+    postedOn: "",
     region: "North America",
     submitterAnonymous: false,
     keepPrivate: false,

@@ -42,6 +42,7 @@ describe("job read service", () => {
     await expect(getApiJobBySlug("assistant-professor-job-1")).resolves.toMatchObject({
       id: "job_1",
       status: "published",
+      postedOn: "2026-04-15",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
       seasonPermalink: "https://isjobs.test/seasons/2026",
       editHistory: [expect.objectContaining({ kind: "published" })],
@@ -57,6 +58,7 @@ describe("job read service", () => {
     expect(mocks.listPublishedJobs).toHaveBeenCalledWith({ q: "assistant", limit: 1 });
     expect(job).toMatchObject({
       url: "https://example.edu/jobs/1",
+      postedOn: "2026-04-15",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
       seasonPermalink: "https://isjobs.test/seasons/2026",
       status: "published",
@@ -95,6 +97,7 @@ describe("job read service", () => {
         url: "https://example.edu/jobs/1",
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
+        postedOn: "2026-04-15",
         region: "North America",
       },
     );
@@ -103,12 +106,14 @@ describe("job read service", () => {
       expect.objectContaining({
         status: "published",
         auditAction: "job.published.direct",
+        postedOn: "2026-04-15",
       }),
     );
     expect(mocks.insertJobSubmission).toHaveBeenCalledTimes(1);
     expect(job).toMatchObject({
       status: "published",
       url: "https://example.edu/jobs/1",
+      postedOn: "2026-04-15",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
       seasonPermalink: "https://isjobs.test/seasons/2026",
       submissionPermalink: "https://isjobs.test/dashboard/submissions",
@@ -149,6 +154,7 @@ function makeJob(): PublicJobRecord {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    postedOn: "2026-04-15",
     region: "North America",
     seasonSlug: "2026",
     seasonName: "2026 Job Market",

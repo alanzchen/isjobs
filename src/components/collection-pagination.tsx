@@ -6,10 +6,12 @@ export function CollectionPagination({
   basePath,
   currentPage,
   hasNextPage,
+  query = {},
 }: {
   basePath: string;
   currentPage: number;
   hasNextPage: boolean;
+  query?: Record<string, string>;
 }) {
   if (currentPage === 1 && !hasNextPage) return null;
 
@@ -17,7 +19,7 @@ export function CollectionPagination({
     <nav aria-label="Collection pagination" className="flex items-center justify-between gap-3">
       {currentPage > 1 ? (
         <Button asChild variant="outline" size="sm">
-          <Link href={pageHref(basePath, currentPage - 1)}>Previous</Link>
+          <Link href={pageHref(basePath, currentPage - 1, query)}>Previous</Link>
         </Button>
       ) : (
         <Button variant="outline" size="sm" disabled>
@@ -27,7 +29,7 @@ export function CollectionPagination({
       <span className="text-sm text-muted-foreground">Page {currentPage}</span>
       {hasNextPage ? (
         <Button asChild variant="outline" size="sm">
-          <Link href={pageHref(basePath, currentPage + 1)}>Next</Link>
+          <Link href={pageHref(basePath, currentPage + 1, query)}>Next</Link>
         </Button>
       ) : (
         <Button variant="outline" size="sm" disabled>
@@ -38,13 +40,15 @@ export function CollectionPagination({
   );
 }
 
-function pageHref(basePath: string, page: number): string {
+function pageHref(basePath: string, page: number, query: Record<string, string>): string {
   const url = new URL(basePath, "https://isjobs.invalid");
-  if (page === 1) {
-    url.searchParams.delete("page");
-  } else {
+  for (const [name, value] of Object.entries(query)) {
+    url.searchParams.set(name, value);
+  }
+  url.searchParams.delete("page");
+  if (page > 1) {
     url.searchParams.set("page", String(page));
   }
-  const query = url.searchParams.toString();
-  return `${url.pathname}${query ? `?${query}` : ""}`;
+  const queryString = url.searchParams.toString();
+  return `${url.pathname}${queryString ? `?${queryString}` : ""}`;
 }

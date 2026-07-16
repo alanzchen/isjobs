@@ -54,6 +54,11 @@ import type {
 } from "@/lib/db/types";
 import { filterPublishedJobs, type PublicJobFilters } from "@/lib/job-records";
 import {
+  privateJobsDefaultSort,
+  publicJobsDefaultSort,
+  type JobSort,
+} from "@/lib/job-sort";
+import {
   publicJobEditFields,
   toPublicJobDetailRecord,
   toPublicJobRecord,
@@ -89,6 +94,9 @@ export type CollectionPageOptions = {
   limit?: number;
   offset?: number;
 };
+export type PrivateJobListOptions = CollectionPageOptions & {
+  sort?: JobSort;
+};
 export type AdminUserFilters = CollectionPageOptions & {
   q?: string;
   role?: UserRole;
@@ -98,6 +106,7 @@ export type ModerationJobFilters = CollectionPageOptions & {
   q?: string;
   seasonSlug?: string;
   status?: JobStatus | "active";
+  sort?: JobSort;
 };
 export type ApplicationEventListOptions = CollectionPageOptions;
 
@@ -111,6 +120,25 @@ export type PublishedJobsPage = { jobs: PublicJobRecord[]; totalCount: number };
 
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
 type ModerationAction = "approve" | "archive" | "reject" | "reopen" | "republish";
+
+function jobOrderByFragment(sql: SqlExecutor, sort: JobSort) {
+  switch (`${sort.key}:${sort.direction}`) {
+    case "deadline:asc":
+      return sql`jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc`;
+    case "deadline:desc":
+      return sql`jobs.deadline desc nulls last, jobs.created_at desc, jobs.id asc`;
+    case "posted:asc":
+      return sql`jobs.posted_on asc nulls last, jobs.created_at desc, jobs.id asc`;
+    case "posted:desc":
+      return sql`jobs.posted_on desc nulls last, jobs.created_at desc, jobs.id asc`;
+    case "added:asc":
+      return sql`jobs.created_at asc, jobs.id asc`;
+    case "added:desc":
+      return sql`jobs.created_at desc, jobs.id desc`;
+    default:
+      throw new Error(`Unsupported job sort: ${sort.key}:${sort.direction}`);
+  }
+}
 
 function oauthAccessTokenName(clientName: string): string {
   return `OAuth: ${clientName}`.slice(0, maximumApiTokenNameLength);
@@ -175,6 +203,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
+  const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
   const rows = await sql`
     select
       jobs.id,
@@ -187,6 +216,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       jobs.job_types,
       jobs.tenure_track,
       jobs.deadline,
+      jobs.posted_on,
       jobs.region,
       jobs.created_at,
       jobs.updated_at,
@@ -216,7 +246,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       )
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-    order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
+    order by ${orderBy}
     limit ${limit}
     offset ${offset}
   `;
@@ -257,6 +287,7 @@ export async function listPublishedJobsPageForSeason(
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
+  const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
   const [countRows, rows] = await Promise.all([
     sql`
       select count(*)::integer as total_count
@@ -293,6 +324,7 @@ export async function listPublishedJobsPageForSeason(
         jobs.job_types,
         jobs.tenure_track,
         jobs.deadline,
+        jobs.posted_on,
         jobs.region,
         jobs.created_at,
         jobs.updated_at,
@@ -322,7 +354,7 @@ export async function listPublishedJobsPageForSeason(
         )
         and (${types.length} = 0 or jobs.job_types && ${types}::text[])
         and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-      order by jobs.deadline nulls last, jobs.created_at desc, jobs.id
+      order by ${orderBy}
       limit ${publicJobsPageSize}
       offset ${offset}
     `,
@@ -460,6 +492,7 @@ export async function listModerationJobs(
   const status = filters.status ?? "active";
   const limit = clampPrivateListLimit(filters.limit);
   const offset = clampPrivateListOffset(filters.offset);
+  const orderBy = jobOrderByFragment(sql, filters.sort ?? privateJobsDefaultSort);
   const rows = await sql`
     select
       jobs.*,
@@ -491,7 +524,7 @@ export async function listModerationJobs(
             and season_moderators.season_id = jobs.season_id
         )
       )
-    order by jobs.created_at desc, jobs.id desc
+    order by ${orderBy}
     limit ${limit}
     offset ${offset}
   `;
@@ -530,7 +563,7 @@ export async function getModerationJobById(
 
 export async function listSubmittedJobsForUser(
   userId: string,
-  options: CollectionPageOptions = {},
+  options: PrivateJobListOptions = {},
 ): Promise<JobRecord[]> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
@@ -540,6 +573,7 @@ export async function listSubmittedJobsForUser(
   const sql = getSql();
   const limit = clampPrivateListLimit(options.limit);
   const offset = clampPrivateListOffset(options.offset);
+  const orderBy = jobOrderByFragment(sql, options.sort ?? privateJobsDefaultSort);
   const rows = await sql`
     select
       jobs.*,
@@ -551,7 +585,7 @@ export async function listSubmittedJobsForUser(
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
     where jobs.submitted_by = ${userId}
-    order by jobs.created_at desc, jobs.id desc
+    order by ${orderBy}
     limit ${limit}
     offset ${offset}
   `;
@@ -593,6 +627,7 @@ export async function getPublishedJobBySlug(
       jobs.job_types,
       jobs.tenure_track,
       jobs.deadline,
+      jobs.posted_on,
       jobs.region,
       jobs.created_at,
       jobs.updated_at,
@@ -687,6 +722,7 @@ export async function insertJobSubmission(job: JobSubmissionResult): Promise<Job
         job_types,
         tenure_track,
         deadline,
+        posted_on,
         region,
         status,
         source,
@@ -707,6 +743,7 @@ export async function insertJobSubmission(job: JobSubmissionResult): Promise<Job
         ${job.type},
         ${job.tenureTrack},
         ${job.deadline || null},
+        ${job.postedOn || null},
         ${job.region},
         ${job.status},
         'user_submission',
@@ -926,6 +963,7 @@ export async function updateJobByModerator({
       JSON.stringify(target.job_types ?? []) === JSON.stringify(input.type) ? null : "type",
       target.tenure_track === input.tenureTrack ? null : "tenureTrack",
       asDate(target.deadline) === input.deadline ? null : "deadline",
+      asDate(target.posted_on) === input.postedOn ? null : "postedOn",
       target.region === input.region ? null : "region",
     ].filter((field): field is string => Boolean(field));
 
@@ -943,6 +981,7 @@ export async function updateJobByModerator({
           job_types = ${input.type},
           tenure_track = ${input.tenureTrack},
           deadline = ${input.deadline || null},
+          posted_on = ${input.postedOn || null},
           region = ${input.region},
           updated_at = now()
         where id = ${jobId}
@@ -3092,6 +3131,7 @@ function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
     type: (row.job_types ?? []) as PublicJobRecord["type"],
     tenureTrack: row.tenure_track as PublicJobRecord["tenureTrack"],
     deadline: asDate(row.deadline),
+    postedOn: asDate(row.posted_on),
     region: (row.university_region ?? row.region) as PublicJobRecord["region"],
     seasonSlug,
     seasonName: seasonSlug ? formatSeasonName(seasonSlug) : "Unassigned season",
@@ -3187,6 +3227,7 @@ function mapJob(row: Record<string, unknown>): JobRecord {
     type: (row.job_types ?? []) as JobRecord["type"],
     tenureTrack: row.tenure_track as JobRecord["tenureTrack"],
     deadline: asDate(row.deadline),
+    postedOn: asDate(row.posted_on),
     region: (row.university_region ?? row.region) as JobRecord["region"],
     status: row.status as JobRecord["status"],
     source: String(row.source ?? "user_submission"),

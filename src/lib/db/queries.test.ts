@@ -3,10 +3,17 @@ import path from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { JobSort } from "@/lib/job-sort";
 import type { JobSubmissionResult } from "@/lib/workflows";
 
+type MockRows = Array<Record<string, unknown>>;
+type MockPendingQuery = Promise<MockRows> & {
+  __mockSqlQuery: true;
+  strings: TemplateStringsArray;
+  values: unknown[];
+};
 type MockSql = {
-  (strings: TemplateStringsArray, ...values: unknown[]): Promise<Array<Record<string, unknown>>>;
+  (strings: TemplateStringsArray, ...values: unknown[]): MockPendingQuery;
   begin(callback: (transaction: MockSql) => Promise<unknown>): Promise<unknown>;
 };
 
@@ -21,10 +28,56 @@ vi.mock("@/lib/db/client", () => ({
   hasDatabaseUrl: () => true,
   shouldUseSampleData: () => db.useSampleData,
   getSql: () => {
+    const renderQuery = (
+      strings: TemplateStringsArray,
+      values: unknown[],
+    ): { query: string; values: unknown[] } => {
+      let query = strings[0] ?? "";
+      const flattenedValues: unknown[] = [];
+
+      values.forEach((value, index) => {
+        if (
+          typeof value === "object"
+          && value !== null
+          && "__mockSqlQuery" in value
+          && value.__mockSqlQuery === true
+        ) {
+          const nested = renderQuery(
+            (value as MockPendingQuery).strings,
+            (value as MockPendingQuery).values,
+          );
+          query += nested.query;
+          flattenedValues.push(...nested.values);
+        } else {
+          query += "$";
+          flattenedValues.push(value);
+        }
+        query += strings[index + 1] ?? "";
+      });
+
+      return { query, values: flattenedValues };
+    };
+
     const makeSql = (transaction: boolean): MockSql => {
-      const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
-        db.calls.push({ query: strings.join("$"), values, transaction });
-        return db.rowQueue.shift() ?? [];
+      const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+        let execution: Promise<MockRows> | undefined;
+        const pendingQuery = {
+          __mockSqlQuery: true as const,
+          strings,
+          values,
+          then(
+            onfulfilled?: ((rows: MockRows) => unknown) | null,
+            onrejected?: ((reason: unknown) => unknown) | null,
+          ) {
+            execution ??= Promise.resolve().then(() => {
+              const rendered = renderQuery(strings, values);
+              db.calls.push({ ...rendered, transaction });
+              return db.rowQueue.shift() ?? [];
+            });
+            return execution.then(onfulfilled ?? undefined, onrejected ?? undefined);
+          },
+        } as unknown as MockPendingQuery;
+        return pendingQuery;
       }) as MockSql;
       sql.begin = async (callback: (transaction: MockSql) => Promise<unknown>) => {
         db.beginCalls += 1;
@@ -168,6 +221,10 @@ describe("db queries", () => {
     const job = await getPublishedJobBySlug("assistant-professor-information-systems");
 
     expect(job?.slug).toBe("assistant-professor-information-systems");
+    expect(job).toMatchObject({
+      postedOn: "2026-07-15",
+      createdAt: "2026-05-01T00:00:00.000Z",
+    });
     expect(job?.editHistory).toEqual([
       {
         kind: "published",
@@ -192,12 +249,23 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("left join users as submitters");
     expect(db.calls[0].query).toContain("jobs.submitter_anonymous");
     expect(db.calls[0].query).toContain("submitter_name");
+    expect(db.calls[0].query).toContain("jobs.posted_on");
     expect(db.calls[0].query).toContain("from job_edit_history");
     expect(db.calls[0].query).toContain(
       "order by job_edit_history.edited_at, job_edit_history.id",
     );
     expect(db.calls[0].query).not.toContain("actor_id");
     expect(db.calls[0].query).not.toContain("where slug =");
+  });
+
+  it("maps a missing original posting date to an empty date value", async () => {
+    db.rowQueue = [[makeJobRow({ posted_on: null })]];
+    const { getJobById } = await import("@/lib/db/queries");
+
+    await expect(getJobById("job_1")).resolves.toMatchObject({
+      postedOn: "",
+      createdAt: "2026-05-01T00:00:00.000Z",
+    });
   });
 
   it("pushes public filters and a bounded limit into SQL", async () => {
@@ -224,9 +292,12 @@ describe("db queries", () => {
     expect(call.query).toContain("jobs.job_types &&");
     expect(call.query).toContain("coalesce(universities.region, jobs.region) = any");
     expect(call.query).toContain("limit");
-    expect(call.query).toContain("order by jobs.deadline nulls last, jobs.created_at desc, jobs.id");
+    expect(call.query).toContain(
+      "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
+    );
     expect(call.query).toContain("offset");
     expect(call.query).not.toContain("jobs.*");
+    expect(call.query).toContain("jobs.posted_on");
     expect(call.values.slice(-2)).toEqual([25, 75]);
   });
 
@@ -255,11 +326,12 @@ describe("db queries", () => {
     expect(call.query).not.toContain("array_to_string");
     expect(extractRuntimeSearchExpression(call.query)).not.toContain("seasons.name");
     expect(call.query).toContain(
-      "order by jobs.deadline nulls last, jobs.created_at desc, jobs.id",
+      "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
     );
     expect(call.query).toContain("limit");
     expect(call.query).toContain("offset");
     expect(call.query).not.toContain("jobs.*");
+    expect(call.query).toContain("jobs.posted_on");
     expect(call.values.slice(-2)).toEqual([50, 50]);
   });
 
@@ -341,6 +413,19 @@ describe("db queries", () => {
     expect(db.calls).toEqual([]);
   });
 
+  it("sorts sample jobs before applying the requested slice", async () => {
+    db.useSampleData = true;
+    const { listPublishedJobs } = await import("@/lib/db/queries");
+
+    await expect(
+      listPublishedJobs({
+        sort: { key: "posted", direction: "desc" },
+        limit: 1,
+      }),
+    ).resolves.toMatchObject([{ id: "sample_3" }]);
+    expect(db.calls).toEqual([]);
+  });
+
   it("orders university autocomplete by deterministic search relevance", async () => {
     db.rowQueue = [[makeUniversityRow({ matched_alias: "UMN" })]];
     const { listUniversityOptions } = await import("@/lib/db/queries");
@@ -409,6 +494,53 @@ describe("db queries", () => {
     );
   });
 
+  it.each<{ sort: JobSort; orderBy: string }>([
+    {
+      sort: { key: "deadline", direction: "asc" },
+      orderBy: "jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
+    },
+    {
+      sort: { key: "deadline", direction: "desc" },
+      orderBy: "jobs.deadline desc nulls last, jobs.created_at desc, jobs.id asc",
+    },
+    {
+      sort: { key: "posted", direction: "asc" },
+      orderBy: "jobs.posted_on asc nulls last, jobs.created_at desc, jobs.id asc",
+    },
+    {
+      sort: { key: "posted", direction: "desc" },
+      orderBy: "jobs.posted_on desc nulls last, jobs.created_at desc, jobs.id asc",
+    },
+    {
+      sort: { key: "added", direction: "asc" },
+      orderBy: "jobs.created_at asc, jobs.id asc",
+    },
+    {
+      sort: { key: "added", direction: "desc" },
+      orderBy: "jobs.created_at desc, jobs.id desc",
+    },
+  ])("uses the allowlisted $sort SQL order across job collections", async ({ sort, orderBy }) => {
+    db.rowQueue = [[], [{ total_count: 0 }], [], [], []];
+    const {
+      listModerationJobs,
+      listPublishedJobs,
+      listPublishedJobsPageForSeason,
+      listSubmittedJobsForUser,
+    } = await import("@/lib/db/queries");
+
+    await listPublishedJobs({ sort });
+    await listPublishedJobsPageForSeason("2026", { sort }, 1);
+    await listModerationJobs(makeUser({ role: "moderator" }), { sort });
+    await listSubmittedJobsForUser("user_1", { sort });
+
+    expect(db.calls).toHaveLength(5);
+    for (const callIndex of [0, 2, 3, 4]) {
+      expect(db.calls[callIndex].query).toContain(`order by ${orderBy}`);
+      expect(db.calls[callIndex].values).not.toContain(sort.key);
+      expect(db.calls[callIndex].values).not.toContain(sort.direction);
+    }
+  });
+
   it("locks and rechecks the candidate season in the transaction before inserting", async () => {
     db.rowQueue = [
       [],
@@ -418,7 +550,10 @@ describe("db queries", () => {
     ];
     const { insertJobSubmission } = await import("@/lib/db/queries");
 
-    await expect(insertJobSubmission(makeJobSubmission())).resolves.toMatchObject({ id: "job_new" });
+    await expect(insertJobSubmission(makeJobSubmission())).resolves.toMatchObject({
+      id: "job_new",
+      postedOn: "2026-07-15",
+    });
 
     expect(db.beginCalls).toBe(1);
     expect(db.calls).toHaveLength(4);
@@ -428,6 +563,8 @@ describe("db queries", () => {
     expect(db.calls[1].query).toContain("jobs.status in ('pending', 'published')");
     expect(db.calls[1].query).toContain("jobs.season_id is not distinct from");
     expect(db.calls[2].query).toContain("insert into jobs");
+    expect(db.calls[2].query).toContain("posted_on");
+    expect(db.calls[2].values).toContain("2026-07-15");
     expect(db.calls[3].query).toContain("insert into audit_log");
   });
 
@@ -435,22 +572,31 @@ describe("db queries", () => {
     db.rowQueue = [
       [],
       [],
-      [makeJobRow({ id: "job_guest", status: "published", submitter_anonymous: true })],
+      [makeJobRow({
+        id: "job_guest",
+        status: "published",
+        submitter_anonymous: true,
+        posted_on: null,
+      })],
       [],
     ];
     const { insertJobSubmission } = await import("@/lib/db/queries");
 
-    await insertJobSubmission(
+    const inserted = await insertJobSubmission(
       makeJobSubmission({
         status: "published",
         submittedBy: null,
         submitterAnonymous: true,
+        postedOn: "",
         auditAction: "job.published.direct",
       }),
     );
 
     const insertCall = db.calls.find((call) => call.query.includes("insert into jobs"));
     const auditCall = db.calls.find((call) => call.query.includes("insert into audit_log"));
+    expect(inserted.postedOn).toBe("");
+    expect(insertCall?.query).toContain("posted_on");
+    expect(insertCall?.values).not.toContain("");
     expect(insertCall?.values).toContain(null);
     expect(auditCall?.values[0]).toBeNull();
     expect(auditCall?.values[1]).toBe("job.published.direct");
@@ -628,12 +774,15 @@ describe("db queries", () => {
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "2026-11-01",
+        postedOn: "2026-07-20",
         region: "North America",
       },
     })).resolves.toMatchObject({ slug: "assistant-professor-information-systems" });
 
     const updateCall = db.calls.find((call) => call.query.includes("update jobs") && call.query.includes("position_name"));
     expect(updateCall?.query).toContain("canonical_url");
+    expect(updateCall?.query).toContain("posted_on");
+    expect(updateCall?.values).toContain("2026-07-20");
     expect(updateCall?.query).not.toContain("slug =");
     expect(updateCall?.query).not.toContain("source =");
     expect(db.calls.some((call) => call.values.includes("job.updated"))).toBe(true);
@@ -661,6 +810,7 @@ describe("db queries", () => {
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "2026-10-01",
+        postedOn: "2026-07-15",
         region: "North America",
       },
     })).rejects.toThrow("You do not have permission to move this job to that season");
@@ -692,6 +842,7 @@ describe("db queries", () => {
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "2026-10-01",
+        postedOn: "2026-07-15",
         region: "North America",
       },
     })).rejects.toThrow("This job appears to already exist in the public database");
@@ -1606,6 +1757,7 @@ function makeJobRow(overrides: Record<string, unknown> = {}) {
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
     deadline: "2026-10-01",
+    posted_on: "2026-07-15",
     region: "North America",
     university_region: "North America",
     status: "published",
@@ -1636,6 +1788,7 @@ function makeJobSubmission(overrides: Partial<JobSubmissionResult> = {}): JobSub
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    postedOn: "2026-07-15",
     region: "North America",
     status: "pending",
     submittedBy: "user_1",

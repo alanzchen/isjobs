@@ -29,6 +29,7 @@ const jobs: JobRecord[] = [
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    postedOn: "2026-06-15",
     region: "North America",
     status: "published",
     source: "seed",
@@ -54,6 +55,7 @@ const jobs: JobRecord[] = [
     type: ["Associate Professor", "Professor"],
     tenureTrack: "non_tenure_track",
     deadline: "",
+    postedOn: "",
     region: "Europe",
     status: "published",
     source: "seed",
@@ -101,6 +103,18 @@ describe("JobTable", () => {
     expect(within(firstCard).getByText("North America")).toBeInTheDocument();
     expect(within(firstCard).getByText("Tenure Track")).toBeInTheDocument();
     expect(within(firstCard).getByText("Oct 1, 2026")).toBeInTheDocument();
+    expect(within(firstCard).getByText("Oct 1, 2026").closest("time")).toHaveAttribute(
+      "datetime",
+      "2026-10-01",
+    );
+    expect(within(firstCard).getByText("Jun 15, 2026").closest("time")).toHaveAttribute(
+      "datetime",
+      "2026-06-15",
+    );
+    expect(within(firstCard).getByText("May 1, 2026").closest("time")).toHaveAttribute(
+      "datetime",
+      "2026-05-01T00:00:00.000Z",
+    );
     expect(within(firstCard).getByRole("cell", { name: "Region:North America" })).toBeInTheDocument();
     expect(within(firstCard).getByRole("cell", { name: "Track:Tenure Track" })).toBeInTheDocument();
     expect(within(firstCard).getByRole("link", { name: "Added" })).toHaveAttribute(
@@ -111,8 +125,46 @@ describe("JobTable", () => {
     const secondCard = screen.getByTestId("job-row-job_2");
     expect(within(secondCard).getByText("Department not specified")).toBeInTheDocument();
     expect(within(secondCard).getByText("Rolling")).toBeInTheDocument();
+    expect(within(secondCard).getByText("Not provided")).toBeInTheDocument();
     expect(within(secondCard).getByRole("cell", { name: "Deadline:Rolling" })).toBeInTheDocument();
     expect(within(secondCard).getByRole("button", { name: "Track" })).toBeInTheDocument();
+  });
+
+  it("exposes responsive date-sort controls and sortable desktop headers", () => {
+    const sortLinks = {
+      deadline: "/seasons/2026?sort=deadline&direction=desc",
+      posted: "/seasons/2026?sort=posted&direction=desc",
+      added: "/seasons/2026?sort=added&direction=desc",
+    };
+
+    render(
+      <JobTable
+        jobs={jobs}
+        sort={{ key: "deadline", direction: "asc" }}
+        sortLinks={sortLinks}
+      />,
+    );
+
+    const controls = screen.getByRole("navigation", {
+      name: "Sort job openings by date",
+    });
+    expect(controls).toHaveClass("xl:hidden");
+    expect(
+      within(controls).getByRole("link", {
+        name: "Deadline, currently ascending; sort descending",
+      }),
+    ).toHaveAttribute("href", sortLinks.deadline);
+
+    const table = screen.getByRole("table", { name: "Job openings" });
+    expect(within(table).getByRole("columnheader", { name: /Deadline/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    expect(
+      within(table).getByRole("link", {
+        name: "Sort by Job posted, descending",
+      }),
+    ).toHaveAttribute("href", sortLinks.posted);
   });
 
   it("renders one actionable empty state without responsive table branches", () => {

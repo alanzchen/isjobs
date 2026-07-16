@@ -3,6 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { CollectionPagination } from "@/components/collection-pagination";
+import {
+  JobDateSortControls,
+  JobDateTableHead,
+} from "@/components/job-date-sort-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +19,16 @@ import {
 } from "@/components/ui/table";
 import { requirePageUser } from "@/lib/auth";
 import { listSubmittedJobsForUser } from "@/lib/db/queries";
-import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
+import {
+  buildJobSortLinks,
+  normalizeJobPage,
+  type SearchParamValue,
+} from "@/lib/job-filter-utils";
+import {
+  jobSortQuery,
+  normalizeJobSort,
+  privateJobsDefaultSort,
+} from "@/lib/job-sort";
 import { formatDate } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -25,18 +38,29 @@ export const metadata: Metadata = {
 
 const submissionsPageSize = 50;
 const maximumCollectionPage = 200;
+const submissionsPath = "/dashboard/submissions";
+const emptyJobFilters = { q: "", types: [], regions: [] };
 
 export default async function SubmissionsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
-  const user = await requirePageUser("/dashboard/submissions");
-  const page = normalizeJobPage((await searchParams).page);
+  const user = await requirePageUser(submissionsPath);
+  const parameters = await searchParams;
+  const page = normalizeJobPage(parameters.page);
+  const sort = normalizeJobSort(parameters, privateJobsDefaultSort);
+  const sortLinks = buildJobSortLinks(
+    emptyJobFilters,
+    sort,
+    submissionsPath,
+    privateJobsDefaultSort,
+  );
   if (page > maximumCollectionPage) notFound();
   const pageRows = await listSubmittedJobsForUser(user.id, {
     limit: submissionsPageSize + 1,
     offset: (page - 1) * submissionsPageSize,
+    sort,
   });
   const hasNextPage = pageRows.length > submissionsPageSize;
   const jobs = pageRows.slice(0, submissionsPageSize);
@@ -53,22 +77,39 @@ export default async function SubmissionsPage({
           <Link href="/dashboard/jobs/new">Submit job</Link>
         </Button>
       </div>
+      <JobDateSortControls sort={sort} links={sortLinks} className="xl:hidden" />
       <div className="overflow-hidden rounded-md border bg-card">
-        <Table className="block sm:table">
+        <Table className="block xl:table">
           <caption className="sr-only">Submitted jobs</caption>
-          <TableHeader className="hidden sm:table-header-group">
+          <TableHeader className="hidden xl:table-header-group">
             <TableRow>
               <TableHead>Position</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Deadline</TableHead>
-              <TableHead>Created</TableHead>
+              <JobDateTableHead
+                field="deadline"
+                label="Deadline"
+                sort={sort}
+                href={sortLinks.deadline}
+              />
+              <JobDateTableHead
+                field="posted"
+                label="Job posted"
+                sort={sort}
+                href={sortLinks.posted}
+              />
+              <JobDateTableHead
+                field="added"
+                label="Added to IS Jobs"
+                sort={sort}
+                href={sortLinks.added}
+              />
             </TableRow>
           </TableHeader>
-          <TableBody className="block divide-y sm:table-row-group sm:divide-y-0">
+          <TableBody className="block divide-y xl:table-row-group xl:divide-y-0">
             {jobs.map((job) => (
-              <TableRow key={job.id} className="grid gap-3 p-3 sm:table-row sm:p-0">
-                <TableCell className="block p-0 sm:table-cell sm:px-3 sm:py-2">
-                  <h2 className="line-clamp-2 text-sm font-semibold leading-5 sm:font-normal">
+              <TableRow key={job.id} className="grid gap-3 p-3 xl:table-row xl:p-0">
+                <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
+                  <h2 className="line-clamp-2 text-sm font-semibold leading-5 xl:font-normal">
                     {job.positionName}
                   </h2>
                 </TableCell>
@@ -76,16 +117,27 @@ export default async function SubmissionsPage({
                   <Badge variant={job.status === "published" ? "success" : "warning"}>{job.status}</Badge>
                 </ResponsiveSubmissionCell>
                 <ResponsiveSubmissionCell label="Deadline">
-                  {formatDate(job.deadline)}
+                  {job.deadline ? (
+                    <time dateTime={job.deadline}>{formatDate(job.deadline)}</time>
+                  ) : (
+                    "Rolling"
+                  )}
                 </ResponsiveSubmissionCell>
-                <ResponsiveSubmissionCell label="Created">
-                  {formatDate(job.createdAt.slice(0, 10))}
+                <ResponsiveSubmissionCell label="Job posted">
+                  {job.postedOn ? (
+                    <time dateTime={job.postedOn}>{formatDate(job.postedOn)}</time>
+                  ) : (
+                    "Not provided"
+                  )}
+                </ResponsiveSubmissionCell>
+                <ResponsiveSubmissionCell label="Added to IS Jobs">
+                  <time dateTime={job.createdAt}>{formatDate(job.createdAt.slice(0, 10))}</time>
                 </ResponsiveSubmissionCell>
               </TableRow>
             ))}
             {jobs.length === 0 ? (
-              <TableRow className="block sm:table-row">
-                <TableCell colSpan={4} className="block py-10 text-center text-muted-foreground sm:table-cell">
+              <TableRow className="block xl:table-row">
+                <TableCell colSpan={5} className="block py-10 text-center text-muted-foreground xl:table-cell">
                   No submissions yet.
                 </TableCell>
               </TableRow>
@@ -94,9 +146,10 @@ export default async function SubmissionsPage({
         </Table>
       </div>
       <CollectionPagination
-        basePath="/dashboard/submissions"
+        basePath={submissionsPath}
         currentPage={page}
         hasNextPage={hasNextPage}
+        query={jobSortQuery(sort, privateJobsDefaultSort)}
       />
     </div>
   );
@@ -110,9 +163,9 @@ function ResponsiveSubmissionCell({
   children: React.ReactNode;
 }) {
   return (
-    <TableCell className="flex items-center justify-between gap-3 p-0 text-xs sm:table-cell sm:px-3 sm:py-2 sm:text-sm">
-      <span className="font-semibold uppercase text-muted-foreground sm:hidden">{label}: </span>
-      <span className="sm:whitespace-nowrap">{children}</span>
+    <TableCell className="flex items-center justify-between gap-3 p-0 text-xs xl:table-cell xl:px-3 xl:py-2 xl:text-sm">
+      <span className="font-semibold uppercase text-muted-foreground xl:hidden">{label}: </span>
+      <span className="xl:whitespace-nowrap">{children}</span>
     </TableCell>
   );
 }

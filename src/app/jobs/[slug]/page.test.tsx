@@ -32,6 +32,7 @@ const job: PublicJobDetailRecord = {
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",
   deadline: "2026-10-01",
+  postedOn: "2026-06-20",
   region: "North America",
   seasonSlug: "2026",
   seasonName: "2026 Job Market",
@@ -53,6 +54,11 @@ const job: PublicJobDetailRecord = {
           previousValue: "2026-09-15",
           newValue: "2026-10-01",
         },
+        {
+          field: "postedOn",
+          previousValue: "2026-06-10",
+          newValue: "2026-06-20",
+        },
       ],
     },
   ],
@@ -67,13 +73,17 @@ vi.mock("@/lib/public-data", () => ({
 }));
 
 describe("JobDetailPage", () => {
-  it("shows source, freshness, and the season maintainer path", async () => {
+  it("shows the original posting date separately from database freshness", async () => {
     render(
       await JobDetailPageContent({
         params: Promise.resolve({ slug: job.slug }),
       }),
     );
 
+    expect(screen.getAllByText("Job posted")[0].nextElementSibling).toHaveTextContent("Jun 20, 2026");
+    const createdAt = screen.getByText("Jul 1, 2026");
+    expect(createdAt).toHaveAttribute("datetime", job.createdAt);
+    expect(createdAt.parentElement).toHaveTextContent("Added to IS Jobs Jul 1, 2026");
     const updatedAt = screen.getByText("Jul 9, 2026");
     expect(updatedAt).toHaveAttribute("datetime", job.updatedAt);
     expect(updatedAt.parentElement).toHaveTextContent("Updated Jul 9, 2026");
@@ -95,7 +105,21 @@ describe("JobDetailPage", () => {
     expect(within(history).getByText("Listing updated")).toBeInTheDocument();
     expect(within(history).getByText("Sep 15, 2026")).toBeInTheDocument();
     expect(within(history).getByText("Oct 1, 2026")).toBeInTheDocument();
+    expect(within(history).getByText("Job posted")).toBeInTheDocument();
+    expect(within(history).getByText("Jun 10, 2026")).toBeInTheDocument();
     expect(screen.queryByText("Moderator")).not.toBeInTheDocument();
+  });
+
+  it("labels an unknown original posting date without calling it rolling", async () => {
+    vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({ ...job, postedOn: "" });
+
+    render(
+      await JobDetailPageContent({
+        params: Promise.resolve({ slug: job.slug }),
+      }),
+    );
+
+    expect(screen.getAllByText("Job posted")[0].nextElementSibling).toHaveTextContent("Not provided");
   });
 
   it("provides listing-specific metadata", async () => {

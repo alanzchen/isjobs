@@ -36,6 +36,26 @@ describe("CollectionPagination", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("preserves ordered query parameters while keeping page one canonical", () => {
+    render(
+      <CollectionPagination
+        basePath="/dashboard/submissions"
+        currentPage={2}
+        hasNextPage
+        query={{ sort: "posted", direction: "asc" }}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      "/dashboard/submissions?sort=posted&direction=asc",
+    );
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
+      "href",
+      "/dashboard/submissions?sort=posted&direction=asc&page=3",
+    );
+  });
+
   it("preserves collection filters while changing pages", () => {
     render(
       <CollectionPagination

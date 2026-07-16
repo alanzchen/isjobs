@@ -5,10 +5,13 @@ import { generateMetadata, SeasonPageContent } from "@/app/seasons/[year]/page";
 import * as publicData from "@/lib/public-data";
 import type { SeasonRecord } from "@/lib/db/types";
 import type { NormalizedJobFilters } from "@/lib/job-filter-utils";
+import type { JobSort, JobSortKey } from "@/lib/job-sort";
 import type { PublicJobRecord } from "@/lib/public-records";
 
 vi.mock("@/components/job-filters", () => ({
-  JobFilters: () => <div data-testid="job-filters" />,
+  JobFilters: ({ sort }: { sort?: JobSort }) => (
+    <div data-testid="job-filters" data-sort={JSON.stringify(sort)} />
+  ),
 }));
 
 vi.mock("@/components/job-table", () => ({
@@ -16,6 +19,8 @@ vi.mock("@/components/job-table", () => ({
     jobs: visibleJobs,
     caption,
     emptyState,
+    sort,
+    sortLinks,
   }: {
     jobs: PublicJobRecord[];
     caption?: string;
@@ -23,6 +28,8 @@ vi.mock("@/components/job-table", () => ({
       title: string;
       action?: { label: string; href: string };
     };
+    sort?: JobSort;
+    sortLinks?: Record<JobSortKey, string>;
   }) => (
     <div
       data-testid="job-table"
@@ -30,6 +37,8 @@ vi.mock("@/components/job-table", () => ({
       data-caption={caption}
       data-empty-title={emptyState?.title}
       data-empty-action-href={emptyState?.action?.href}
+      data-sort={JSON.stringify(sort)}
+      data-sort-links={JSON.stringify(sortLinks)}
     />
   ),
 }));
@@ -41,12 +50,14 @@ vi.mock("@/components/job-pagination", () => ({
     currentPage,
     totalCount,
     pageSize,
+    sort,
   }: {
     basePath: string;
     filters: NormalizedJobFilters;
     currentPage: number;
     totalCount: number;
     pageSize: number;
+    sort: JobSort;
   }) => (
     <div
       data-testid="job-pagination"
@@ -55,6 +66,7 @@ vi.mock("@/components/job-pagination", () => ({
       data-current-page={currentPage}
       data-total-count={totalCount}
       data-page-size={pageSize}
+      data-sort={JSON.stringify(sort)}
     />
   ),
 }));
@@ -103,6 +115,7 @@ const jobs = Array.from({ length: 620 }, (_, index): PublicJobRecord => ({
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",
   deadline: "",
+  postedOn: "2026-06-15",
   region: "North America",
   seasonSlug: "2026",
   seasonName: "2026 Job Market",
@@ -150,21 +163,31 @@ describe("SeasonPage", () => {
       regions: [],
     };
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Showing 51–100 of 620 public openings for this season.",
+      "Showing 51–100 of 620 public openings for this season. Sorted by Deadline (soonest first).",
     );
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
     expect(screen.getByRole("status")).toHaveAttribute("aria-atomic", "true");
     expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "50");
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-caption",
-      "2026 Job Market openings",
+      "2026 Job Market openings, sorted by Deadline (soonest first)",
     );
-    expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith("2026", filters, 2);
+    const sort = { key: "deadline", direction: "asc" };
+    expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith(
+      "2026",
+      filters,
+      sort,
+      2,
+    );
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-base-path", "/seasons/2026");
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-filters", JSON.stringify(filters));
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-current-page", "2");
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-total-count", "620");
     expect(screen.getByTestId("job-pagination")).toHaveAttribute("data-page-size", "50");
+    expect(screen.getByTestId("job-pagination")).toHaveAttribute(
+      "data-sort",
+      JSON.stringify(sort),
+    );
   });
 
   it("renders a filtered result summary", async () => {
@@ -181,7 +204,7 @@ describe("SeasonPage", () => {
     );
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Showing 1–50 of 124 openings matching your filters.",
+      "Showing 1–50 of 124 openings matching your filters. Sorted by Deadline (soonest first).",
     );
   });
 
@@ -195,7 +218,9 @@ describe("SeasonPage", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent("No public openings for this season.");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No public openings for this season. Sorted by Deadline (soonest first).",
+    );
     expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "0");
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-empty-title",
@@ -213,7 +238,9 @@ describe("SeasonPage", () => {
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent("No openings match your filters.");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No openings match your filters. Sorted by Deadline (soonest first).",
+    );
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-empty-title",
       "No openings match your filters.",
@@ -221,6 +248,56 @@ describe("SeasonPage", () => {
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-empty-action-href",
       "/seasons/2026",
+    );
+  });
+
+  it("normalizes a nondefault sort and preserves it across filters and navigation", async () => {
+    vi.mocked(publicData.listPublicJobsPageForSeason).mockResolvedValue({
+      jobs: [],
+      totalCount: 0,
+    });
+
+    render(
+      await SeasonPageContent({
+        params: Promise.resolve({ year: "2026" }),
+        searchParams: Promise.resolve({
+          region: "Europe",
+          sort: "posted",
+          direction: "asc",
+        }),
+      }),
+    );
+
+    const filters = { q: "", types: [], regions: ["Europe"] };
+    const sort = { key: "posted", direction: "asc" };
+    expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith(
+      "2026",
+      filters,
+      sort,
+      1,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No openings match your filters. Sorted by Job posted (oldest first).",
+    );
+    expect(screen.getByTestId("job-filters")).toHaveAttribute(
+      "data-sort",
+      JSON.stringify(sort),
+    );
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-empty-action-href",
+      "/seasons/2026?sort=posted&direction=asc",
+    );
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-sort-links",
+      JSON.stringify({
+        deadline: "/seasons/2026?region=Europe",
+        posted: "/seasons/2026?region=Europe&sort=posted&direction=desc",
+        added: "/seasons/2026?region=Europe&sort=added&direction=desc",
+      }),
+    );
+    expect(screen.getByTestId("job-pagination")).toHaveAttribute(
+      "data-sort",
+      JSON.stringify(sort),
     );
   });
 

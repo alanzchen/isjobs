@@ -108,12 +108,18 @@ describe("IS Jobs MCP server", () => {
     });
     expect(trackerListSchema?.properties?.limit).not.toHaveProperty("default");
     expect(trackerListSchema?.properties?.offset).not.toHaveProperty("default");
-    expect(tools.tools.find((tool) => tool.name === "submit_job")?.description).toContain(
+    const getJobTool = tools.tools.find((tool) => tool.name === "get_job");
+    const submitJobTool = tools.tools.find((tool) => tool.name === "submit_job");
+    expect(getJobTool?.description).toContain("best-known original posting date");
+    expect(submitJobTool?.description).toContain("best-known original posting date");
+    expect(submitJobTool?.description).toContain(
       "published immediately",
     );
-    expect(tools.tools.find((tool) => tool.name === "get_job")?.description).toContain(
-      "edit history",
-    );
+    expect(submitJobTool?.inputSchema).toMatchObject({
+      properties: { postedOn: expect.any(Object) },
+    });
+    expect(submitJobTool?.inputSchema.required).not.toContain("postedOn");
+    expect(getJobTool?.description).toContain("edit history");
 
     const resources = await client.listResources();
     expect(resources.resources).toEqual([
@@ -147,6 +153,7 @@ describe("IS Jobs MCP server", () => {
         url: "https://example.edu/jobs/1",
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
+        postedOn: "2026-04-15",
         region: "North America",
       },
     });
@@ -197,7 +204,10 @@ describe("IS Jobs MCP server", () => {
     });
     expect(submitJobForActor).toHaveBeenCalledWith(
       user,
-      expect.objectContaining({ positionName: "Assistant Professor" }),
+      expect.objectContaining({
+        positionName: "Assistant Professor",
+        postedOn: "2026-04-15",
+      }),
     );
     expect(onPublicJobsChanged).toHaveBeenCalledOnce();
     expect(listTrackerApplications).toHaveBeenCalledWith(user.id);
@@ -237,6 +247,7 @@ describe("IS Jobs MCP server", () => {
       positionName: "Assistant Professor",
       university: "Example University",
       url: "https://example.edu/jobs/1",
+      postedOn: "2026-04-15",
       permalink: "https://isjobs.test/jobs/assistant-professor-example-university-job-1",
       seasonName: "2026-27",
       seasonPermalink: "https://isjobs.test/seasons/2026",
@@ -268,6 +279,7 @@ describe("IS Jobs MCP server", () => {
       text: "The complete result is available in structuredContent.",
     });
     expect(JSON.stringify(result)).toContain("https://example.edu/jobs/1");
+    expect(JSON.stringify(result)).toContain('"postedOn":"2026-04-15"');
   });
 
   it("keeps permalinks in structured data without emitting unsupported resource links", async () => {

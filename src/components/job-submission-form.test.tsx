@@ -19,6 +19,7 @@ const errorState: JobSubmissionActionState = {
   message: "Check the highlighted fields and try again.",
   fieldErrors: {
     positionName: "Position name is required",
+    postedOn: "Enter a valid date in YYYY-MM-DD format",
     type: "Select at least one job type",
   },
   values: {
@@ -29,6 +30,7 @@ const errorState: JobSubmissionActionState = {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    postedOn: "2026-07-15",
     region: "North America",
     submitterAnonymous: true,
     keepPrivate: false,
@@ -80,6 +82,8 @@ describe("JobSubmissionForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Check the highlighted fields");
     expect(screen.getByLabelText(/Position name/)).toHaveValue("A");
     expect(screen.getByLabelText(/Position name/)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Job posted")).toHaveValue("2026-07-15");
+    expect(screen.getByLabelText("Job posted")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("group", { name: "Type" })).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Assistant Professor")).toBeChecked();
     expect(screen.getByLabelText(/Submit anonymously/)).toBeChecked();
@@ -96,16 +100,18 @@ describe("JobSubmissionForm", () => {
     expect(screen.getByLabelText(/Position name/)).toHaveAttribute("minlength", "3");
     expect(screen.getByLabelText(/University/)).toHaveAttribute("minlength", "2");
     expect(screen.getByLabelText(/Posting URL/)).toHaveAttribute("maxlength", "2048");
+    expect(screen.getByLabelText("Job posted")).toHaveAttribute("type", "date");
+    expect(screen.getByText(/Date shown on the employer's original posting/i)).toBeInTheDocument();
   });
 
   it("avoids iOS WebKit's padded full-width date input overflow", () => {
     render(<JobSubmissionForm />);
 
-    const deadline = screen.getByLabelText(/Deadline/);
-
-    expect(deadline).toHaveClass("min-w-0", "p-0");
-    expect(deadline).not.toHaveClass("px-3", "py-1");
-    expect(deadline.parentElement).toHaveClass("h-9", "overflow-hidden", "px-3", "py-1");
+    for (const dateInput of [screen.getByLabelText("Job posted"), screen.getByLabelText(/Deadline/)]) {
+      expect(dateInput).toHaveClass("min-w-0", "p-0");
+      expect(dateInput).not.toHaveClass("px-3", "py-1");
+      expect(dateInput.parentElement).toHaveClass("h-9", "overflow-hidden", "px-3", "py-1");
+    }
   });
 
   it("uses the accessible async university combobox instead of a native datalist", () => {

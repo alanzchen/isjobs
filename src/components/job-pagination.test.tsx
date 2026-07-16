@@ -34,6 +34,28 @@ describe("JobPagination", () => {
     );
   });
 
+  it("preserves a nondefault date sort across pages", () => {
+    render(
+      <JobPagination
+        basePath="/seasons/2023"
+        filters={filters}
+        sort={{ key: "posted", direction: "desc" }}
+        currentPage={2}
+        totalCount={150}
+        pageSize={50}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&sort=posted&direction=desc",
+    );
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
+      "href",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&sort=posted&direction=desc&page=3",
+    );
+  });
+
   it("renders no navigation for a single page of results", () => {
     render(
       <JobPagination

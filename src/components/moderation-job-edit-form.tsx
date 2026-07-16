@@ -37,6 +37,7 @@ export function ModerationJobEditForm({
       type: job.type,
       tenureTrack: job.tenureTrack,
       deadline: job.deadline,
+      postedOn: job.postedOn,
       region: job.region,
     },
   };
@@ -101,7 +102,7 @@ export function ModerationJobEditForm({
         <FieldError id="edit-type-error" message={fieldErrors.type} />
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Tenure track" htmlFor="edit-tenure-track" required error={fieldErrors.tenureTrack}>
           <Select id="edit-tenure-track" name="tenureTrack" defaultValue={values.tenureTrack} required>
             {tenureTracks.map((track) => <option key={track} value={track}>{titleize(track)}</option>)}
@@ -109,6 +110,9 @@ export function ModerationJobEditForm({
         </Field>
         <Field label="Deadline" htmlFor="edit-deadline" error={fieldErrors.deadline}>
           <Input id="edit-deadline" name="deadline" type="date" defaultValue={values.deadline} />
+        </Field>
+        <Field label="Job posted" htmlFor="edit-posted-on" error={fieldErrors.postedOn}>
+          <Input id="edit-posted-on" name="postedOn" type="date" defaultValue={values.postedOn} />
         </Field>
         <Field label="Region" htmlFor="edit-region" required error={fieldErrors.region}>
           <Select id="edit-region" name="region" defaultValue={values.region} required>

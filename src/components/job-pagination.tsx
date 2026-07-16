@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { buildJobPageHref, type NormalizedJobFilters } from "@/lib/job-filter-utils";
+import { publicJobsDefaultSort, type JobSort } from "@/lib/job-sort";
 
 export function JobPagination({
   basePath,
@@ -9,20 +10,22 @@ export function JobPagination({
   currentPage,
   totalCount,
   pageSize,
+  sort = publicJobsDefaultSort,
 }: {
   basePath?: string;
   filters: NormalizedJobFilters;
   currentPage: number;
   totalCount: number;
   pageSize: number;
+  sort?: JobSort;
 }) {
   if (pageSize <= 0) return null;
 
   const totalPages = Math.ceil(totalCount / pageSize);
   if (totalPages <= 1) return null;
 
-  const previousHref = buildJobPageHref(filters, currentPage - 1, basePath);
-  const nextHref = buildJobPageHref(filters, currentPage + 1, basePath);
+  const previousHref = buildJobPageHref(filters, currentPage - 1, basePath, sort);
+  const nextHref = buildJobPageHref(filters, currentPage + 1, basePath, sort);
 
   return (
     <nav aria-label="Job results pages" className="mt-4 flex items-center justify-between gap-3">

@@ -16,11 +16,19 @@ import {
   publicJobsPageSize,
 } from "@/lib/db/queries";
 import {
+  buildJobFilterHref,
+  buildJobSortLinks,
   normalizeJobFilters,
   normalizeJobPage,
   type NormalizedJobFilters,
   type SearchParamValue,
 } from "@/lib/job-filter-utils";
+import {
+  describeJobSort,
+  normalizeJobSort,
+  type JobSort,
+  type JobSortKey,
+} from "@/lib/job-sort";
 import {
   getPublicSeasonBySlug,
   listPublicJobsPageForSeason,
@@ -71,32 +79,43 @@ export async function SeasonPageContent({
   }
 
   const filters = normalizeJobFilters(rawSearchParams);
+  const sort = normalizeJobSort({
+    sort: rawSearchParams.sort,
+    direction: rawSearchParams.direction,
+  });
   const page = normalizeJobPage(rawSearchParams.page);
   const archiveNote = getPublicSeasonArchiveNote(season);
   const { jobs, totalCount } = await listPublicJobsPageForSeason(
     season.slug,
     filters,
+    sort,
     page,
   );
   if (page > 1 && jobs.length === 0) {
     notFound();
   }
   const basePath = `/seasons/${season.slug}`;
+  const sortLinks = buildJobSortLinks(filters, sort, basePath);
+  const sortDescription = describeJobSort(sort);
   const firstResult = jobs.length > 0 ? (page - 1) * publicJobsPageSize + 1 : 0;
   const lastResult = firstResult + jobs.length - 1;
   const hasActiveFilters = Boolean(filters.q || filters.types.length || filters.regions.length);
-  const resultSummary = jobs.length === 0
+  const resultCountSummary = jobs.length === 0
     ? hasActiveFilters
       ? "No openings match your filters."
       : "No public openings for this season."
     : hasActiveFilters
       ? `Showing ${firstResult}–${lastResult} of ${totalCount} openings matching your filters.`
       : `Showing ${firstResult}–${lastResult} of ${totalCount} public openings for this season.`;
+  const resultSummary = `${resultCountSummary} Sorted by ${sortDescription}.`;
   const emptyState = hasActiveFilters
     ? {
         title: "No openings match your filters.",
         guidance: "Try removing one or more filters to broaden your search.",
-        action: { label: "Clear all filters", href: basePath },
+        action: {
+          label: "Clear all filters",
+          href: buildJobFilterHref({ q: "", types: [], regions: [] }, basePath, sort),
+        },
       }
     : { title: "No public openings for this season." };
 
@@ -148,30 +167,36 @@ export async function SeasonPageContent({
             types={filters.types}
             regions={filters.regions}
             basePath={basePath}
+            sort={sort}
           />
         )}
       >
-        <PersonalizedJobFilters filters={filters} basePath={basePath} />
+        <PersonalizedJobFilters filters={filters} basePath={basePath} sort={sort} />
       </Suspense>
       <div className="mt-4">
         <Suspense
           fallback={(
             <JobTable
               jobs={jobs}
-              caption={`${season.name} openings`}
+              caption={`${season.name} openings, sorted by ${sortDescription}`}
               emptyState={emptyState}
+              sort={sort}
+              sortLinks={sortLinks}
             />
           )}
         >
           <PersonalizedJobTable
             jobs={jobs}
-            caption={`${season.name} openings`}
+            caption={`${season.name} openings, sorted by ${sortDescription}`}
             emptyState={emptyState}
+            sort={sort}
+            sortLinks={sortLinks}
           />
         </Suspense>
         <JobPagination
           basePath={basePath}
           filters={filters}
+          sort={sort}
           currentPage={page}
           totalCount={totalCount}
           pageSize={publicJobsPageSize}
@@ -184,9 +209,11 @@ export async function SeasonPageContent({
 async function PersonalizedJobFilters({
   filters,
   basePath,
+  sort,
 }: {
   filters: NormalizedJobFilters;
   basePath: string;
+  sort: JobSort;
 }) {
   const currentUser = await getCurrentUser();
   const savedFilters = currentUser
@@ -200,6 +227,7 @@ async function PersonalizedJobFilters({
       savedFilters={savedFilters}
       canSave={Boolean(currentUser)}
       basePath={basePath}
+      sort={sort}
     />
   );
 }
@@ -208,10 +236,14 @@ async function PersonalizedJobTable({
   jobs,
   caption,
   emptyState,
+  sort,
+  sortLinks,
 }: {
   jobs: PublicJobRecord[];
   caption: string;
   emptyState: JobTableEmptyState;
+  sort: JobSort;
+  sortLinks: Record<JobSortKey, string>;
 }) {
   const currentUser = await getCurrentUser();
   const trackedApplications = currentUser
@@ -227,6 +259,8 @@ async function PersonalizedJobTable({
       trackedApplications={trackedApplications}
       caption={caption}
       emptyState={emptyState}
+      sort={sort}
+      sortLinks={sortLinks}
     />
   );
 }

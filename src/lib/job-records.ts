@@ -1,5 +1,10 @@
 import type { JobRecord } from "@/lib/db/types";
 import type { JobType, Region } from "@/lib/domain";
+import {
+  publicJobsDefaultSort,
+  sortJobsByDate,
+  type JobSort,
+} from "@/lib/job-sort";
 import type { PublicJobRecord } from "@/lib/public-records";
 
 export type PublicJobFilters = {
@@ -7,6 +12,7 @@ export type PublicJobFilters = {
   types?: JobType[];
   regions?: Region[];
   seasonSlug?: string;
+  sort?: JobSort;
 };
 
 const jobsCsvHeaders = [
@@ -19,17 +25,18 @@ const jobsCsvHeaders = [
   "Deadline",
   "Region",
   "Season",
+  "Job Posted",
 ];
 
 export function filterPublishedJobs(
-  jobs: JobRecord[],
+  jobs: readonly JobRecord[],
   filters: PublicJobFilters = {},
 ): JobRecord[] {
   const query = filters.q?.trim().toLowerCase();
   const selectedTypes = filters.types ?? [];
   const selectedRegions = filters.regions ?? [];
 
-  return jobs.filter((job) => {
+  const matchingJobs = jobs.filter((job) => {
     if (job.status !== "published") {
       return false;
     }
@@ -50,6 +57,8 @@ export function filterPublishedJobs(
       .toLowerCase()
       .includes(query);
   });
+
+  return sortJobsByDate(matchingJobs, filters.sort ?? publicJobsDefaultSort);
 }
 
 export function buildJobsCsv(jobs: PublicJobRecord[]): string {
@@ -65,6 +74,7 @@ export function buildJobsCsv(jobs: PublicJobRecord[]): string {
       job.deadline,
       job.region,
       job.seasonSlug,
+      job.postedOn,
     ]),
   ];
 

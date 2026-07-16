@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SeasonRecord } from "@/lib/db/types";
+import { privateJobsDefaultSort, publicJobsDefaultSort } from "@/lib/job-sort";
 
 const mocks = vi.hoisted(() => ({
   cacheLife: vi.fn(),
@@ -79,6 +80,10 @@ describe("public data cache", () => {
     });
     expect(mocks.cacheTag).toHaveBeenCalledWith(publicSeasonsCacheTag);
     expect(mocks.cacheTag).toHaveBeenCalledWith(publicJobsCacheTag);
+    expect(mocks.listCurrentSeasonPublishedJobs).toHaveBeenCalledWith({
+      limit: 8,
+      sort: privateJobsDefaultSort,
+    });
   });
 
   it("defers public database work when the build has no database URL", async () => {
@@ -102,18 +107,52 @@ describe("public data cache", () => {
   it("caches only the common unfiltered first jobs page", async () => {
     const { listPublicJobsPageForSeason } = await import("@/lib/public-data");
 
-    await listPublicJobsPageForSeason("2026", { q: "", types: [], regions: [] }, 1);
+    await listPublicJobsPageForSeason(
+      "2026",
+      { q: "", types: [], regions: [] },
+      publicJobsDefaultSort,
+      1,
+    );
     await listPublicJobsPageForSeason(
       "2026",
       { q: "systems", types: [], regions: [] },
+      publicJobsDefaultSort,
       1,
     );
 
-    expect(mocks.listPublishedJobsPageForSeason).toHaveBeenNthCalledWith(1, "2026", {}, 1);
+    expect(mocks.listPublishedJobsPageForSeason).toHaveBeenNthCalledWith(
+      1,
+      "2026",
+      { sort: publicJobsDefaultSort },
+      1,
+    );
     expect(mocks.listPublishedJobsPageForSeason).toHaveBeenNthCalledWith(
       2,
       "2026",
-      { q: "systems", types: [], regions: [] },
+      {
+        q: "systems",
+        types: [],
+        regions: [],
+        sort: publicJobsDefaultSort,
+      },
+      1,
+    );
+  });
+
+  it("bypasses the cached first page for a nondefault sort", async () => {
+    const { listPublicJobsPageForSeason } = await import("@/lib/public-data");
+    const sort = { key: "posted", direction: "desc" } as const;
+
+    await listPublicJobsPageForSeason(
+      "2026",
+      { q: "", types: [], regions: [] },
+      sort,
+      1,
+    );
+
+    expect(mocks.listPublishedJobsPageForSeason).toHaveBeenCalledWith(
+      "2026",
+      { q: "", types: [], regions: [], sort },
       1,
     );
   });

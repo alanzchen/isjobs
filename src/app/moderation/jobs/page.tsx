@@ -4,6 +4,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { CollectionPagination } from "@/components/collection-pagination";
+import {
+  JobDateSortControls,
+  JobDateTableHead,
+} from "@/components/job-date-sort-controls";
 import { ModerationActionForm } from "@/components/moderation-action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +25,19 @@ import { requirePageModerator } from "@/lib/auth";
 import { listModerationJobs, listSeasons } from "@/lib/db/queries";
 import { jobStatuses } from "@/lib/domain-values";
 import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
-import { buildModerationHref, normalizeModerationFilters } from "@/lib/moderation-filters";
+import {
+  jobSortQuery,
+  nextJobSort,
+  normalizeJobSort,
+  privateJobsDefaultSort,
+  type JobSort,
+  type JobSortKey,
+} from "@/lib/job-sort";
+import {
+  buildModerationHref,
+  normalizeModerationFilters,
+  type NormalizedModerationFilters,
+} from "@/lib/moderation-filters";
 import { formatDate, titleize } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -31,6 +47,7 @@ export const metadata: Metadata = {
 
 const moderationPageSize = 50;
 const maximumCollectionPage = 200;
+const moderationPath = "/moderation/jobs";
 
 export default function ModerationJobsPage({
   searchParams,
@@ -44,15 +61,17 @@ export default function ModerationJobsPage({
   );
 }
 
-async function ModerationJobsContent({
+export async function ModerationJobsContent({
   searchParams,
 }: {
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
-  const user = await requirePageModerator("/moderation/jobs");
+  const user = await requirePageModerator(moderationPath);
   const params = await searchParams;
   const filters = normalizeModerationFilters(params);
   const page = normalizeJobPage(params.page);
+  const sort = normalizeJobSort(params, privateJobsDefaultSort);
+  const sortLinks = buildModerationSortLinks(filters, sort);
   if (page > maximumCollectionPage) notFound();
   const [pageRows, seasons] = await Promise.all([
     listModerationJobs(user, {
@@ -61,6 +80,7 @@ async function ModerationJobsContent({
       status: filters.status,
       limit: moderationPageSize + 1,
       offset: (page - 1) * moderationPageSize,
+      sort,
     }),
     listSeasons(),
   ]);
@@ -77,6 +97,9 @@ async function ModerationJobsContent({
         </p>
       </div>
       <form method="get" className="mb-4 grid gap-3 rounded-md border bg-card p-3 md:grid-cols-[minmax(0,1fr)_180px_180px_auto]">
+        {Object.entries(jobSortQuery(sort, privateJobsDefaultSort)).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
         <Input name="q" type="search" defaultValue={filters.q} placeholder="Position, institution, department, or URL" aria-label="Search jobs" />
         <Select name="season" defaultValue={filters.seasonSlug} aria-label="Filter by season">
           <option value="">All seasons</option>
@@ -88,24 +111,42 @@ async function ModerationJobsContent({
         </Select>
         <Button type="submit">Apply filters</Button>
       </form>
+      <JobDateSortControls sort={sort} links={sortLinks} className="mb-4 xl:hidden" />
       <div className="overflow-hidden rounded-md border bg-card">
-        <Table className="block sm:table">
+        <Table className="block xl:table">
           <caption className="sr-only">Job listings available to this moderator</caption>
-          <TableHeader className="hidden sm:table-header-group">
+          <TableHeader className="hidden xl:table-header-group">
             <TableRow>
               <TableHead>Position</TableHead>
               <TableHead>Institution</TableHead>
               <TableHead>Season</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Deadline</TableHead>
+              <JobDateTableHead
+                field="deadline"
+                label="Deadline"
+                sort={sort}
+                href={sortLinks.deadline}
+              />
+              <JobDateTableHead
+                field="posted"
+                label="Job posted"
+                sort={sort}
+                href={sortLinks.posted}
+              />
+              <JobDateTableHead
+                field="added"
+                label="Added to IS Jobs"
+                sort={sort}
+                href={sortLinks.added}
+              />
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody className="block divide-y sm:table-row-group sm:divide-y-0">
+          <TableBody className="block divide-y xl:table-row-group xl:divide-y-0">
             {jobs.map((job) => (
-              <TableRow key={job.id} className="grid gap-3 p-3 sm:table-row sm:p-0">
-                <TableCell className="block p-0 sm:table-cell sm:px-3 sm:py-2">
-                  <h2 className="line-clamp-2 text-sm font-semibold leading-5 sm:font-medium">
+              <TableRow key={job.id} className="grid gap-3 p-3 xl:table-row xl:p-0">
+                <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
+                  <h2 className="line-clamp-2 text-sm font-semibold leading-5 xl:font-medium">
                     {job.positionName}
                   </h2>
                   <a
@@ -117,14 +158,14 @@ async function ModerationJobsContent({
                     Open source posting
                   </a>
                 </TableCell>
-                <TableCell className="block p-0 sm:table-cell sm:px-3 sm:py-2">
-                  <div className="font-medium sm:font-normal">{job.university}</div>
+                <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
+                  <div className="font-medium xl:font-normal">{job.university}</div>
                   <div className="text-xs leading-5 text-muted-foreground">
                     {job.schoolDepartment || "Department not specified"}
                   </div>
                 </TableCell>
                 <ResponsiveModerationCell label="Season">
-                  <Badge variant="neutral" className="sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:text-foreground">
+                  <Badge variant="neutral" className="xl:border-0 xl:bg-transparent xl:px-0 xl:py-0 xl:text-foreground">
                     {job.seasonName}
                   </Badge>
                 </ResponsiveModerationCell>
@@ -132,16 +173,30 @@ async function ModerationJobsContent({
                   <Badge variant={job.status === "published" ? "success" : "warning"}>{job.status}</Badge>
                 </ResponsiveModerationCell>
                 <ResponsiveModerationCell label="Deadline">
-                  {formatDate(job.deadline)}
+                  {job.deadline ? (
+                    <time dateTime={job.deadline}>{formatDate(job.deadline)}</time>
+                  ) : (
+                    "Rolling"
+                  )}
                 </ResponsiveModerationCell>
-                <TableCell className="block p-0 sm:table-cell sm:px-3 sm:py-2">
+                <ResponsiveModerationCell label="Job posted">
+                  {job.postedOn ? (
+                    <time dateTime={job.postedOn}>{formatDate(job.postedOn)}</time>
+                  ) : (
+                    "Not provided"
+                  )}
+                </ResponsiveModerationCell>
+                <ResponsiveModerationCell label="Added to IS Jobs">
+                  <time dateTime={job.createdAt}>{formatDate(job.createdAt.slice(0, 10))}</time>
+                </ResponsiveModerationCell>
+                <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
                   <ModerationActions jobId={job.id} status={job.status} />
                 </TableCell>
               </TableRow>
             ))}
             {jobs.length === 0 ? (
-              <TableRow className="block sm:table-row">
-                <TableCell colSpan={6} className="block py-10 text-center text-muted-foreground sm:table-cell">
+              <TableRow className="block xl:table-row">
+                <TableCell colSpan={8} className="block py-10 text-center text-muted-foreground xl:table-cell">
                   No jobs match these filters.
                 </TableCell>
               </TableRow>
@@ -154,10 +209,34 @@ async function ModerationJobsContent({
           basePath={buildModerationHref(filters)}
           currentPage={page}
           hasNextPage={hasNextPage}
+          query={jobSortQuery(sort, privateJobsDefaultSort)}
         />
       </div>
     </main>
   );
+}
+
+function buildModerationSortLinks(
+  filters: NormalizedModerationFilters,
+  currentSort: JobSort,
+): Record<JobSortKey, string> {
+  return {
+    deadline: buildModerationSortHref(filters, nextJobSort(currentSort, "deadline")),
+    posted: buildModerationSortHref(filters, nextJobSort(currentSort, "posted")),
+    added: buildModerationSortHref(filters, nextJobSort(currentSort, "added")),
+  };
+}
+
+function buildModerationSortHref(
+  filters: NormalizedModerationFilters,
+  sort: JobSort,
+): string {
+  const url = new URL(buildModerationHref(filters), "https://isjobs.invalid");
+  for (const [name, value] of Object.entries(jobSortQuery(sort, privateJobsDefaultSort))) {
+    url.searchParams.set(name, value);
+  }
+  const query = url.searchParams.toString();
+  return `${url.pathname}${query ? `?${query}` : ""}`;
 }
 
 function ModerationJobsFallback() {
@@ -177,9 +256,9 @@ function ResponsiveModerationCell({
   children: React.ReactNode;
 }) {
   return (
-    <TableCell className="flex items-center justify-between gap-3 p-0 text-xs sm:table-cell sm:px-3 sm:py-2 sm:text-sm">
-      <span className="font-semibold uppercase text-muted-foreground sm:hidden">{label}: </span>
-      <span className="sm:whitespace-nowrap">{children}</span>
+    <TableCell className="flex items-center justify-between gap-3 p-0 text-xs xl:table-cell xl:px-3 xl:py-2 xl:text-sm">
+      <span className="font-semibold uppercase text-muted-foreground xl:hidden">{label}: </span>
+      <span className="xl:whitespace-nowrap">{children}</span>
     </TableCell>
   );
 }

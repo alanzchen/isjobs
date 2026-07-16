@@ -283,10 +283,28 @@ describe("form validation", () => {
       type: ["Assistant Professor"],
       tenureTrack: "tenure_track",
       deadline: "2026-10-01",
+      postedOn: "2026-07-15",
       region: "North America",
     });
 
     expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.postedOn).toBe("2026-07-15");
+    }
+  });
+
+  it("defaults an omitted job-posted date and rejects impossible dates", () => {
+    const input = {
+      positionName: "Assistant Professor in Information Systems",
+      university: "Example University",
+      url: "https://example.edu/job",
+      type: ["Assistant Professor"],
+      tenureTrack: "tenure_track",
+      region: "North America",
+    };
+
+    expect(jobSubmissionSchema.parse(input).postedOn).toBe("");
+    expect(jobSubmissionSchema.safeParse({ ...input, postedOn: "2026-02-31" }).success).toBe(false);
   });
 
   it("rejects unknown submission fields and duplicate job types", () => {

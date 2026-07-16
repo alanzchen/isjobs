@@ -108,4 +108,47 @@ describe("JobFilters", () => {
 
     expect(container.querySelectorAll('input[name="basePath"][value="/seasons/2025"]')).toHaveLength(2);
   });
+
+  it("preserves nondefault sorting in filter submissions, clear, and saved-filter links", () => {
+    render(
+      <JobFilters
+        canSave
+        basePath="/seasons/2025"
+        q="systems"
+        regions={["Europe"]}
+        sort={{ key: "posted", direction: "asc" }}
+        savedFilters={[
+          {
+            id: "filter_1",
+            userId: "user_1",
+            name: "Asia",
+            q: "",
+            types: [],
+            regions: ["Asia"],
+            createdAt: "2026-05-01T00:00:00.000Z",
+            updatedAt: "2026-05-01T00:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
+    const form = screen.getByRole("searchbox", { name: "Search jobs" }).closest("form");
+    const data = new FormData(form!);
+    expect(data.get("sort")).toBe("posted");
+    expect(data.get("direction")).toBe("asc");
+    expect(data.get("page")).toBeNull();
+    const saveForm = screen.getByRole("button", { name: "Save filter" }).closest("form");
+    const saveData = new FormData(saveForm!);
+    expect(saveData.get("sort")).toBe("posted");
+    expect(saveData.get("direction")).toBe("asc");
+    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
+      "href",
+      "/seasons/2025?sort=posted&direction=asc",
+    );
+    expect(screen.getByRole("link", { name: "Asia" })).toHaveAttribute(
+      "href",
+      "/seasons/2025?region=Asia&sort=posted&direction=asc",
+    );
+  });
 });
