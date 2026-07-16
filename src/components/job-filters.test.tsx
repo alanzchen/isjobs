@@ -170,22 +170,35 @@ describe("JobFilters", () => {
     );
   });
 
-  it("closes dropdowns on Escape and outside pointer interaction", () => {
+  it("closes dropdowns on Escape within the menu and outside pointer interaction", () => {
     render(<JobFilters basePath="/seasons/2025" />);
 
     const typeButton = screen.getByRole("button", { name: "Type" });
     fireEvent.click(typeButton);
-    expect(screen.getByRole("checkbox", { name: "Assistant Professor" })).toBeInTheDocument();
+    const typeCheckbox = screen.getByRole("checkbox", { name: "Assistant Professor" });
+    typeCheckbox.focus();
 
-    fireEvent.keyDown(typeButton.closest("form")!, { key: "Escape" });
+    fireEvent.keyDown(typeCheckbox, { key: "Escape" });
     expect(screen.queryByRole("checkbox", { name: "Assistant Professor" })).not.toBeInTheDocument();
     expect(typeButton).toHaveFocus();
 
     const regionButton = screen.getByRole("button", { name: "Region" });
     fireEvent.click(regionButton);
     expect(screen.getByRole("checkbox", { name: "Europe" })).toBeInTheDocument();
-    fireEvent.pointerDown(document.body);
+    fireEvent.pointerDown(screen.getByRole("searchbox", { name: "Search jobs" }));
     expect(screen.queryByRole("checkbox", { name: "Europe" })).not.toBeInTheDocument();
+  });
+
+  it("does not intercept Escape from the search field", () => {
+    render(<JobFilters basePath="/seasons/2025" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Type" }));
+    const search = screen.getByRole("searchbox", { name: "Search jobs" });
+    search.focus();
+
+    expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(true);
+    expect(search).toHaveFocus();
+    expect(screen.getByRole("checkbox", { name: "Assistant Professor" })).toBeInTheDocument();
   });
 
   it("makes each active filter independently removable", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, Search, Trash2, X } from "lucide-react";
 
 import { deleteSavedJobFilterAction, saveJobFilterAction } from "@/app/actions/job-filters";
@@ -43,7 +43,6 @@ export function JobFilters({
   sort?: JobSort;
 }) {
   const [openMenu, setOpenMenu] = useState<FilterMenuName | null>(null);
-  const toolbarRef = useRef<HTMLFormElement>(null);
   const filters = {
     q: q ?? "",
     types: types ?? [],
@@ -55,7 +54,7 @@ export function JobFilters({
 
   useEffect(() => {
     function closeMenusOnOutsidePointer(event: PointerEvent) {
-      if (!toolbarRef.current?.contains(event.target as Node)) {
+      if (!(event.target instanceof Element) || !event.target.closest(".job-filter-menu")) {
         setOpenMenu(null);
       }
     }
@@ -68,8 +67,16 @@ export function JobFilters({
     if (event.key !== "Escape" || !openMenu) {
       return;
     }
-    event.preventDefault();
+
+    const activeElement = document.activeElement;
+    const panel = document.getElementById(`job-filter-${openMenu}-panel`);
     const trigger = document.getElementById(`job-filter-${openMenu}-trigger`);
+
+    if (!panel?.contains(activeElement) && activeElement !== trigger) {
+      return;
+    }
+
+    event.preventDefault();
     setOpenMenu(null);
     trigger?.focus();
   }
@@ -90,7 +97,6 @@ export function JobFilters({
       </noscript>
       <form
         id="job-filter-form"
-        ref={toolbarRef}
         key={appliedFilterHref}
         action={basePath}
         method="get"
