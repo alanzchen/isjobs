@@ -281,7 +281,7 @@ export default function DocsPage() {
               <StepRow
                 number="2"
                 title="Use the original employer posting"
-                description="Copy the position title and university carefully. Include the original posting link and the deadline when one is provided."
+                description="Copy the position title and university carefully. Include the original posting link, the date the job was posted, and the deadline when they are provided."
               />
               <StepRow
                 number="3"

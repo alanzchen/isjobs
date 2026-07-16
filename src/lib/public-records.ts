@@ -13,6 +13,7 @@ export type PublicJobRecord = {
   type: JobType[];
   tenureTrack: TenureTrack;
   deadline: string;
+  postedOn: string;
   region: Region;
   seasonSlug: string;
   seasonName: string;
@@ -52,6 +53,7 @@ export function toPublicJobRecord(job: JobRecord): PublicJobRecord {
     type: [...job.type],
     tenureTrack: job.tenureTrack,
     deadline: job.deadline,
+    postedOn: job.postedOn,
     region: job.region,
     seasonSlug: job.seasonSlug,
     seasonName: job.seasonSlug ? formatSeasonName(job.seasonSlug) : "Unassigned season",

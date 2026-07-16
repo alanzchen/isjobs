@@ -353,6 +353,29 @@ describe("OpenAPI document", () => {
     });
   });
 
+  it("documents the best-known original posting date on job responses and submissions", () => {
+    const schemas = getOpenApiDocument().components.schemas;
+    const job = schemas.Job as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const submission = schemas.JobSubmissionRequest as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+
+    expect(job.required).toContain("postedOn");
+    expect(job.properties.postedOn).toMatchObject({
+      description: expect.stringContaining("originally posted"),
+      oneOf: [{ type: "string", format: "date" }, { type: "string", const: "" }],
+    });
+    expect(submission.required).not.toContain("postedOn");
+    expect(submission.properties.postedOn).toMatchObject({
+      description: expect.stringContaining("if known"),
+      oneOf: [{ type: "string", format: "date" }, { type: "string", const: "" }],
+    });
+  });
+
   it("documents the public single-job read contract", () => {
     const paths = getOpenApiDocument().paths as unknown as Record<
       string,

@@ -96,6 +96,7 @@ const jobs = [
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
     deadline: "2026-10-01",
+    posted_on: "2026-06-15",
     region: "North America",
     status: "published",
     source: "seed",
@@ -112,6 +113,7 @@ const jobs = [
     job_types: ["Assistant Professor", "Associate Professor"],
     tenure_track: "tenure_track",
     deadline: "",
+    posted_on: "",
     region: "North America",
     status: "published",
     source: "seed",
@@ -128,6 +130,7 @@ const jobs = [
     job_types: ["Teaching Faculty"],
     tenure_track: "non_tenure_track",
     deadline: "2026-11-15",
+    posted_on: "2026-07-01",
     region: "Europe",
     status: "published",
     source: "seed",
@@ -144,6 +147,7 @@ const jobs = [
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
     deadline: "2026-09-20",
+    posted_on: "2026-07-05",
     region: "North America",
     status: "pending",
     source: "seed",
@@ -160,6 +164,7 @@ const jobs = [
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
     deadline: "2026-10-21",
+    posted_on: "2026-07-10",
     region: "Asia",
     status: "published",
     source: "seed",
@@ -244,7 +249,7 @@ try {
       await tx`
         insert into jobs (
           slug, position_name, season_id, university_id, university, school_department, url, canonical_url, job_types,
-          tenure_track, deadline, region, status, source, submitted_by, approved_by, approved_at
+          tenure_track, deadline, posted_on, region, status, source, submitted_by, approved_by, approved_at
         )
         values (
           ${job.slug},
@@ -258,6 +263,7 @@ try {
           ${job.job_types},
           ${job.tenure_track},
           ${job.deadline || null},
+          ${job.posted_on || null},
           ${job.region},
           ${job.status},
           ${job.source},

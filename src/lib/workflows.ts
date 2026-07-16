@@ -138,6 +138,7 @@ function buildPrivateJobNotes(job: JobSubmissionInput): string {
     job.schoolDepartment ? `Department: ${job.schoolDepartment}` : "",
     job.type.length ? `Type: ${job.type.join(", ")}` : "",
     `Track: ${formatStoredValue(job.tenureTrack)}`,
+    job.postedOn ? `Job posted: ${job.postedOn}` : "",
     `Region: ${job.region}`,
   ]
     .filter(Boolean)

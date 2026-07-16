@@ -141,7 +141,7 @@ export function JobSubmissionForm({
         <FieldError id="type-error" message={fieldErrors.type} />
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Tenure track" htmlFor="tenureTrack" required error={fieldErrors.tenureTrack}>
           <Select
             id="tenureTrack"
@@ -157,6 +157,23 @@ export function JobSubmissionForm({
               </option>
             ))}
           </Select>
+        </Field>
+
+        <Field label="Job posted" htmlFor="postedOn" error={fieldErrors.postedOn}>
+          <div className="flex h-9 min-w-0 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring">
+            <Input
+              id="postedOn"
+              name="postedOn"
+              type="date"
+              defaultValue={values.postedOn}
+              className="h-full rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
+              aria-invalid={Boolean(fieldErrors.postedOn)}
+              aria-describedby={`postedOn-guidance${fieldErrors.postedOn ? " postedOn-error" : ""}`}
+            />
+          </div>
+          <p id="postedOn-guidance" className="text-xs leading-5 text-muted-foreground">
+            Date shown on the employer&apos;s original posting, if known.
+          </p>
         </Field>
 
         <Field label="Deadline" htmlFor="deadline" error={fieldErrors.deadline}>

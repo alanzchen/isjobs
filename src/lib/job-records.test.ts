@@ -56,9 +56,18 @@ describe("public job records", () => {
   it("exports empty valid seasons as a CSV with headers", () => {
     expect(buildJobsCsv([])).toBe(
       [
-        '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season"',
+        '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season","Job Posted"',
       ].join("\n"),
     );
+  });
+
+  it("appends the best-known original posting date to preserve existing CSV positions", () => {
+    const csv = buildJobsCsv([makeJob({ postedOn: "2026-04-15" })]);
+
+    expect(csv.split("\n")[0]).toBe(
+      '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season","Job Posted"',
+    );
+    expect(csv.split("\n")[1]).toMatch(/,"2026-04-15"$/);
   });
 
   it.each([
@@ -89,6 +98,7 @@ function makeJob(overrides: Partial<JobRecord>): JobRecord {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "",
+    postedOn: "",
     region: "North America",
     status: "published",
     source: "test",

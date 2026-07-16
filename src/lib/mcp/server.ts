@@ -132,7 +132,7 @@ export function createMcpServer(
     {
       title: "Get a published job",
       description:
-        "Read one published job by its IS Jobs slug with the jobs:read scope. The result includes the original posting URL and a permanent IS Jobs page link.",
+        "Read one published job by its IS Jobs slug with the jobs:read scope. The result includes the original posting URL, the best-known original posting date, and a permanent IS Jobs page link.",
       inputSchema: publishedJobInputSchema,
       annotations: readOnlyAnnotations,
     },
@@ -144,7 +144,7 @@ export function createMcpServer(
     {
       title: "Submit a job",
       description:
-        "Submit an IS job with the authenticated account; valid submissions are published immediately.",
+        "Submit an IS job with the authenticated account, optionally including the best-known original posting date; valid submissions are published immediately.",
       inputSchema: jobSubmissionSchema,
       annotations: createAnnotations,
     },

@@ -61,7 +61,8 @@ export default async function SubmissionsPage({
               <TableHead>Position</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Deadline</TableHead>
-              <TableHead>Created</TableHead>
+              <TableHead>Job posted</TableHead>
+              <TableHead>Added to IS Jobs</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody className="block divide-y sm:table-row-group sm:divide-y-0">
@@ -78,14 +79,17 @@ export default async function SubmissionsPage({
                 <ResponsiveSubmissionCell label="Deadline">
                   {formatDate(job.deadline)}
                 </ResponsiveSubmissionCell>
-                <ResponsiveSubmissionCell label="Created">
+                <ResponsiveSubmissionCell label="Job posted">
+                  {job.postedOn ? formatDate(job.postedOn) : "Not provided"}
+                </ResponsiveSubmissionCell>
+                <ResponsiveSubmissionCell label="Added to IS Jobs">
                   {formatDate(job.createdAt.slice(0, 10))}
                 </ResponsiveSubmissionCell>
               </TableRow>
             ))}
             {jobs.length === 0 ? (
               <TableRow className="block sm:table-row">
-                <TableCell colSpan={4} className="block py-10 text-center text-muted-foreground sm:table-cell">
+                <TableCell colSpan={5} className="block py-10 text-center text-muted-foreground sm:table-cell">
                   No submissions yet.
                 </TableCell>
               </TableRow>

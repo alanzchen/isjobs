@@ -47,6 +47,7 @@ export const jobSubmissionSchema = z.object({
     .refine((values) => new Set(values).size === values.length, "Job types must be unique"),
   tenureTrack: z.enum(tenureTracks),
   deadline: optionalIsoDateSchema.optional().default(""),
+  postedOn: optionalIsoDateSchema.optional().default(""),
   region: z.enum(regions),
   submitterAnonymous: z.boolean().optional().default(false),
 }).strict();

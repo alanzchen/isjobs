@@ -120,7 +120,8 @@ integrationDescribe("database authorization and transaction integration", () => 
         where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId})
           or slug in (
             ${`integration-${runId}-submission-a`},
-            ${`integration-${runId}-submission-b`}
+            ${`integration-${runId}-submission-b`},
+            ${`integration-${runId}-posted-date`}
           )
       `;
       await transaction`delete from seasons where id in (${matchingSeasonId}, ${otherSeasonId})`;
@@ -134,6 +135,28 @@ integrationDescribe("database authorization and transaction integration", () => 
       insert into seasons (slug, name, starts_on, ends_on)
       values ('2026-27', 'Invalid integration season', '2026-06-01', '2027-05-31')
     `).rejects.toThrow("seasons_slug_format_check");
+  });
+
+  it("persists an original posting date independently from database creation time", async () => {
+    const postedOn = "2001-02-03";
+    const created = await insertJobSubmission(
+      makeJobSubmission({
+        slug: `integration-${runId}-posted-date`,
+        url: `https://example.test/${runId}/posted-date`,
+        postedOn,
+      }),
+    );
+
+    expect(created.postedOn).toBe(postedOn);
+    expect(created.createdAt).not.toBe(`${postedOn}T00:00:00.000Z`);
+
+    const [stored] = await sql`
+      select posted_on::text as posted_on, created_at
+      from jobs
+      where id = ${created.id}
+    `;
+    expect(String(stored.posted_on).slice(0, 10)).toBe(postedOn);
+    expect(new Date(stored.created_at).toISOString()).toBe(created.createdAt);
   });
 
   it("limits a season moderator to jobs in the granted season", async () => {
@@ -400,6 +423,7 @@ function makeJobSubmission(overrides: Partial<JobSubmissionResult>): JobSubmissi
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    postedOn: "2026-07-15",
     region: "North America",
     status: "pending",
     submittedBy: actorId,

@@ -103,6 +103,7 @@ const jobs = Array.from({ length: 620 }, (_, index): PublicJobRecord => ({
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",
   deadline: "",
+  postedOn: "2026-06-15",
   region: "North America",
   seasonSlug: "2026",
   seasonName: "2026 Job Market",

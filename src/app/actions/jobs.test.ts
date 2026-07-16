@@ -123,6 +123,7 @@ describe("submitJobAction", () => {
       expect.objectContaining({
         status: "published",
         auditAction: "job.published.direct",
+        postedOn: "2026-07-15",
       }),
     );
     expect(redirect).toHaveBeenCalledWith(
@@ -192,6 +193,7 @@ describe("submitJobAction", () => {
       expect.objectContaining({
         userId: "550e8400-e29b-41d4-a716-446655440010",
         externalTitle: "Assistant Professor",
+        notes: expect.stringContaining("Job posted: 2026-07-15"),
       }),
     );
     expect(insertJobSubmission).not.toHaveBeenCalled();
@@ -277,6 +279,7 @@ function validJobFormData(): FormData {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    postedOn: "2026-07-15",
     region: "North America",
   });
 }

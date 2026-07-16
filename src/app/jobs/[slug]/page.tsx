@@ -80,6 +80,7 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
         <dl className="mt-6 grid gap-3 sm:grid-cols-2">
           <Detail label="Region" value={job.region} />
           <Detail label="Season" value={job.seasonName} />
+          <Detail label="Job posted" value={job.postedOn ? formatDate(job.postedOn) : "Not provided"} />
           <Detail label="Deadline" value={formatDate(job.deadline)} />
           <Detail label="Track" value={titleize(job.tenureTrack)} />
           <div>
@@ -105,7 +106,8 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
             >
               Original posting<span className="sr-only"> (opens in a new tab)</span>
             </a>
-            . Updated{" "}
+            . Added to IS Jobs{" "}
+            <time dateTime={job.createdAt}>{formatTimestamp(job.createdAt)}</time>. Updated{" "}
             <time dateTime={job.updatedAt}>{formatTimestamp(job.updatedAt)}</time>.
           </p>
           <p className="mt-1">
