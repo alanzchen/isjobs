@@ -29,6 +29,13 @@ describe("GET /api/v1/jobs/{slug}", () => {
       slug: "assistant-professor-job-1",
       status: "published",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
+      editHistory: [
+        {
+          kind: "published",
+          editedAt: "2026-07-01T00:00:00.000Z",
+          changes: [],
+        },
+      ],
     });
   });
 
@@ -52,6 +59,7 @@ describe("GET /api/v1/jobs/{slug}", () => {
       job: expect.objectContaining({
         id: "job_1",
         permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
+        editHistory: [expect.objectContaining({ kind: "published" })],
       }),
     });
     expect(mocks.getApiJobBySlug).toHaveBeenCalledWith("assistant-professor-job-1");

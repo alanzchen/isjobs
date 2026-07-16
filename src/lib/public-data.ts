@@ -23,7 +23,7 @@ import {
   publicSeasonsCacheTag,
   publicUniversitiesCacheTag,
 } from "@/lib/public-cache-tags";
-import type { PublicJobRecord } from "@/lib/public-records";
+import type { PublicJobDetailRecord, PublicJobRecord } from "@/lib/public-records";
 import { resolveCurrentSeason } from "@/lib/seasons";
 import type { UniversityOption } from "@/lib/universities";
 
@@ -76,7 +76,7 @@ export async function listPublicHomepageJobs(): Promise<PublicJobRecord[]> {
 
 export async function getPublicPublishedJobBySlug(
   slug: string,
-): Promise<PublicJobRecord | undefined> {
+): Promise<PublicJobDetailRecord | undefined> {
   "use cache";
   cacheLife(publicJobsCacheLife);
   cacheTag(publicJobsCacheTag);

@@ -18,7 +18,7 @@ import {
   jobSubmissionSchema,
   type ApiJobFilters,
 } from "@/lib/domain";
-import type { PublicJobRecord } from "@/lib/public-records";
+import type { PublicJobDetailRecord, PublicJobRecord } from "@/lib/public-records";
 import { toPublicJobRecord } from "@/lib/public-records";
 import {
   getJobPermalink,
@@ -29,11 +29,14 @@ import { createJobSubmission } from "@/lib/workflows";
 
 type ApiJobStatus = "pending" | "published" | "archived" | "rejected";
 
-export type ApiJobRecord = PublicJobRecord & {
+type ApiJobDecoration = {
   status: ApiJobStatus;
   permalink: string | null;
   seasonPermalink: string | null;
 };
+
+export type ApiJobRecord = PublicJobRecord & ApiJobDecoration;
+export type ApiJobDetailRecord = PublicJobDetailRecord & ApiJobDecoration;
 
 export type ApiSubmittedJobRecord = ApiJobRecord & {
   submissionPermalink: string;
@@ -44,7 +47,7 @@ export async function listApiJobs(input: unknown = {}): Promise<ApiJobRecord[]> 
   return (await listPublishedJobs(filters)).map((job) => decorateJob(job, "published"));
 }
 
-export async function getApiJobBySlug(input: unknown): Promise<ApiJobRecord> {
+export async function getApiJobBySlug(input: unknown): Promise<ApiJobDetailRecord> {
   const parsed = apiJobSlugSchema.safeParse(input);
   if (!parsed.success) {
     throw validationApiError(parsed.error);
@@ -109,7 +112,10 @@ export async function submitJobForActor(actor: PublicUser, input: unknown): Prom
   }
 }
 
-function decorateJob(job: PublicJobRecord, status: ApiJobStatus): ApiJobRecord {
+function decorateJob<T extends PublicJobRecord>(
+  job: T,
+  status: ApiJobStatus,
+): T & ApiJobDecoration {
   return {
     ...job,
     status,

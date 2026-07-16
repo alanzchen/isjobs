@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CheckCircle2, ExternalLink, ListPlus, LogIn } from "lucide-react";
+import { CheckCircle2, ExternalLink, History, ListPlus, LogIn } from "lucide-react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -11,7 +11,24 @@ import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import { getApplicationForPublicJob } from "@/lib/db/queries";
 import { getPublicPublishedJobBySlug } from "@/lib/public-data";
+import type {
+  PublicJobEditField,
+  PublicJobEditRecord,
+  PublicJobEditValue,
+} from "@/lib/public-records";
 import { formatDate, titleize } from "@/lib/utils";
+
+const jobEditFieldLabels: Record<PublicJobEditField, string> = {
+  positionName: "Position",
+  university: "University",
+  schoolDepartment: "School or department",
+  url: "Posting URL",
+  type: "Type",
+  tenureTrack: "Track",
+  deadline: "Deadline",
+  region: "Region",
+  seasonSlug: "Season",
+};
 
 export async function generateMetadata({
   params,
@@ -121,8 +138,76 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
             .
           </p>
         </div>
+        <JobEditHistory edits={job.editHistory} />
       </div>
     </main>
+  );
+}
+
+function JobEditHistory({ edits }: { edits: PublicJobEditRecord[] }) {
+  return (
+    <section aria-labelledby="job-edit-history-heading" className="mt-6 border-t pt-5">
+      <div className="flex items-start gap-3">
+        <History aria-hidden="true" className="mt-0.5 h-5 w-5 text-muted-foreground" />
+        <div>
+          <h2 id="job-edit-history-heading" className="font-semibold">
+            Edit history
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Public listing changes are recorded here. Account and moderation details are excluded.
+          </p>
+        </div>
+      </div>
+      {edits.length > 0 ? (
+        <ol className="mt-4 space-y-4 border-l pl-5">
+          {edits.map((edit, index) => (
+            <li key={`${edit.editedAt}-${index}`} className="relative">
+              <span
+                aria-hidden="true"
+                className="absolute -left-[1.45rem] top-1.5 h-2 w-2 rounded-full bg-border ring-4 ring-card"
+              />
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                <h3 className="text-sm font-medium">
+                  {edit.kind === "published" ? "Listing published" : "Listing updated"}
+                </h3>
+                <time
+                  dateTime={edit.editedAt}
+                  className="text-xs tabular-nums text-muted-foreground"
+                >
+                  {formatEditTimestamp(edit.editedAt)}
+                </time>
+              </div>
+              {edit.changes.length > 0 ? (
+                <dl className="mt-2 space-y-2 text-sm">
+                  {edit.changes.map((change) => (
+                    <div key={change.field}>
+                      <dt className="font-medium">{jobEditFieldLabels[change.field]}</dt>
+                      <dd className="mt-0.5 grid gap-1 text-muted-foreground sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
+                        <span className="break-words">
+                          {formatEditValue(change.field, change.previousValue)}
+                        </span>
+                        <span aria-hidden="true" className="px-1">
+                          <span className="sm:hidden">↓</span>
+                          <span className="hidden sm:inline">→</span>
+                        </span>
+                        <span className="sr-only"> changed to </span>
+                        <span className="break-words text-foreground">
+                          {formatEditValue(change.field, change.newValue)}
+                        </span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-4 text-sm text-muted-foreground">
+          No edit history is available for this listing yet.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -162,6 +247,37 @@ function formatTimestamp(value: string): string {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(value));
+}
+
+function formatEditTimestamp(value: string): string {
+  return new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
+  }).format(new Date(value));
+}
+
+function formatEditValue(
+  field: PublicJobEditField,
+  value: PublicJobEditValue,
+): string {
+  if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) {
+    return "Not specified";
+  }
+  if (Array.isArray(value)) {
+    return value.join(", ");
+  }
+  if (field === "deadline") {
+    return formatDate(value);
+  }
+  if (field === "tenureTrack") {
+    return titleize(value);
+  }
+  return value;
 }
 
 function JobTrackerButton({

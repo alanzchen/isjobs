@@ -3,10 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   moveApplicationStatusAction,
+  updateTrackerTitlePreferenceAction,
   updateApplicationStatusAction,
 } from "@/app/actions/applications";
 import { requireUser } from "@/lib/auth";
-import { moveApplicationStatus, updateApplicationStatus } from "@/lib/db/queries";
+import {
+  moveApplicationStatus,
+  updateApplicationStatus,
+  updateTrackerTitlePreferenceForUser,
+} from "@/lib/db/queries";
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
@@ -25,6 +30,7 @@ vi.mock("@/lib/db/queries", () => ({
   insertApplication: vi.fn(),
   moveApplicationStatus: vi.fn(),
   updateApplicationStatus: vi.fn(),
+  updateTrackerTitlePreferenceForUser: vi.fn(),
 }));
 
 describe("moveApplicationStatusAction", () => {
@@ -85,6 +91,75 @@ describe("moveApplicationStatusAction", () => {
       throw new Error("Expected the move to fail");
     }
     expect(result.message).not.toContain("duplicate key");
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
+  });
+});
+
+describe("updateTrackerTitlePreferenceAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requireUser).mockResolvedValue({
+      id: "user_1",
+      name: "Test User",
+      role: "member",
+      createdAt: "2026-05-07T00:00:00.000Z",
+      updatedAt: "2026-05-07T00:00:00.000Z",
+    });
+    vi.mocked(updateTrackerTitlePreferenceForUser).mockResolvedValue();
+  });
+
+  it("saves the preference for only the authenticated user", async () => {
+    const result = await updateTrackerTitlePreferenceAction("university");
+
+    expect(result).toEqual({ ok: true });
+    expect(updateTrackerTitlePreferenceForUser).toHaveBeenCalledWith(
+      "user_1",
+      "university",
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/tracker");
+  });
+
+  it("rejects invalid preference values before persistence", async () => {
+    const result = await updateTrackerTitlePreferenceAction("organization");
+
+    expect(result).toEqual({
+      ok: false,
+      message: "Invalid tracker title preference",
+    });
+    expect(updateTrackerTitlePreferenceForUser).not.toHaveBeenCalled();
+  });
+
+  it("returns recoverable feedback when the session expires", async () => {
+    vi.mocked(requireUser).mockRejectedValue(new Error("You must sign in to continue"));
+
+    const result = await updateTrackerTitlePreferenceAction("university");
+
+    expect(result).toEqual({
+      ok: false,
+      message: "Your session expired. Sign in and try again.",
+    });
+    expect(updateTrackerTitlePreferenceForUser).not.toHaveBeenCalled();
+  });
+
+  it("hides unexpected persistence details behind a correlation reference", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(updateTrackerTitlePreferenceForUser).mockRejectedValue(
+      new Error("database host detail"),
+    );
+
+    const result = await updateTrackerTitlePreferenceAction("university");
+
+    expect(result).toEqual({
+      ok: false,
+      message: expect.stringMatching(
+        /^Unable to save title preference\. Reference: [0-9a-f-]+$/,
+      ),
+    });
+    if (result.ok) {
+      throw new Error("Expected preference update to fail");
+    }
+    expect(result.message).not.toContain("database");
     expect(consoleError).toHaveBeenCalledOnce();
     consoleError.mockRestore();
   });

@@ -81,7 +81,7 @@ describe("migration manifest", () => {
       "../../src/lib/db/migrations",
     );
     const sql = await readFile(
-      path.join(migrationsDirectory, "0012_job_date_sort_indexes.sql"),
+      path.join(migrationsDirectory, "0015_job_date_sort_indexes.sql"),
       "utf8",
     );
     const normalizedSql = sql.replace(/\s+/g, " ");
@@ -118,6 +118,22 @@ describe("migration manifest", () => {
     );
     expect(sql).toContain("validate constraint seasons_slug_format_check");
     expect(sql).toContain("validate constraint seasons_slug_start_year_check");
+  });
+
+  it("adds a constrained job-first tracker title preference", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0014_tracker_title_preference.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("add column tracker_title_preference text not null default 'job'");
+    expect(sql).toContain("add constraint users_tracker_title_preference_check");
+    expect(sql).toContain("check (tracker_title_preference in ('job', 'university')) not valid");
+    expect(sql).toContain("validate constraint users_tracker_title_preference_check");
   });
 
   it("locks down every public table behind non-forced RLS", async () => {
@@ -168,7 +184,80 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0012"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0015"');
+  });
+
+  it("adds an RLS-protected public-field job edit history", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0012_job_edit_history.sql"),
+      "utf8",
+    );
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    expect(sql).toContain("create table public.job_edit_history");
+    expect(normalizedSql).toContain(
+      "lock table public.jobs, public.seasons, public.universities in share row exclusive mode",
+    );
+    expect(sql).toContain("job_edit_history_job_published_idx");
+    expect(sql).toContain("create function public.record_job_edit_history()");
+    expect(sql).toContain("create function public.record_university_job_edit_history()");
+    expect(sql).toContain("create function public.record_season_job_edit_history()");
+    expect(sql).toContain("jobs_edit_history_insert_trigger");
+    expect(sql).toContain("jobs_edit_history_update_trigger");
+    expect(sql).toContain("universities_job_edit_history_update_trigger");
+    expect(sql).toContain("seasons_job_edit_history_update_trigger");
+    expect(sql).toContain("old.status is distinct from 'published'");
+    expect(sql).toContain("jobs.status = 'published'");
+    expect(sql).toContain("jsonb_array_length(public_changes) > 0");
+    expect(sql).toContain("alter table public.job_edit_history enable row level security");
+    expect(sql).toContain("create policy deny_data_api_access on public.job_edit_history");
+    expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
+    expect(sql).not.toContain("security definer");
+    for (const privateField of [
+      "approved_by",
+      "submitted_by",
+      "submitter_anonymous",
+      "application_contact",
+      "notes",
+    ]) {
+      expect(sql).not.toContain(`'field', '${privateField}'`);
+    }
+  });
+
+  it("avoids unchanged job reference lookups without losing fallback history", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0013_optimize_job_edit_history_trigger.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("create or replace function public.record_job_edit_history()");
+    expect(sql).toContain(
+      "if old.university_id is distinct from new.university_id then",
+    );
+    expect(sql).toContain("elsif old.university_id is not null then");
+    expect(sql).toContain("if old.season_id is distinct from new.season_id then");
+    expect(sql).toContain("set search_path = pg_catalog, public");
+    expect(sql).toContain("old.status is distinct from 'published'");
+    expect(sql).toContain("jsonb_array_length(public_changes) > 0");
+    expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
+    expect(sql).not.toContain("security definer");
+    for (const privateField of [
+      "approved_by",
+      "submitted_by",
+      "submitter_anonymous",
+      "application_contact",
+      "notes",
+    ]) {
+      expect(sql).not.toContain(`'field', '${privateField}'`);
+    }
   });
 
   it("keeps every repository-created public table covered by RLS", async () => {

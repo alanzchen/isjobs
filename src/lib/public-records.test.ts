@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobRecord, SeasonRecord } from "@/lib/db/types";
-import { toPublicJobRecord, toPublicSeasonRecord } from "@/lib/public-records";
+import {
+  toPublicJobDetailRecord,
+  toPublicJobRecord,
+  toPublicSeasonRecord,
+} from "@/lib/public-records";
 
 describe("public record boundaries", () => {
   it("allowlists public job fields without actor or moderation identifiers", () => {
@@ -48,6 +52,20 @@ describe("public record boundaries", () => {
     );
 
     expect(result).not.toHaveProperty("submitterName");
+  });
+
+  it("starts sample job detail history without copying private job fields", () => {
+    const result = toPublicJobDetailRecord(makeJob());
+
+    expect(result.editHistory).toEqual([
+      {
+        kind: "published",
+        editedAt: "2026-05-01T00:00:00.000Z",
+        changes: [],
+      },
+    ]);
+    expect(result.editHistory[0]).not.toHaveProperty("actorId");
+    expect(result.editHistory[0]).not.toHaveProperty("metadata");
   });
 
   it("allowlists public season and maintainer display fields", () => {

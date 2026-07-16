@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  getApplicationDisplayTitles,
   getDefaultStatusForLane,
   getLaneForApplicationStatus,
   requiresTerminalStatusChoice,
   trackerLanes,
 } from "@/lib/tracker-board";
+import type { ApplicationRecord } from "@/lib/db/types";
 
 describe("tracker board lanes", () => {
   it("groups exact application statuses into workflow lanes", () => {
@@ -41,3 +43,71 @@ describe("tracker board lanes", () => {
     ]);
   });
 });
+
+describe("tracker display titles", () => {
+  it("switches public applications between job-first and university-first display", () => {
+    const application = makeApplication();
+
+    expect(getApplicationDisplayTitles(application, "job")).toEqual({
+      primaryTitle: "Assistant Professor in Information Systems",
+      secondaryTitle: "University of Minnesota",
+    });
+    expect(getApplicationDisplayTitles(application, "university")).toEqual({
+      primaryTitle: "University of Minnesota",
+      secondaryTitle: "Assistant Professor in Information Systems",
+    });
+  });
+
+  it("uses external organizations as the university-first equivalent", () => {
+    const application = makeApplication({
+      jobId: null,
+      externalTitle: "Open Rank Faculty in AI",
+      externalOrganization: "Private Tech Institute",
+      job: null,
+    });
+
+    expect(getApplicationDisplayTitles(application, "university")).toEqual({
+      primaryTitle: "Private Tech Institute",
+      secondaryTitle: "Open Rank Faculty in AI",
+    });
+  });
+
+  it("keeps the job title primary when an external organization is missing", () => {
+    const application = makeApplication({
+      jobId: null,
+      externalTitle: "Open Rank Faculty in AI",
+      externalOrganization: "",
+      job: null,
+    });
+
+    expect(getApplicationDisplayTitles(application, "university")).toEqual({
+      primaryTitle: "Open Rank Faculty in AI",
+      secondaryTitle: "External opportunity",
+    });
+  });
+});
+
+function makeApplication(overrides: Partial<ApplicationRecord> = {}): ApplicationRecord {
+  return {
+    id: "application_1",
+    userId: "user_1",
+    jobId: "job_1",
+    externalTitle: "",
+    externalOrganization: "",
+    externalUrl: "",
+    status: "saved",
+    priority: "medium",
+    deadline: "",
+    notes: "",
+    job: {
+      slug: "assistant-professor-information-systems",
+      positionName: "Assistant Professor in Information Systems",
+      university: "University of Minnesota",
+      region: "North America",
+      status: "published",
+    },
+    createdAt: "2026-05-01T00:00:00.000Z",
+    updatedAt: "2026-05-01T00:00:00.000Z",
+    ...overrides,
+  };
+}

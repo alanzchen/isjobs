@@ -7,6 +7,7 @@ import {
   regions,
   tenureTracks,
 } from "@/lib/domain";
+import { publicJobEditFields } from "@/lib/public-records";
 
 type JsonSchema = Record<string, unknown>;
 
@@ -17,13 +18,81 @@ export const apiScopes = {
   "tracker:write": "Create, update, and delete entries in the authenticated user's private application tracker.",
 } as const;
 
+const jobResponseRequired = [
+  "id",
+  "slug",
+  "positionName",
+  "university",
+  "universityId",
+  "schoolDepartment",
+  "url",
+  "type",
+  "tenureTrack",
+  "deadline",
+  "postedOn",
+  "region",
+  "status",
+  "seasonSlug",
+  "seasonName",
+  "permalink",
+  "seasonPermalink",
+  "createdAt",
+  "updatedAt",
+];
+
+const jobResponseProperties = {
+  id: { type: "string", format: "uuid" },
+  slug: { type: "string" },
+  positionName: { type: "string", minLength: 3, maxLength: 200 },
+  university: { type: "string", minLength: 2, maxLength: 200 },
+  universityId: nullableUuid(),
+  schoolDepartment: { type: "string", maxLength: 300 },
+  url: {
+    type: "string",
+    format: "uri",
+    maxLength: 2048,
+    description: "Original employer posting URL.",
+  },
+  type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
+  tenureTrack: schemaRef("TenureTrack"),
+  deadline: optionalDateResponse(),
+  postedOn: {
+    ...optionalDateResponse(),
+    description: "Best-known date when the employer originally posted the job.",
+  },
+  region: schemaRef("Region"),
+  status: schemaRef("JobStatus"),
+  seasonSlug: { type: "string", pattern: "^\\d{4}$" },
+  seasonName: { type: "string" },
+  permalink: nullableUri(
+    "Stable IS Jobs page for this job. Null while a submitted job is not publicly visible.",
+  ),
+  seasonPermalink: nullableUri(
+    "Stable IS Jobs page for the job's season, or null when the job has no public season.",
+  ),
+  submissionPermalink: {
+    type: "string",
+    format: "uri",
+    description: "Authenticated dashboard page where the submitter can review the submission.",
+  },
+  submitterName: { type: "string" },
+  createdAt: { type: "string", format: "date-time" },
+  updatedAt: { type: "string", format: "date-time" },
+};
+
+const jobEditHistoryProperty = {
+  type: "array",
+  description: "Chronological public-field history for a singular published job read.",
+  items: schemaRef("JobEdit"),
+};
+
 export function getOpenApiDocument() {
   return {
     openapi: "3.1.0",
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.1.0",
+      version: "1.2.0",
       description:
         "Search and read the published Information Systems jobs database, submit jobs, and manage a private job-market application tracker. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
@@ -101,7 +170,8 @@ export function getOpenApiDocument() {
         get: {
           operationId: "getJob",
           summary: "Get a published job",
-          description: "Returns one published job from the IS Jobs database by its stable slug.",
+          description:
+            "Returns one published job from the IS Jobs database by its stable slug, including its public-field edit history.",
           tags: ["Jobs"],
           security: [],
           responses: {
@@ -470,6 +540,7 @@ export function getOpenApiDocument() {
       schemas: {
         ApiScope: stringEnum(Object.keys(apiScopes)),
         JobType: stringEnum(jobTypes),
+        JobEditField: stringEnum(publicJobEditFields),
         TenureTrack: stringEnum(tenureTracks),
         Region: stringEnum(regions),
         JobStatus: stringEnum(jobStatuses),
@@ -539,65 +610,43 @@ export function getOpenApiDocument() {
         Job: {
           type: "object",
           additionalProperties: false,
-          required: [
-            "id",
-            "slug",
-            "positionName",
-            "university",
-            "universityId",
-            "schoolDepartment",
-            "url",
-            "type",
-            "tenureTrack",
-            "deadline",
-            "postedOn",
-            "region",
-            "status",
-            "seasonSlug",
-            "seasonName",
-            "permalink",
-            "seasonPermalink",
-            "createdAt",
-            "updatedAt",
+          required: jobResponseRequired,
+          properties: jobResponseProperties,
+        },
+        JobEditValue: {
+          oneOf: [
+            { type: "string" },
+            { type: "array", items: { type: "string" } },
+            { type: "null" },
           ],
+        },
+        JobEditChange: {
+          type: "object",
+          additionalProperties: false,
+          required: ["field", "previousValue", "newValue"],
           properties: {
-            id: { type: "string", format: "uuid" },
-            slug: { type: "string" },
-            positionName: { type: "string", minLength: 3, maxLength: 200 },
-            university: { type: "string", minLength: 2, maxLength: 200 },
-            universityId: nullableUuid(),
-            schoolDepartment: { type: "string", maxLength: 300 },
-            url: {
-              type: "string",
-              format: "uri",
-              maxLength: 2048,
-              description: "Original employer posting URL.",
-            },
-            type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
-            tenureTrack: schemaRef("TenureTrack"),
-            deadline: optionalDateResponse(),
-            postedOn: {
-              ...optionalDateResponse(),
-              description: "Best-known date when the employer originally posted the job.",
-            },
-            region: schemaRef("Region"),
-            status: schemaRef("JobStatus"),
-            seasonSlug: { type: "string", pattern: "^\\d{4}$" },
-            seasonName: { type: "string" },
-            permalink: nullableUri(
-              "Stable IS Jobs page for this job. Null while a submitted job is not publicly visible.",
-            ),
-            seasonPermalink: nullableUri(
-              "Stable IS Jobs page for the job's season, or null when the job has no public season.",
-            ),
-            submissionPermalink: {
-              type: "string",
-              format: "uri",
-              description: "Authenticated dashboard page where the submitter can review the submission.",
-            },
-            submitterName: { type: "string" },
-            createdAt: { type: "string", format: "date-time" },
-            updatedAt: { type: "string", format: "date-time" },
+            field: schemaRef("JobEditField"),
+            previousValue: schemaRef("JobEditValue"),
+            newValue: schemaRef("JobEditValue"),
+          },
+        },
+        JobEdit: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "editedAt", "changes"],
+          properties: {
+            kind: { type: "string", enum: ["published", "updated"] },
+            editedAt: { type: "string", format: "date-time" },
+            changes: { type: "array", items: schemaRef("JobEditChange") },
+          },
+        },
+        JobDetail: {
+          type: "object",
+          additionalProperties: false,
+          required: [...jobResponseRequired, "editHistory"],
+          properties: {
+            ...jobResponseProperties,
+            editHistory: jobEditHistoryProperty,
           },
         },
         JobSubmissionRequest: {
@@ -650,7 +699,7 @@ export function getOpenApiDocument() {
           type: "object",
           additionalProperties: false,
           required: ["job"],
-          properties: { job: schemaRef("Job") },
+          properties: { job: schemaRef("JobDetail") },
         },
         ApplicationJobSummary: {
           type: "object",

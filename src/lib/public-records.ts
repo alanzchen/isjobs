@@ -2,6 +2,33 @@ import type { JobRecord, SeasonRecord } from "@/lib/db/types";
 import type { JobType, Region, TenureTrack } from "@/lib/domain";
 import { formatSeasonName } from "@/lib/seasons";
 
+export const publicJobEditFields = [
+  "positionName",
+  "university",
+  "schoolDepartment",
+  "url",
+  "type",
+  "tenureTrack",
+  "deadline",
+  "region",
+  "seasonSlug",
+] as const;
+
+export type PublicJobEditField = (typeof publicJobEditFields)[number];
+export type PublicJobEditValue = string | string[] | null;
+
+export type PublicJobEditChange = {
+  field: PublicJobEditField;
+  previousValue: PublicJobEditValue;
+  newValue: PublicJobEditValue;
+};
+
+export type PublicJobEditRecord = {
+  kind: "published" | "updated";
+  editedAt: string;
+  changes: PublicJobEditChange[];
+};
+
 export type PublicJobRecord = {
   id: string;
   slug: string;
@@ -20,6 +47,10 @@ export type PublicJobRecord = {
   submitterName?: string;
   createdAt: string;
   updatedAt: string;
+};
+
+export type PublicJobDetailRecord = PublicJobRecord & {
+  editHistory: PublicJobEditRecord[];
 };
 
 export type PublicSeasonMaintainerRecord = {
@@ -62,6 +93,20 @@ export function toPublicJobRecord(job: JobRecord): PublicJobRecord {
       : {}),
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
+  };
+}
+
+export function toPublicJobDetailRecord(job: JobRecord): PublicJobDetailRecord {
+  const publicJob = toPublicJobRecord(job);
+  return {
+    ...publicJob,
+    editHistory: [
+      {
+        kind: "published",
+        editedAt: job.approvedAt ?? publicJob.createdAt,
+        changes: [],
+      },
+    ],
   };
 }
 

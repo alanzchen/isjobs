@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JobRecord } from "@/lib/db/types";
-import type { PublicJobRecord } from "@/lib/public-records";
+import type { PublicJobDetailRecord, PublicJobRecord } from "@/lib/public-records";
 
 const mocks = vi.hoisted(() => ({
   findUniversityByNameOrAlias: vi.fn(),
@@ -37,7 +37,7 @@ describe("job read service", () => {
   });
 
   it("returns a published job with canonical resource links", async () => {
-    mocks.getPublishedJobBySlug.mockResolvedValue(makeJob());
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
 
     await expect(getApiJobBySlug("assistant-professor-job-1")).resolves.toMatchObject({
       id: "job_1",
@@ -45,6 +45,7 @@ describe("job read service", () => {
       postedOn: "2026-04-15",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
       seasonPermalink: "https://isjobs.test/seasons/2026",
+      editHistory: [expect.objectContaining({ kind: "published" })],
     });
     expect(mocks.getPublishedJobBySlug).toHaveBeenCalledWith("assistant-professor-job-1");
   });
@@ -159,6 +160,14 @@ function makeJob(): PublicJobRecord {
     seasonName: "2026 Job Market",
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-02T00:00:00.000Z",
+  };
+}
+
+function makeJobDetail(): PublicJobDetailRecord {
+  const job = makeJob();
+  return {
+    ...job,
+    editHistory: [{ kind: "published", editedAt: job.createdAt, changes: [] }],
   };
 }
 

@@ -11,12 +11,21 @@ import { requireUser } from "@/lib/auth";
 import {
   ensureApplicationForPublicJob,
   moveApplicationStatus,
+  updateTrackerTitlePreferenceForUser,
   updateApplicationStatus,
 } from "@/lib/db/queries";
-import { applicationStatuses, uuidSchema } from "@/lib/domain";
+import {
+  applicationStatuses,
+  trackerTitlePreferences,
+  uuidSchema,
+} from "@/lib/domain";
 import { createPublicJobApplicationDraft } from "@/lib/workflows";
 
 export type MoveApplicationStatusResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
+export type UpdateTrackerTitlePreferenceResult =
   | { ok: true }
   | { ok: false; message: string };
 
@@ -107,6 +116,38 @@ export async function moveApplicationStatusAction(
     return {
       ok: false,
       message: publicApplicationMutationError(error),
+    };
+  }
+}
+
+export async function updateTrackerTitlePreferenceAction(
+  requestedPreference: string,
+): Promise<UpdateTrackerTitlePreferenceResult> {
+  try {
+    const user = await requireUser();
+    const preference = trackerTitlePreferences.find(
+      (candidate) => candidate === requestedPreference,
+    );
+    if (!preference) {
+      return { ok: false, message: "Invalid tracker title preference" };
+    }
+
+    await updateTrackerTitlePreferenceForUser(user.id, preference);
+    revalidatePath("/dashboard/tracker");
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof Error && error.message === "You must sign in to continue") {
+      return { ok: false, message: "Your session expired. Sign in and try again." };
+    }
+
+    const correlationId = randomUUID();
+    console.error("Unexpected tracker title preference update failure", {
+      correlationId,
+      error,
+    });
+    return {
+      ok: false,
+      message: `Unable to save title preference. Reference: ${correlationId}`,
     };
   }
 }

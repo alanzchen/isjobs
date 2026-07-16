@@ -1,5 +1,5 @@
 import type { ApplicationRecord } from "@/lib/db/types";
-import type { ApplicationStatus } from "@/lib/domain";
+import type { ApplicationStatus, TrackerTitlePreference } from "@/lib/domain";
 
 export type TrackerLaneId = "watch" | "submitted" | "interview" | "campus_visit" | "closed";
 
@@ -72,4 +72,24 @@ export function getApplicationTitle(application: ApplicationRecord): string {
 
 export function getApplicationOrganization(application: ApplicationRecord): string {
   return application.job?.university || application.externalOrganization || "External opportunity";
+}
+
+export function getApplicationDisplayTitles(
+  application: ApplicationRecord,
+  preference: TrackerTitlePreference,
+): { primaryTitle: string; secondaryTitle: string } {
+  const jobTitle = getApplicationTitle(application);
+  const organization = application.job?.university || application.externalOrganization;
+
+  if (preference === "university" && organization) {
+    return {
+      primaryTitle: organization,
+      secondaryTitle: jobTitle,
+    };
+  }
+
+  return {
+    primaryTitle: jobTitle,
+    secondaryTitle: organization || "External opportunity",
+  };
 }
