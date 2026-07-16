@@ -148,7 +148,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0012"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0013"');
   });
 
   it("adds an RLS-protected public-field job edit history", async () => {
@@ -179,6 +179,38 @@ describe("migration manifest", () => {
     expect(sql).toContain("jsonb_array_length(public_changes) > 0");
     expect(sql).toContain("alter table public.job_edit_history enable row level security");
     expect(sql).toContain("create policy deny_data_api_access on public.job_edit_history");
+    expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
+    expect(sql).not.toContain("security definer");
+    for (const privateField of [
+      "approved_by",
+      "submitted_by",
+      "submitter_anonymous",
+      "application_contact",
+      "notes",
+    ]) {
+      expect(sql).not.toContain(`'field', '${privateField}'`);
+    }
+  });
+
+  it("avoids unchanged job reference lookups without losing fallback history", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0013_optimize_job_edit_history_trigger.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("create or replace function public.record_job_edit_history()");
+    expect(sql).toContain(
+      "if old.university_id is distinct from new.university_id then",
+    );
+    expect(sql).toContain("elsif old.university_id is not null then");
+    expect(sql).toContain("if old.season_id is distinct from new.season_id then");
+    expect(sql).toContain("set search_path = pg_catalog, public");
+    expect(sql).toContain("old.status is distinct from 'published'");
+    expect(sql).toContain("jsonb_array_length(public_changes) > 0");
     expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
     expect(sql).not.toContain("security definer");
     for (const privateField of [

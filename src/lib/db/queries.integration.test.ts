@@ -52,6 +52,7 @@ const matchingJobId = randomUUID();
 const otherJobId = randomUUID();
 const rollbackJobId = randomUUID();
 const historyJobId = randomUUID();
+const fallbackHistoryJobId = randomUUID();
 const privateDraftJobId = randomUUID();
 const applicationId = randomUUID();
 const oauthClientId = `isj_client_integration_${runId.replaceAll("-", "")}`;
@@ -128,6 +129,12 @@ integrationDescribe("database authorization and transaction integration", () => 
             'tenure_track', 'North America', 'published'
           ),
           (
+            ${fallbackHistoryJobId}, ${`integration-${runId}-fallback-history`}, 'Fallback history job', ${otherSeasonId}, null,
+            'Fallback Integration University', '', ${`https://example.test/${runId}/fallback-history`},
+            ${`https://example.test/${runId}/fallback-history`}, array['Assistant Professor'],
+            'tenure_track', 'North America', 'published'
+          ),
+          (
             ${privateDraftJobId}, ${`integration-${runId}-private-draft`}, 'Private draft job', ${otherSeasonId}, null,
             'Integration University', '', ${`https://example.test/${runId}/private-draft`},
             ${`https://example.test/${runId}/private-draft`}, array['Assistant Professor'],
@@ -154,7 +161,7 @@ integrationDescribe("database authorization and transaction integration", () => 
       await transaction`delete from oauth_clients where client_id = ${oauthClientId}`;
       await transaction`
         delete from jobs
-        where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId}, ${historyJobId}, ${privateDraftJobId})
+        where id in (${matchingJobId}, ${otherJobId}, ${rollbackJobId}, ${historyJobId}, ${fallbackHistoryJobId}, ${privateDraftJobId})
           or slug in (
             ${`integration-${runId}-submission-a`},
             ${`integration-${runId}-submission-b`}
@@ -196,12 +203,88 @@ integrationDescribe("database authorization and transaction integration", () => 
     expect(auditCount.count).toBe(1);
   });
 
+  it("preserves fallback history and records canonical reference transitions", async () => {
+    await sql`
+      update jobs
+      set
+        university = 'Edited Fallback Integration University',
+        region = 'Europe',
+        updated_at = now()
+      where id = ${fallbackHistoryJobId}
+    `;
+
+    let historyRows = await sql`
+      select edit_kind, changes
+      from job_edit_history
+      where job_id = ${fallbackHistoryJobId}
+      order by edited_at, id
+    `;
+
+    expect(historyRows).toEqual([
+      { edit_kind: "published", changes: [] },
+      {
+        edit_kind: "updated",
+        changes: [
+          {
+            field: "university",
+            previousValue: "Fallback Integration University",
+            newValue: "Edited Fallback Integration University",
+          },
+          {
+            field: "region",
+            previousValue: "North America",
+            newValue: "Europe",
+          },
+        ],
+      },
+    ]);
+
+    await sql`
+      update jobs
+      set
+        university_id = ${historyUniversityId},
+        season_id = ${historySeasonId},
+        updated_at = now()
+      where id = ${fallbackHistoryJobId}
+    `;
+
+    historyRows = await sql`
+      select edit_kind, changes
+      from job_edit_history
+      where job_id = ${fallbackHistoryJobId}
+      order by edited_at, id
+    `;
+
+    expect(historyRows[2]).toEqual({
+      edit_kind: "updated",
+      changes: [
+        {
+          field: "university",
+          previousValue: "Edited Fallback Integration University",
+          newValue: historyUniversityName,
+        },
+        {
+          field: "region",
+          previousValue: "Europe",
+          newValue: "North America",
+        },
+        {
+          field: "seasonSlug",
+          previousValue: otherSeasonSlug,
+          newValue: historySeasonSlug,
+        },
+      ],
+    });
+  });
+
   it("records allowlisted public job edits and returns them on singular public reads", async () => {
     await sql`
       update jobs
       set
         position_name = 'Edited history job',
         deadline = '2099-10-15',
+        university = 'Hidden fallback university edit',
+        region = 'Asia',
         source = 'synthetic_integration_edit',
         updated_at = now()
       where id = ${historyJobId}
@@ -250,6 +333,7 @@ integrationDescribe("database authorization and transaction integration", () => 
       ],
     });
     expect(JSON.stringify(historyRows[1].changes)).not.toContain("synthetic_integration_edit");
+    expect(JSON.stringify(historyRows[1].changes)).not.toContain("Hidden fallback university edit");
     expect(historyRows[2]).toMatchObject({
       edit_kind: "updated",
       changes: [
