@@ -23,7 +23,7 @@ describe("add passkey verification route", () => {
     vi.clearAllMocks();
     vi.mocked(getCurrentUser).mockResolvedValue(user);
     vi.mocked(finishPasskeyAddition).mockResolvedValue({
-      redirectTo: "/dashboard/settings?added=passkey#sign-in-methods",
+      redirectTo: "/dashboard/settings/sign-in?added=passkey",
     });
   });
 
@@ -33,7 +33,7 @@ describe("add passkey verification route", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       verified: true,
-      redirectTo: "/dashboard/settings?added=passkey#sign-in-methods",
+      redirectTo: "/dashboard/settings/sign-in?added=passkey",
     });
     expect(finishPasskeyAddition).toHaveBeenCalledWith(
       { id: "credential-id" },

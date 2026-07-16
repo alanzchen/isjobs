@@ -96,7 +96,7 @@ export async function beginPasskeyAddition(
     userId: user.id,
     userName: user.name,
     pendingName: parsedName.data,
-    returnTo: "/dashboard/settings?added=passkey#sign-in-methods",
+    returnTo: "/dashboard/settings/sign-in?added=passkey",
     excludeCredentials: existingCredentials,
     pendingAuthGeneration: expectedAuthGeneration,
   });
@@ -343,7 +343,7 @@ export async function beginPasskeyManagementAuthentication(
     ceremony: "authentication",
     pendingUserId: user.id,
     pendingName: null,
-    returnTo: "/dashboard/settings#sign-in-methods",
+    returnTo: "/dashboard/settings/sign-in",
     pendingAuthGeneration: null,
   });
   return options;

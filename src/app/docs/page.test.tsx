@@ -99,8 +99,8 @@ describe("DocsPage", () => {
       screen.getByText(/other browser sessions while this browser stays signed in/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Dashboard → Account/i }),
-    ).toHaveAttribute("href", "/dashboard/settings#sign-in-methods");
+      screen.getByRole("link", { name: /Dashboard → Account → Sign-in methods/i }),
+    ).toHaveAttribute("href", "/dashboard/settings/sign-in");
     expect(
       screen.getByText(/Every connected method opens this same/i),
     ).toBeInTheDocument();

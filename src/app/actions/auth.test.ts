@@ -129,7 +129,7 @@ describe("username and password auth actions", () => {
       "203.0.113.10",
     );
     expect(redirect).toHaveBeenCalledWith(
-      "/dashboard/settings?saved=password#sign-in-methods",
+      "/dashboard/settings/sign-in?saved=password",
     );
   });
 

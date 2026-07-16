@@ -60,7 +60,7 @@ export async function resetPasswordAction(
     return unexpectedAuthErrorState("password-reset", error, {});
   }
 
-  redirect("/dashboard/settings?saved=password#sign-in-methods");
+  redirect("/dashboard/settings/sign-in?saved=password");
 }
 
 export async function signUpWithPasswordAction(

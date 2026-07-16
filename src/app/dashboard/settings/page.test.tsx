@@ -1,19 +1,13 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AccountSettingsPage, { metadata } from "@/app/dashboard/settings/page";
 import { requirePageUser } from "@/lib/auth";
-import {
-  getAccountCredentialSummary,
-  listApiTokensForUser,
-  listPasskeyCredentialsForUser,
-} from "@/lib/db/queries";
+import { listApiTokensForUser } from "@/lib/db/queries";
 
 vi.mock("@/lib/auth", () => ({ requirePageUser: vi.fn() }));
 vi.mock("@/lib/db/queries", () => ({
-  getAccountCredentialSummary: vi.fn(),
   listApiTokensForUser: vi.fn(),
-  listPasskeyCredentialsForUser: vi.fn(),
 }));
 vi.mock("@/components/account-profile-form", async () => {
   const { useState } = await import("react");
@@ -24,88 +18,57 @@ vi.mock("@/components/account-profile-form", async () => {
     },
   };
 });
-vi.mock("@/components/sign-in-methods-manager", () => ({
-  SignInMethodsManager: ({ passkeys }: { passkeys: Array<{ id: string }> }) => (
-    <div data-testid="sign-in-manager">{passkeys.length} passkeys</div>
-  ),
-}));
 vi.mock("@/components/api-token-manager", () => ({
   ApiTokenManager: () => <div data-testid="api-token-manager" />,
 }));
 
-describe("AccountSettingsPage", () => {
-  it("consolidates profile, sign-in, and API settings for the signed-in user", async () => {
-    vi.mocked(requirePageUser).mockResolvedValue({
-      id: "user_1",
-      name: "Maya Chen",
-      role: "member",
-      createdAt: "2026-07-15T12:00:00.000Z",
-      updatedAt: "2026-07-15T12:00:00.000Z",
-    });
-    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
-      hasPasskey: true,
-      passwordUsername: "maya.chen",
-    });
-    vi.mocked(listPasskeyCredentialsForUser).mockResolvedValue([
-      {
-        id: "credential-personal",
-        name: "Personal laptop",
-        deviceType: "multiDevice",
-        backedUp: true,
-        createdAt: "2026-07-14T12:00:00.000Z",
-        lastUsedAt: "2026-07-15T12:00:00.000Z",
-      },
-    ]);
-    vi.mocked(listApiTokensForUser).mockResolvedValue([]);
+const user = {
+  id: "user_1",
+  name: "Maya Chen",
+  role: "member" as const,
+  createdAt: "2026-07-15T12:00:00.000Z",
+  updatedAt: "2026-07-15T12:00:00.000Z",
+};
 
-    render(
-      await AccountSettingsPage({
-        searchParams: Promise.resolve({ added: "passkey" }),
-      }),
-    );
+describe("AccountSettingsPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requirePageUser).mockResolvedValue(user);
+    vi.mocked(listApiTokensForUser).mockResolvedValue([]);
+  });
+
+  it("keeps the account page focused and links to dedicated sign-in settings", async () => {
+    render(await AccountSettingsPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Account settings" })).toBeInTheDocument();
-    for (const name of ["Profile", "Sign-in methods", "API access"]) {
-      expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
-    }
-    expect(screen.getByTestId("profile-form")).toHaveTextContent("Maya Chen");
-    expect(screen.getByTestId("sign-in-manager")).toHaveTextContent("1 passkeys");
-    expect(screen.getByTestId("api-token-manager")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Passkey added. Your other browser sessions were signed out; this browser stayed signed in.",
+    expect(screen.getByRole("heading", { level: 2, name: "Profile" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "API access" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Sign-in methods" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign-in methods" })).toHaveAttribute(
+      "href",
+      "/dashboard/settings/sign-in",
     );
-    expect(getAccountCredentialSummary).toHaveBeenCalledWith("user_1");
-    expect(listPasskeyCredentialsForUser).toHaveBeenCalledWith("user_1");
+    expect(screen.getByTestId("profile-form")).toHaveTextContent("Maya Chen");
+    expect(screen.getByTestId("api-token-manager")).toBeInTheDocument();
+    expect(requirePageUser).toHaveBeenCalledWith("/dashboard/settings");
     expect(listApiTokensForUser).toHaveBeenCalledWith("user_1");
   });
 
   it("exports account-focused metadata", () => {
     expect(metadata.title).toBe("Account settings");
-    expect(metadata.description).toMatch(/profile, sign-in methods, and API access/i);
+    expect(metadata.description).toMatch(/profile and API access/i);
   });
 
   it("remounts the profile form after the account record changes", async () => {
     vi.mocked(requirePageUser)
+      .mockResolvedValueOnce(user)
       .mockResolvedValueOnce({
-        id: "user_1",
-        name: "Maya Chen",
-        role: "member",
-        createdAt: "2026-07-15T12:00:00.000Z",
-        updatedAt: "2026-07-15T12:00:00.000Z",
-      })
-      .mockResolvedValueOnce({
-        id: "user_1",
+        ...user,
         name: "Maya Rao",
-        role: "member",
-        createdAt: "2026-07-15T12:00:00.000Z",
         updatedAt: "2026-07-16T12:00:00.000Z",
       });
-    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
-      hasPasskey: true,
-      passwordUsername: "maya.chen",
-    });
-    vi.mocked(listPasskeyCredentialsForUser).mockResolvedValue([]);
-    vi.mocked(listApiTokensForUser).mockResolvedValue([]);
 
     const view = render(
       await AccountSettingsPage({ searchParams: Promise.resolve({}) }),
@@ -118,55 +81,13 @@ describe("AccountSettingsPage", () => {
     expect(screen.getByTestId("profile-form")).toHaveTextContent("Maya Rao");
   });
 
-  it("confirms a password change and session revocation", async () => {
-    vi.mocked(requirePageUser).mockResolvedValue({
-      id: "user_1",
-      name: "Maya Chen",
-      role: "member",
-      createdAt: "2026-07-15T12:00:00.000Z",
-      updatedAt: "2026-07-15T12:00:00.000Z",
-    });
-    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
-      hasPasskey: true,
-      passwordUsername: "maya.chen",
-    });
-    vi.mocked(listPasskeyCredentialsForUser).mockResolvedValue([]);
-    vi.mocked(listApiTokensForUser).mockResolvedValue([]);
-
+  it("confirms a profile update", async () => {
     render(
       await AccountSettingsPage({
-        searchParams: Promise.resolve({ saved: "password" }),
+        searchParams: Promise.resolve({ saved: "profile" }),
       }),
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Password changed. Your other browser sessions were signed out.",
-    );
-  });
-
-  it("confirms password addition and replacement-session issuance", async () => {
-    vi.mocked(requirePageUser).mockResolvedValue({
-      id: "user_1",
-      name: "Maya Chen",
-      role: "member",
-      createdAt: "2026-07-15T12:00:00.000Z",
-      updatedAt: "2026-07-15T12:00:00.000Z",
-    });
-    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
-      hasPasskey: true,
-      passwordUsername: "maya.chen",
-    });
-    vi.mocked(listPasskeyCredentialsForUser).mockResolvedValue([]);
-    vi.mocked(listApiTokensForUser).mockResolvedValue([]);
-
-    render(
-      await AccountSettingsPage({
-        searchParams: Promise.resolve({ added: "password" }),
-      }),
-    );
-
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Username and password added. Your other browser sessions were signed out; this browser stayed signed in.",
-    );
+    expect(screen.getByRole("status")).toHaveTextContent("Display name updated.");
   });
 });

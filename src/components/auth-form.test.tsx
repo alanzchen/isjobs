@@ -164,7 +164,7 @@ describe("AuthForm", () => {
     );
     expect(
       screen.getByText(
-        "You can change your password and manage passkeys from Account settings while signed in. Credential changes require fresh verification and sign out your other browser sessions. IS Jobs cannot recover a locked-out account by email.",
+        "You can change your password and manage passkeys from Sign-in methods settings while signed in. Credential changes require fresh verification and sign out your other browser sessions. IS Jobs cannot recover a locked-out account by email.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Confirm password")).not.toBeInTheDocument();

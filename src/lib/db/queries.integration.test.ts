@@ -333,7 +333,7 @@ integrationDescribe("database authorization and transaction integration", () => 
       pendingUserId: actorId,
       pendingName: null,
       pendingAuthGeneration: Number(account.auth_generation),
-      returnTo: "/dashboard/settings#sign-in-methods",
+      returnTo: "/dashboard/settings/sign-in",
       expiresAt,
     })).rejects.toThrow("webauthn_challenges_state_check");
 
@@ -344,7 +344,7 @@ integrationDescribe("database authorization and transaction integration", () => 
       pendingUserId: actorId,
       pendingName: null,
       pendingAuthGeneration: null,
-      returnTo: "/dashboard/settings#sign-in-methods",
+      returnTo: "/dashboard/settings/sign-in",
       expiresAt,
     });
 
@@ -357,7 +357,7 @@ integrationDescribe("database authorization and transaction integration", () => 
       pendingUserId: actorId,
       pendingName: null,
       pendingAuthGeneration: null,
-      returnTo: "/dashboard/settings#sign-in-methods",
+      returnTo: "/dashboard/settings/sign-in",
     });
     await expect(
       consumeWebAuthnChallenge(tokenHash, "authentication"),
