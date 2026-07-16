@@ -4,12 +4,14 @@ import Link from "next/link";
 import { updateDisplayNameAction } from "@/app/actions/account";
 import { AccountProfileForm } from "@/components/account-profile-form";
 import { ApiTokenManager } from "@/components/api-token-manager";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
-import { listApiTokensForUser } from "@/lib/db/queries";
+import { getAccountCredentialSummary, listApiTokensForUser } from "@/lib/db/queries";
 
 export const metadata: Metadata = {
   title: "Account settings",
-  description: "Manage your IS Jobs profile and API access.",
+  description: "Manage your IS Jobs profile, sign-in methods, and API access.",
 };
 
 export default async function AccountSettingsPage({
@@ -18,7 +20,8 @@ export default async function AccountSettingsPage({
   searchParams: Promise<{ saved?: string }>;
 }) {
   const user = await requirePageUser("/dashboard/settings");
-  const [tokens, params] = await Promise.all([
+  const [credentialSummary, tokens, params] = await Promise.all([
+    getAccountCredentialSummary(user.id),
     listApiTokensForUser(user.id),
     searchParams,
   ]);
@@ -29,7 +32,7 @@ export default async function AccountSettingsPage({
       <div>
         <h1 className="text-2xl font-semibold sm:text-3xl">Account settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Manage your public profile and connected tools.
+          Manage your public profile, review your sign-in methods, and connect tools.
         </p>
       </div>
 
@@ -49,12 +52,9 @@ export default async function AccountSettingsPage({
         <a className="font-medium text-primary hover:underline" href="#profile">
           Profile
         </a>
-        <Link
-          className="font-medium text-primary hover:underline"
-          href="/dashboard/settings/sign-in"
-        >
+        <a className="font-medium text-primary hover:underline" href="#sign-in-methods">
           Sign-in methods
-        </Link>
+        </a>
         <a className="font-medium text-primary hover:underline" href="#api-access">
           API access
         </a>
@@ -72,6 +72,58 @@ export default async function AccountSettingsPage({
           displayName={user.name}
           action={updateDisplayNameAction}
         />
+      </section>
+
+      <section
+        id="sign-in-methods"
+        className="scroll-mt-6 border-t pt-6"
+        aria-labelledby="sign-in-methods-heading"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 id="sign-in-methods-heading" className="text-xl font-semibold">
+              Sign-in methods
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Review the methods connected to this account. Manage passwords and passkeys on their
+              dedicated settings page.
+            </p>
+          </div>
+          <Button asChild variant="outline" className="w-full shrink-0 sm:w-auto">
+            <Link href="/dashboard/settings/sign-in">Manage sign-in methods</Link>
+          </Button>
+        </div>
+
+        <dl className="mt-3 divide-y rounded-md border bg-card">
+          <div className="flex items-center justify-between gap-4 p-4">
+            <dt>
+              <span className="text-sm font-medium">Passkeys</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                Device or password manager sign-in
+              </span>
+            </dt>
+            <dd>
+              <Badge variant={credentialSummary.hasPasskey ? "success" : "neutral"}>
+                {credentialSummary.hasPasskey ? "Connected" : "Not connected"}
+              </Badge>
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-4 p-4">
+            <dt>
+              <span className="text-sm font-medium">Username and password</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {credentialSummary.passwordUsername
+                  ? `Username: ${credentialSummary.passwordUsername}`
+                  : "Password sign-in"}
+              </span>
+            </dt>
+            <dd>
+              <Badge variant={credentialSummary.passwordUsername ? "success" : "neutral"}>
+                {credentialSummary.passwordUsername ? "Connected" : "Not connected"}
+              </Badge>
+            </dd>
+          </div>
+        </dl>
       </section>
 
       <section

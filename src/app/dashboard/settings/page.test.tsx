@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AccountSettingsPage, { metadata } from "@/app/dashboard/settings/page";
 import { requirePageUser } from "@/lib/auth";
-import { listApiTokensForUser } from "@/lib/db/queries";
+import { getAccountCredentialSummary, listApiTokensForUser } from "@/lib/db/queries";
 
 vi.mock("@/lib/auth", () => ({ requirePageUser: vi.fn() }));
 vi.mock("@/lib/db/queries", () => ({
+  getAccountCredentialSummary: vi.fn(),
   listApiTokensForUser: vi.fn(),
 }));
 vi.mock("@/components/account-profile-form", async () => {
@@ -34,31 +35,55 @@ describe("AccountSettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(requirePageUser).mockResolvedValue(user);
+    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
+      hasPasskey: true,
+      passwordUsername: "maya.chen",
+    });
     vi.mocked(listApiTokensForUser).mockResolvedValue([]);
   });
 
-  it("keeps the account page focused and links to dedicated sign-in settings", async () => {
+  it("shows a compact sign-in overview without rendering management forms", async () => {
     render(await AccountSettingsPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Account settings" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Profile" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Sign-in methods" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "API access" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { level: 2, name: "Sign-in methods" }),
-    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign-in methods" })).toHaveAttribute(
+      "href",
+      "#sign-in-methods",
+    );
+    expect(screen.getByRole("link", { name: "Manage sign-in methods" })).toHaveAttribute(
       "href",
       "/dashboard/settings/sign-in",
     );
+    expect(screen.getAllByText("Connected")).toHaveLength(2);
+    expect(screen.getByText("Username: maya.chen")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change password" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add passkey" })).not.toBeInTheDocument();
     expect(screen.getByTestId("profile-form")).toHaveTextContent("Maya Chen");
     expect(screen.getByTestId("api-token-manager")).toBeInTheDocument();
     expect(requirePageUser).toHaveBeenCalledWith("/dashboard/settings");
+    expect(getAccountCredentialSummary).toHaveBeenCalledWith("user_1");
     expect(listApiTokensForUser).toHaveBeenCalledWith("user_1");
+  });
+
+  it("shows when neither optional sign-in method is connected", async () => {
+    vi.mocked(getAccountCredentialSummary).mockResolvedValue({
+      hasPasskey: false,
+      passwordUsername: null,
+    });
+
+    render(await AccountSettingsPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getAllByText("Not connected")).toHaveLength(2);
+    expect(screen.getByText("Password sign-in")).toBeInTheDocument();
+    expect(screen.queryByText(/Username:/)).not.toBeInTheDocument();
   });
 
   it("exports account-focused metadata", () => {
     expect(metadata.title).toBe("Account settings");
-    expect(metadata.description).toMatch(/profile and API access/i);
+    expect(metadata.description).toMatch(/profile, sign-in methods, and API access/i);
   });
 
   it("remounts the profile form after the account record changes", async () => {
