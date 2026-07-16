@@ -4,12 +4,13 @@ import type {
   UniversityAliasRecord,
   UniversityRecord,
 } from "@/lib/db/types";
+import { formatSeasonName } from "@/lib/seasons";
 
 export const sampleSeasons: SeasonRecord[] = [
   {
     id: "sample_season_2025",
     slug: "2025",
-    name: "2025 Job Market",
+    name: formatSeasonName("2025"),
     startsOn: "2025-06-01",
     endsOn: "2026-05-31",
     description: "Imported sample of the 2025-26 IS job market database.",
@@ -31,7 +32,7 @@ export const sampleSeasons: SeasonRecord[] = [
   {
     id: "sample_season_2026",
     slug: "2026",
-    name: "2026 Job Market",
+    name: formatSeasonName("2026"),
     startsOn: "2026-06-01",
     endsOn: "2027-05-31",
     description: "Current sample season for the next IS job market.",
@@ -122,7 +123,7 @@ export const sampleJobs: JobRecord[] = [
     source: "sample",
     seasonId: "sample_season_2026",
     seasonSlug: "2026",
-    seasonName: "2026 Job Market",
+    seasonName: formatSeasonName("2026"),
     submittedBy: null,
     submitterAnonymous: false,
     approvedBy: null,
@@ -147,7 +148,7 @@ export const sampleJobs: JobRecord[] = [
     source: "sample",
     seasonId: "sample_season_2026",
     seasonSlug: "2026",
-    seasonName: "2026 Job Market",
+    seasonName: formatSeasonName("2026"),
     submittedBy: null,
     submitterAnonymous: false,
     approvedBy: null,
@@ -172,7 +173,7 @@ export const sampleJobs: JobRecord[] = [
     source: "sample",
     seasonId: "sample_season_2026",
     seasonSlug: "2026",
-    seasonName: "2026 Job Market",
+    seasonName: formatSeasonName("2026"),
     submittedBy: null,
     submitterAnonymous: false,
     approvedBy: null,

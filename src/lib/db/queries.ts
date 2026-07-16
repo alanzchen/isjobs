@@ -49,7 +49,12 @@ import {
   toPublicJobRecord,
   type PublicJobRecord,
 } from "@/lib/public-records";
-import { compareSeasonsDescending, resolveCurrentSeason } from "@/lib/seasons";
+import {
+  compareSeasonsDescending,
+  formatSeasonName,
+  isSeasonSlug,
+  resolveCurrentSeason,
+} from "@/lib/seasons";
 import { buildStatusChangeBody } from "@/lib/timeline";
 import {
   sameUniversityText,
@@ -120,6 +125,9 @@ async function listSeasonsForRequest(): Promise<SeasonRecord[]> {
 export const listSeasons = cache(listSeasonsForRequest);
 
 export async function getSeasonBySlug(slug: string): Promise<SeasonRecord | undefined> {
+  if (!isSeasonSlug(slug)) {
+    return undefined;
+  }
   const seasons = await listSeasons();
   return seasons.find((season) => season.slug === slug);
 }
@@ -2303,10 +2311,11 @@ function mapWebAuthnChallenge(row: Record<string, unknown>): WebAuthnChallengeRe
 }
 
 function mapSeason(row: Record<string, unknown>, maintainers: SeasonMaintainerRecord[]): SeasonRecord {
+  const slug = String(row.slug);
   return {
     id: String(row.id),
-    slug: String(row.slug),
-    name: String(row.name),
+    slug,
+    name: formatSeasonName(slug),
     startsOn: asDate(row.starts_on),
     endsOn: asDate(row.ends_on),
     description: String(row.description ?? ""),
@@ -2345,6 +2354,7 @@ function mapUniversity(row: Record<string, unknown>): UniversityRecord {
 }
 
 function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
+  const seasonSlug = String(row.season_slug ?? "");
   return {
     id: String(row.id),
     slug: String(row.slug),
@@ -2357,8 +2367,8 @@ function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
     tenureTrack: row.tenure_track as PublicJobRecord["tenureTrack"],
     deadline: asDate(row.deadline),
     region: (row.university_region ?? row.region) as PublicJobRecord["region"],
-    seasonSlug: String(row.season_slug ?? ""),
-    seasonName: String(row.season_name ?? "Unassigned season"),
+    seasonSlug,
+    seasonName: seasonSlug ? formatSeasonName(seasonSlug) : "Unassigned season",
     ...(row.submitter_name ? { submitterName: String(row.submitter_name) } : {}),
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
@@ -2366,6 +2376,7 @@ function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
 }
 
 function mapJob(row: Record<string, unknown>): JobRecord {
+  const seasonSlug = String(row.season_slug ?? "");
   return {
     id: String(row.id),
     slug: String(row.slug),
@@ -2382,8 +2393,8 @@ function mapJob(row: Record<string, unknown>): JobRecord {
     status: row.status as JobRecord["status"],
     source: String(row.source ?? "user_submission"),
     seasonId: row.season_id ? String(row.season_id) : null,
-    seasonSlug: String(row.season_slug ?? ""),
-    seasonName: String(row.season_name ?? "Unassigned season"),
+    seasonSlug,
+    seasonName: seasonSlug ? formatSeasonName(seasonSlug) : "Unassigned season",
     submittedBy: row.submitted_by ? String(row.submitted_by) : null,
     submitterAnonymous: Boolean(row.submitter_anonymous ?? false),
     ...(row.submitter_name ? { submitterName: String(row.submitter_name) } : {}),

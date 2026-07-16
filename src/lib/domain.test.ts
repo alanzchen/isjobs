@@ -174,6 +174,13 @@ describe("application lifecycle", () => {
 });
 
 describe("form validation", () => {
+  it("requires a four-digit season slug in job-search filters", () => {
+    expect(apiJobFiltersSchema.parse({ seasonSlug: "2026" }).seasonSlug).toBe("2026");
+    for (const seasonSlug of ["2026-27", "26", " 2026 ", "+2026", "abcd"]) {
+      expect(apiJobFiltersSchema.safeParse({ seasonSlug }).success).toBe(false);
+    }
+  });
+
   it("validates bounded job-search pagination", () => {
     expect(apiJobFiltersSchema.parse({ limit: 250, offset: 500 })).toMatchObject({
       limit: 250,

@@ -1,5 +1,6 @@
 import type { JobRecord, SeasonRecord } from "@/lib/db/types";
 import type { JobType, Region, TenureTrack } from "@/lib/domain";
+import { formatSeasonName } from "@/lib/seasons";
 
 export type PublicJobRecord = {
   id: string;
@@ -53,7 +54,7 @@ export function toPublicJobRecord(job: JobRecord): PublicJobRecord {
     deadline: job.deadline,
     region: job.region,
     seasonSlug: job.seasonSlug,
-    seasonName: job.seasonName,
+    seasonName: job.seasonSlug ? formatSeasonName(job.seasonSlug) : "Unassigned season",
     ...(!job.submitterAnonymous && job.submitterName
       ? { submitterName: job.submitterName }
       : {}),
@@ -65,7 +66,7 @@ export function toPublicJobRecord(job: JobRecord): PublicJobRecord {
 export function toPublicSeasonRecord(season: SeasonRecord): PublicSeasonRecord {
   return {
     slug: season.slug,
-    name: season.name,
+    name: formatSeasonName(season.slug),
     startsOn: season.startsOn,
     endsOn: season.endsOn,
     description: season.description,

@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildJobsRedirectPath,
+  formatSeasonLabel,
+  formatSeasonName,
   getPublicSeasonArchiveNote,
   getSeasonDateRange,
   getSeasonStartYear,
+  isSeasonSlug,
   resolveCurrentSeason,
 } from "@/lib/seasons";
 import type { SeasonRecord } from "@/lib/db/types";
@@ -35,6 +38,22 @@ const seasons: SeasonRecord[] = [
     updatedAt: "2026-05-01T00:00:00.000Z",
   },
 ];
+
+describe("season slug contract", () => {
+  it("accepts a four-digit starting year and derives its display labels", () => {
+    expect(isSeasonSlug("2026")).toBe(true);
+    expect(formatSeasonLabel("2026")).toBe("2026-27");
+    expect(formatSeasonName("2026")).toBe("2026-27 Job Market");
+  });
+
+  it.each(["2026-27", "26", " 2026 ", "+2026", "abcd"])(
+    "rejects the noncanonical slug %j",
+    (slug) => {
+      expect(isSeasonSlug(slug)).toBe(false);
+      expect(() => formatSeasonLabel(slug)).toThrow("Season slug must be exactly four digits");
+    },
+  );
+});
 
 describe("season date helpers", () => {
   it("infers the job-market starting year around the June boundary", () => {

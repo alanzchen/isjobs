@@ -48,10 +48,11 @@ export function getOpenApiDocument() {
               type: "string",
               maxLength: 200,
             }),
-            queryParameter("season", "Season slug, such as 2026.", {
+            queryParameter("season", "Four-digit season starting year, such as 2026.", {
               type: "string",
-              minLength: 1,
-              maxLength: 32,
+              minLength: 4,
+              maxLength: 4,
+              pattern: "^\\d{4}$",
             }),
             queryParameter("type", "Job types to include. Repeat the parameter to select multiple values.", {
               type: "array",
@@ -576,7 +577,7 @@ export function getOpenApiDocument() {
             deadline: optionalDateResponse(),
             region: schemaRef("Region"),
             status: schemaRef("JobStatus"),
-            seasonSlug: { type: "string" },
+            seasonSlug: { type: "string", pattern: "^\\d{4}$" },
             seasonName: { type: "string" },
             permalink: nullableUri(
               "Stable IS Jobs page for this job. Null while a submitted job is not publicly visible.",
