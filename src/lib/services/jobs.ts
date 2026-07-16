@@ -6,17 +6,21 @@ import {
   getCurrentSeason,
   getJobById,
   getPublishedJobBySlug,
+  getSeasonBySlug,
   getUniversityById,
   insertJobSubmission,
   listPublishedJobs,
   listSeasons,
+  updateJobByModerator,
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
 import {
   apiJobFiltersSchema,
   apiJobSlugSchema,
+  jobEditPatchSchema,
   jobSubmissionSchema,
   type ApiJobFilters,
+  type JobEditPatch,
 } from "@/lib/domain";
 import type { PublicJobDetailRecord, PublicJobRecord } from "@/lib/public-records";
 import { toPublicJobRecord } from "@/lib/public-records";
@@ -48,15 +52,70 @@ export async function listApiJobs(input: unknown = {}): Promise<ApiJobRecord[]> 
 }
 
 export async function getApiJobBySlug(input: unknown): Promise<ApiJobDetailRecord> {
-  const parsed = apiJobSlugSchema.safeParse(input);
-  if (!parsed.success) {
-    throw validationApiError(parsed.error);
-  }
-  const job = await getPublishedJobBySlug(parsed.data);
+  const slug = parseJobSlug(input);
+  const job = await getPublishedJobBySlug(slug);
   if (!job) {
     throw notFoundError("Job");
   }
   return decorateJob(job, "published");
+}
+
+export async function updateJobForActor(
+  actor: PublicUser,
+  slugInput: unknown,
+  input: unknown,
+): Promise<ApiJobDetailRecord> {
+  const slug = parseJobSlug(slugInput);
+  const parsedPatch = jobEditPatchSchema.safeParse(input);
+  if (!parsedPatch.success) {
+    throw validationApiError(parsedPatch.error);
+  }
+
+  const publishedJob = await getPublishedJobBySlug(slug);
+  if (!publishedJob) {
+    throw notFoundError("Job");
+  }
+
+  const normalized = await normalizeJobEditPatch(parsedPatch.data);
+  let result: Awaited<ReturnType<typeof updateJobByModerator>>;
+  try {
+    result = await updateJobByModerator({
+      actor,
+      jobId: publishedJob.id,
+      input: normalized,
+      expectedStatus: "published",
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("This job appears to already exist")) {
+      throw new ApiError(409, "duplicate_job", error.message);
+    }
+    if (error instanceof Error && error.message === "Published job not found") {
+      throw notFoundError("Job");
+    }
+    if (
+      error instanceof Error &&
+      error.message === "The linked university determines this job's region"
+    ) {
+      throw new ApiError(422, "validation_error", error.message);
+    }
+    if (
+      error instanceof Error &&
+      (error.message === "Unable to edit this job" ||
+        error.message === "You do not have permission to move this job to that season")
+    ) {
+      throw new ApiError(
+        403,
+        "forbidden",
+        "You do not have permission to edit this job.",
+      );
+    }
+    throw error;
+  }
+
+  if (!result.publishedJob) {
+    throw new Error("The job update did not return a published record");
+  }
+  return decorateJob(result.publishedJob, "published");
 }
 
 export async function submitJobForActor(actor: PublicUser, input: unknown): Promise<ApiSubmittedJobRecord> {
@@ -130,4 +189,59 @@ function parseFilters(input: unknown): ApiJobFilters {
     throw validationApiError(parsed.error);
   }
   return parsed.data;
+}
+
+function parseJobSlug(input: unknown): string {
+  const parsed = apiJobSlugSchema.safeParse(input);
+  if (!parsed.success) {
+    throw validationApiError(parsed.error);
+  }
+  return parsed.data;
+}
+
+async function normalizeJobEditPatch(patch: JobEditPatch): Promise<JobEditPatch> {
+  const { seasonSlug, ...fields } = patch;
+  let normalized: JobEditPatch = fields;
+  if (seasonSlug) {
+    const season = await getSeasonBySlug(seasonSlug);
+    if (!season) {
+      throw new ApiError(422, "validation_error", "The selected season does not exist.");
+    }
+    normalized = { ...fields, seasonId: season.id };
+  } else if (fields.seasonId) {
+    const seasons = await listSeasons();
+    if (!seasons.some((season) => season.id === fields.seasonId)) {
+      throw new ApiError(422, "validation_error", "The selected season does not exist.");
+    }
+  }
+
+  let university;
+  if (normalized.universityId) {
+    university = await getUniversityById(normalized.universityId);
+    if (!university) {
+      throw new ApiError(422, "validation_error", "The selected university does not exist.");
+    }
+  } else if (normalized.university !== undefined) {
+    university = await findUniversityByNameOrAlias(normalized.university);
+  }
+
+  if (university) {
+    if (normalized.region !== undefined && normalized.region !== university.region) {
+      throw new ApiError(
+        422,
+        "validation_error",
+        "The linked university determines this job's region.",
+      );
+    }
+    return {
+      ...normalized,
+      universityId: university.id,
+      university: university.name,
+      region: university.region,
+    };
+  }
+  if (normalized.university !== undefined) {
+    return { ...normalized, universityId: "" };
+  }
+  return normalized;
 }

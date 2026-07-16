@@ -8,10 +8,12 @@ const mocks = vi.hoisted(() => ({
   getCurrentSeason: vi.fn(),
   getJobById: vi.fn(),
   getPublishedJobBySlug: vi.fn(),
+  getSeasonBySlug: vi.fn(),
   getUniversityById: vi.fn(),
   insertJobSubmission: vi.fn(),
   listPublishedJobs: vi.fn(),
   listSeasons: vi.fn(),
+  updateJobByModerator: vi.fn(),
 }));
 
 vi.mock("@/lib/app-url", () => ({
@@ -23,13 +25,20 @@ vi.mock("@/lib/db/queries", () => ({
   getCurrentSeason: mocks.getCurrentSeason,
   getJobById: mocks.getJobById,
   getPublishedJobBySlug: mocks.getPublishedJobBySlug,
+  getSeasonBySlug: mocks.getSeasonBySlug,
   getUniversityById: mocks.getUniversityById,
   insertJobSubmission: mocks.insertJobSubmission,
   listPublishedJobs: mocks.listPublishedJobs,
   listSeasons: mocks.listSeasons,
+  updateJobByModerator: mocks.updateJobByModerator,
 }));
 
-import { getApiJobBySlug, listApiJobs, submitJobForActor } from "@/lib/services/jobs";
+import {
+  getApiJobBySlug,
+  listApiJobs,
+  submitJobForActor,
+  updateJobForActor,
+} from "@/lib/services/jobs";
 
 describe("job read service", () => {
   beforeEach(() => {
@@ -140,7 +149,209 @@ describe("job read service", () => {
       expect(mocks.getPublishedJobBySlug).not.toHaveBeenCalled();
     },
   );
+
+  it("canonicalizes a partial edit and returns refreshed public history", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    const updated = {
+      ...makeJobDetail(),
+      university: "Canonical University",
+      universityId: "550e8400-e29b-41d4-a716-446655440201",
+      region: "Europe" as const,
+      editHistory: [
+        ...makeJobDetail().editHistory,
+        {
+          kind: "updated" as const,
+          editedAt: "2026-07-16T12:00:00.000Z",
+          changes: [],
+        },
+      ],
+    };
+    mocks.getPublishedJobBySlug.mockResolvedValueOnce(makeJobDetail());
+    mocks.findUniversityByNameOrAlias.mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440201",
+      name: "Canonical University",
+      slug: "canonical-university",
+      website: "https://canonical.example",
+      city: "Example City",
+      stateProvince: "",
+      country: "Example Country",
+      region: "Europe",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    mocks.updateJobByModerator.mockResolvedValue({
+      slug: current.slug,
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+      publishedJob: updated,
+    });
+
+    const result = await updateJobForActor(
+      makeActor("moderator"),
+      current.slug,
+      { university: "Canonical U", deadline: "2026-11-01" },
+    );
+
+    expect(mocks.updateJobByModerator).toHaveBeenCalledWith({
+      actor: makeActor("moderator"),
+      jobId: current.id,
+      expectedStatus: "published",
+      input: {
+        deadline: "2026-11-01",
+        university: "Canonical University",
+        universityId: "550e8400-e29b-41d4-a716-446655440201",
+        region: "Europe",
+      },
+    });
+    expect(result).toMatchObject({
+      university: "Canonical University",
+      region: "Europe",
+      status: "published",
+      editHistory: expect.arrayContaining([expect.objectContaining({ kind: "updated" })]),
+    });
+  });
+
+  it("returns a stable forbidden error when the actor cannot edit the job", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.updateJobByModerator.mockRejectedValue(new Error("Unable to edit this job"));
+
+    await expect(
+      updateJobForActor(makeActor("member"), current.slug, { deadline: "2026-11-01" }),
+    ).rejects.toMatchObject({ status: 403, code: "forbidden" });
+  });
+
+  it("resolves a public season slug before enforcing destination permission", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.getSeasonBySlug.mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440102",
+      slug: "2027",
+      name: "2027-28 Job Market",
+      startsOn: "2027-06-01",
+      endsOn: "2028-05-31",
+      description: "",
+      archiveNote: "",
+      maintainers: [],
+      createdAt: "2027-01-01T00:00:00.000Z",
+      updatedAt: "2027-01-01T00:00:00.000Z",
+    });
+    mocks.updateJobByModerator.mockResolvedValue({
+      slug: current.slug,
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2027",
+      publishedJob: { ...makeJobDetail(), seasonSlug: "2027", seasonName: "2027-28 Job Market" },
+    });
+
+    await updateJobForActor(makeActor("moderator"), current.slug, { seasonSlug: "2027" });
+
+    expect(mocks.getSeasonBySlug).toHaveBeenCalledWith("2027");
+    expect(mocks.updateJobByModerator).toHaveBeenCalledWith(expect.objectContaining({
+      input: { seasonId: "550e8400-e29b-41d4-a716-446655440102" },
+    }));
+  });
+
+  it("returns not found when a published job is withdrawn before the edit lock", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.updateJobByModerator.mockRejectedValue(new Error("Published job not found"));
+
+    await expect(
+      updateJobForActor(makeActor("moderator"), current.slug, { deadline: "2026-11-01" }),
+    ).rejects.toMatchObject({ status: 404, code: "not_found" });
+  });
+
+  it("rejects empty job patches before database work", async () => {
+    await expect(
+      updateJobForActor(makeActor("moderator"), "assistant-professor-job-1", {}),
+    ).rejects.toMatchObject({ status: 422, code: "validation_error" });
+    expect(mocks.getPublishedJobBySlug).not.toHaveBeenCalled();
+  });
+
+  it("leaves region unset for the locked-row merge when an edit introduces an unmatched university", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    const updated = {
+      ...makeJobDetail(),
+      university: "Unlisted University",
+      universityId: null,
+    };
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.findUniversityByNameOrAlias.mockResolvedValue(undefined);
+    mocks.updateJobByModerator.mockResolvedValue({
+      slug: current.slug,
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+      publishedJob: updated,
+    });
+
+    await expect(
+      updateJobForActor(makeActor("moderator"), "assistant-professor-job-1", {
+        university: "Unlisted University",
+      }),
+    ).resolves.toMatchObject({
+      university: "Unlisted University",
+      universityId: null,
+      region: "North America",
+    });
+    expect(mocks.updateJobByModerator).toHaveBeenCalledWith({
+      actor: makeActor("moderator"),
+      jobId: "job_1",
+      expectedStatus: "published",
+      input: { university: "Unlisted University", universityId: "" },
+    });
+  });
+
+  it("rejects a region that conflicts with a canonical university", async () => {
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.getUniversityById.mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440201",
+      name: "Canonical University",
+      slug: "canonical-university",
+      website: "https://canonical.example",
+      city: "Example City",
+      stateProvince: "",
+      country: "Example Country",
+      region: "Europe",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    await expect(
+      updateJobForActor(makeActor("moderator"), "assistant-professor-job-1", {
+        universityId: "550e8400-e29b-41d4-a716-446655440201",
+        region: "North America",
+      }),
+    ).rejects.toMatchObject({ status: 422, code: "validation_error" });
+    expect(mocks.updateJobByModerator).not.toHaveBeenCalled();
+  });
+
+  it("maps edit duplicate detection to the public conflict contract", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.updateJobByModerator.mockRejectedValue(
+      new Error("This job appears to already exist in the public database"),
+    );
+
+    await expect(
+      updateJobForActor(makeActor("moderator"), current.slug, {
+        url: "https://example.edu/jobs/duplicate",
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "duplicate_job" });
+  });
 });
+
+function makeActor(role: "member" | "moderator") {
+  return {
+    id: "550e8400-e29b-41d4-a716-446655440101",
+    name: "API User",
+    role,
+    createdAt: "2026-07-01T00:00:00.000Z",
+    updatedAt: "2026-07-01T00:00:00.000Z",
+  } as const;
+}
 
 function makeJob(): PublicJobRecord {
   return {

@@ -14,6 +14,7 @@ type JsonSchema = Record<string, unknown>;
 export const apiScopes = {
   "jobs:read": "Search and read published jobs through authenticated MCP tools.",
   "jobs:write": "Submit jobs to the IS Jobs database.",
+  "jobs:edit": "Correct published jobs when the account also has job-management permission.",
   "tracker:read": "Read the authenticated user's private application tracker.",
   "tracker:write": "Create, update, and delete entries in the authenticated user's private application tracker.",
 } as const;
@@ -92,13 +93,13 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.2.0",
+      version: "1.3.0",
       description:
-        "Search and read the published Information Systems jobs database, submit jobs, and manage a private job-market application tracker. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
+        "Search and read the published Information Systems jobs database, submit and correct jobs, and manage a private job-market application tracker. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
     servers: [{ url: getAppUrl(), description: "IS Jobs" }],
     tags: [
-      { name: "Jobs", description: "Public job discovery and submission." },
+      { name: "Jobs", description: "Public job discovery, submission, and authorized correction." },
       { name: "Tracker", description: "Private application tracker management." },
       { name: "Tokens", description: "Personal API token and OAuth-connection management." },
       { name: "OAuth", description: "OAuth client registration and token lifecycle." },
@@ -178,6 +179,21 @@ export function getOpenApiDocument() {
             "200": jsonResponse("Published job.", schemaRef("JobResponse")),
             "404": responseRef("NotFound"),
             "422": responseRef("ValidationError"),
+          },
+        },
+        patch: {
+          operationId: "updateJob",
+          summary: "Update a published job",
+          description:
+            "Updates mutable public fields on a published job. The bearer credential requires jobs:edit, and its account must have job-management permission for the job's season. Set seasonSlug to a four-digit starting year to move the job; moving also requires permission for the destination season. A canonical university determines the stored university name and region; conflicting region input is rejected.",
+          tags: ["Jobs"],
+          security: bearerSecurity(["jobs:edit"]),
+          requestBody: jsonRequest(schemaRef("JobUpdateRequest")),
+          responses: {
+            "200": jsonResponse("Published job updated.", schemaRef("JobResponse")),
+            ...jsonBodyErrorResponses(),
+            "409": responseRef("DuplicateJob"),
+            ...securedErrorResponses({ notFound: true }),
           },
         },
       },
@@ -669,6 +685,52 @@ export function getOpenApiDocument() {
             },
             region: schemaRef("Region"),
             submitterAnonymous: { type: "boolean", default: false },
+          },
+        },
+        JobUpdateRequest: {
+          type: "object",
+          additionalProperties: false,
+          minProperties: 1,
+          allOf: [{ not: { required: ["seasonId", "seasonSlug"] } }],
+          properties: {
+            seasonId: {
+              type: "string",
+              format: "uuid",
+              description: "Internal season identifier; public clients should prefer seasonSlug.",
+            },
+            seasonSlug: {
+              type: "string",
+              pattern: "^\\d{4}$",
+              description: "Public four-digit starting year for the destination season.",
+            },
+            universityId: {
+              type: "string",
+              format: "uuid",
+              description:
+                "Canonical university identifier; its directory name and region take precedence.",
+            },
+            positionName: { type: "string", minLength: 3, maxLength: 200 },
+            university: {
+              type: "string",
+              minLength: 2,
+              maxLength: 200,
+              description:
+                "University name or alias; directory matches use the canonical name and region.",
+            },
+            schoolDepartment: { type: "string", maxLength: 300 },
+            url: { type: "string", format: "uri", maxLength: 2048, pattern: "^https?://" },
+            type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
+            tenureTrack: schemaRef("TenureTrack"),
+            deadline: optionalDateInput(),
+            postedOn: {
+              ...optionalDateInput(),
+              description: "Best-known date when the employer originally posted the job, if known.",
+            },
+            region: {
+              ...schemaRef("Region"),
+              description:
+                "Must match the canonical region when the job is linked to a directory university.",
+            },
           },
         },
         JobListResponse: {

@@ -9,6 +9,7 @@ application tracker for job seekers. It is built with the Next.js App Router and
 - Private application tracking
 - Passkey and username/password authentication
 - Moderation and administration tools
+- Permission-scoped job editing over REST and MCP
 - REST, OpenAPI, MCP, and OAuth integrations
 
 ## Quick start
@@ -49,9 +50,17 @@ to it.
 - `/openapi.json` — OpenAPI 3.1 contract
 - `/mcp` — authenticated Streamable HTTP MCP endpoint
 
+## Job editing access
+
+The REST `PATCH /api/v1/jobs/{slug}` operation and MCP `update_job` tool both require the
+`jobs:edit` token scope and moderator authority for the job's current season. Moving a job also
+requires authority for the destination season. Submitting or owning a listing does not grant edit
+access; full request and response details are published through `/docs` and `/openapi.json`.
+
 ## Contributing
 
 Read [`AGENTS.md`](AGENTS.md) before making changes. It covers repository structure, implementation
 conventions, database and authentication safeguards, testing, and the handoff checklist.
 
-Database changes must use a new numbered migration under `src/lib/db/migrations/`; `src/lib/db/schema.sql` is the immutable baseline.
+Database changes must use a new numbered migration under `src/lib/db/migrations/`;
+`src/lib/db/schema.sql` is the immutable baseline.
