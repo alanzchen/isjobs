@@ -72,6 +72,24 @@ describe("public record boundaries", () => {
       "2026-27 Job Market",
     );
   });
+
+  it("does not format noncanonical season slugs at the public boundary", () => {
+    expect(
+      toPublicJobRecord(
+        makeJob({
+          seasonSlug: "2026-27",
+          seasonName: "Legacy 2026-27 Job Market",
+        }),
+      ).seasonName,
+    ).toBe("Unassigned season");
+    expect(
+      toPublicSeasonRecord({
+        ...makeSeason(),
+        slug: "2026-27",
+        name: "Legacy 2026-27 Job Market",
+      }).name,
+    ).toBe("Legacy 2026-27 Job Market");
+  });
 });
 
 function makeJob(overrides: Partial<JobRecord> = {}): JobRecord {

@@ -86,6 +86,55 @@ describe("db queries", () => {
     });
   });
 
+  it("falls back to stored season names for noncanonical database slugs", async () => {
+    db.rowQueue = [
+      [
+        {
+          id: "season_legacy",
+          slug: "2026-27",
+          name: "Legacy 2026-27 Job Market",
+          starts_on: "2026-06-01",
+          ends_on: "2027-05-31",
+          description: "",
+          archive_note: "",
+          created_at: "2026-05-01T00:00:00.000Z",
+          updated_at: "2026-05-01T00:00:00.000Z",
+        },
+      ],
+      [],
+    ];
+    const { getJobById, listPublishedJobs, listSeasons } = await import("@/lib/db/queries");
+
+    await expect(listSeasons()).resolves.toMatchObject([
+      { slug: "2026-27", name: "Legacy 2026-27 Job Market" },
+    ]);
+
+    db.rowQueue = [
+      [
+        makeJobRow({
+          season_slug: "2026-27",
+          season_name: "Legacy 2026-27 Job Market",
+        }),
+      ],
+    ];
+    await expect(listPublishedJobs()).resolves.toMatchObject([
+      { seasonSlug: "2026-27", seasonName: "Legacy 2026-27 Job Market" },
+    ]);
+
+    db.rowQueue = [
+      [
+        makeJobRow({
+          season_slug: "2026-27",
+          season_name: "Legacy 2026-27 Job Market",
+        }),
+      ],
+    ];
+    await expect(getJobById("job_1")).resolves.toMatchObject({
+      seasonSlug: "2026-27",
+      seasonName: "Legacy 2026-27 Job Market",
+    });
+  });
+
   it("qualifies and publication-scopes the public job slug lookup", async () => {
     db.rowQueue = [[makeJobRow()]];
     const { getPublishedJobBySlug } = await import("@/lib/db/queries");
