@@ -1,4 +1,11 @@
-import { jobTypes, regions, type JobType, type Region } from "@/lib/domain-values";
+import {
+  jobTypes,
+  regions,
+  tenureTracks,
+  type JobType,
+  type Region,
+  type TenureTrack,
+} from "@/lib/domain-values";
 import {
   jobSortQuery,
   nextJobSort,
@@ -6,6 +13,7 @@ import {
   type JobSort,
   type JobSortKey,
 } from "@/lib/job-sort";
+import { titleize } from "@/lib/utils";
 
 export type SearchParamValue = string | string[] | undefined;
 
@@ -13,17 +21,20 @@ export type NormalizedJobFilters = {
   q: string;
   types: JobType[];
   regions: Region[];
+  tenureTracks: TenureTrack[];
 };
 
 export function normalizeJobFilters(params: {
   q?: SearchParamValue;
   type?: SearchParamValue;
   region?: SearchParamValue;
+  tenureTrack?: SearchParamValue;
 }): NormalizedJobFilters {
   return {
     q: firstParam(params.q).trim(),
     types: normalizeValues(params.type, jobTypes),
     regions: normalizeValues(params.region, regions),
+    tenureTracks: normalizeValues(params.tenureTrack, tenureTracks),
   };
 }
 
@@ -42,6 +53,9 @@ export function buildJobFilterHref(
   }
   for (const region of filters.regions) {
     params.append("region", region);
+  }
+  for (const tenureTrack of filters.tenureTracks) {
+    params.append("tenureTrack", tenureTrack);
   }
   for (const [name, value] of Object.entries(jobSortQuery(sort, defaultSort))) {
     params.set(name, value);
@@ -110,6 +124,7 @@ export function generateJobFilterName(filters: NormalizedJobFilters): string {
     filters.q.trim(),
     filters.types.join(", "),
     filters.regions.join(", "),
+    filters.tenureTracks.map(titleize).join(", "),
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" - ") : "All jobs";
 }

@@ -99,7 +99,9 @@ export async function SeasonPageContent({
   const sortDescription = describeJobSort(sort);
   const firstResult = jobs.length > 0 ? (page - 1) * publicJobsPageSize + 1 : 0;
   const lastResult = firstResult + jobs.length - 1;
-  const hasActiveFilters = Boolean(filters.q || filters.types.length || filters.regions.length);
+  const hasActiveFilters = Boolean(
+    filters.q || filters.types.length || filters.regions.length || filters.tenureTracks.length,
+  );
   const resultCountSummary = jobs.length === 0
     ? hasActiveFilters
       ? "No openings match your filters."
@@ -114,7 +116,11 @@ export async function SeasonPageContent({
         guidance: "Try removing one or more filters to broaden your search.",
         action: {
           label: "Clear all filters",
-          href: buildJobFilterHref({ q: "", types: [], regions: [] }, basePath, sort),
+          href: buildJobFilterHref(
+            { q: "", types: [], regions: [], tenureTracks: [] },
+            basePath,
+            sort,
+          ),
         },
       }
     : { title: "No public openings for this season." };
@@ -166,6 +172,7 @@ export async function SeasonPageContent({
             q={filters.q}
             types={filters.types}
             regions={filters.regions}
+            tenureTracks={filters.tenureTracks}
             basePath={basePath}
             sort={sort}
           />
@@ -226,6 +233,7 @@ async function PersonalizedJobFilters({
       q={filters.q}
       types={filters.types}
       regions={filters.regions}
+      tenureTracks={filters.tenureTracks}
       savedFilters={savedFilters}
       canSave={Boolean(currentUser)}
       basePath={basePath}

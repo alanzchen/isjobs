@@ -31,6 +31,7 @@ describe("JobFilters", () => {
         q="systems"
         types={["Assistant Professor"]}
         regions={["Europe"]}
+        tenureTracks={["tenure_track"]}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
@@ -48,6 +49,8 @@ describe("JobFilters", () => {
     expect(data.get("q")).toBe("systems");
     expect(data.getAll("type")).toEqual(["Assistant Professor", "Associate Professor"]);
     expect(data.getAll("region")).toEqual(["Europe"]);
+    expect(data.getAll("tenureTrack")).toEqual(["tenure_track"]);
+    expect(screen.getByRole("checkbox", { name: "Tenure Track" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Show results" })).toBeInTheDocument();
   });
 
@@ -58,6 +61,7 @@ describe("JobFilters", () => {
         q="systems"
         types={["Assistant Professor"]}
         regions={["Europe"]}
+        tenureTracks={["tenure_track"]}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
@@ -68,6 +72,8 @@ describe("JobFilters", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Associate Professor" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Europe" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Asia" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tenure Track" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Unsure" }));
 
     rerender(
       <JobFilters
@@ -75,6 +81,7 @@ describe("JobFilters", () => {
         q="analytics"
         types={["Teaching Faculty"]}
         regions={["North America"]}
+        tenureTracks={["non_tenure_track"]}
       />,
     );
 
@@ -83,6 +90,7 @@ describe("JobFilters", () => {
       ["q", "analytics"],
       ["type", "Teaching Faculty"],
       ["region", "North America"],
+      ["tenureTrack", "non_tenure_track"],
     ]);
   });
 
@@ -99,6 +107,7 @@ describe("JobFilters", () => {
             q: "",
             types: [],
             regions: ["Europe"],
+            tenureTracks: ["tenure_track"],
             createdAt: "2026-05-01T00:00:00.000Z",
             updatedAt: "2026-05-01T00:00:00.000Z",
           },
@@ -116,6 +125,7 @@ describe("JobFilters", () => {
         basePath="/seasons/2025"
         q="systems"
         regions={["Europe"]}
+        tenureTracks={["tenure_track"]}
         sort={{ key: "posted", direction: "asc" }}
         savedFilters={[
           {
@@ -125,6 +135,7 @@ describe("JobFilters", () => {
             q: "",
             types: [],
             regions: ["Asia"],
+            tenureTracks: ["non_tenure_track"],
             createdAt: "2026-05-01T00:00:00.000Z",
             updatedAt: "2026-05-01T00:00:00.000Z",
           },
@@ -142,13 +153,14 @@ describe("JobFilters", () => {
     const saveData = new FormData(saveForm!);
     expect(saveData.get("sort")).toBe("posted");
     expect(saveData.get("direction")).toBe("asc");
+    expect(saveData.getAll("tenureTrack")).toEqual(["tenure_track"]);
     expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
       "href",
       "/seasons/2025?sort=posted&direction=asc",
     );
     expect(screen.getByRole("link", { name: "Asia" })).toHaveAttribute(
       "href",
-      "/seasons/2025?region=Asia&sort=posted&direction=asc",
+      "/seasons/2025?region=Asia&tenureTrack=non_tenure_track&sort=posted&direction=asc",
     );
   });
 });

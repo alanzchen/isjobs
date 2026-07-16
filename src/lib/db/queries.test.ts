@@ -281,6 +281,7 @@ describe("db queries", () => {
       q: "information systems",
       types: ["Assistant Professor"],
       regions: ["North America"],
+      tenureTracks: ["tenure_track"],
       limit: 25,
       offset: 75,
     });
@@ -295,6 +296,7 @@ describe("db queries", () => {
     expect(extractRuntimeSearchExpression(call.query)).not.toContain("seasons.name");
     expect(call.query).toContain("jobs.job_types &&");
     expect(call.query).toContain("coalesce(universities.region, jobs.region) = any");
+    expect(call.query).toContain("jobs.tenure_track = any");
     expect(call.query).toContain("limit");
     expect(call.query).toContain(
       "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
@@ -312,7 +314,12 @@ describe("db queries", () => {
     await expect(
       listPublishedJobsPageForSeason(
         "2023",
-        { q: "information systems", types: ["Assistant Professor"], regions: ["Europe"] },
+        {
+          q: "information systems",
+          types: ["Assistant Professor"],
+          regions: ["Europe"],
+          tenureTracks: ["non_tenure_track"],
+        },
         2,
       ),
     ).resolves.toMatchObject({ totalCount: 620, jobs: [{ id: "job_1" }] });
@@ -328,6 +335,7 @@ describe("db queries", () => {
       expect(call.query).toContain(`coalesce(jobs.job_types[${index}], '')`);
     }
     expect(call.query).not.toContain("array_to_string");
+    expect(call.query).toContain("jobs.tenure_track = any");
     expect(extractRuntimeSearchExpression(call.query)).not.toContain("seasons.name");
     expect(call.query).toContain(
       "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",

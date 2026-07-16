@@ -109,13 +109,13 @@ describe("public data cache", () => {
 
     await listPublicJobsPageForSeason(
       "2026",
-      { q: "", types: [], regions: [] },
+      { q: "", types: [], regions: [], tenureTracks: [] },
       publicJobsDefaultSort,
       1,
     );
     await listPublicJobsPageForSeason(
       "2026",
-      { q: "systems", types: [], regions: [] },
+      { q: "systems", types: [], regions: [], tenureTracks: [] },
       publicJobsDefaultSort,
       1,
     );
@@ -133,6 +133,7 @@ describe("public data cache", () => {
         q: "systems",
         types: [],
         regions: [],
+        tenureTracks: [],
         sort: publicJobsDefaultSort,
       },
       1,
@@ -145,14 +146,14 @@ describe("public data cache", () => {
 
     await listPublicJobsPageForSeason(
       "2026",
-      { q: "", types: [], regions: [] },
+      { q: "", types: [], regions: [], tenureTracks: [] },
       sort,
       1,
     );
 
     expect(mocks.listPublishedJobsPageForSeason).toHaveBeenCalledWith(
       "2026",
-      { q: "", types: [], regions: [], sort },
+      { q: "", types: [], regions: [], tenureTracks: [], sort },
       1,
     );
   });

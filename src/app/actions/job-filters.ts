@@ -15,6 +15,7 @@ export async function saveJobFilterAction(formData: FormData): Promise<void> {
     q: String(formData.get("q") ?? ""),
     type: formData.getAll("type").map(String),
     region: formData.getAll("region").map(String),
+    tenureTrack: formData.getAll("tenureTrack").map(String),
   });
   const sort = normalizeJobSort({
     sort: String(formData.get("sort") ?? ""),
@@ -31,6 +32,7 @@ export async function saveJobFilterAction(formData: FormData): Promise<void> {
     q: filters.q,
     types: filters.types,
     regions: filters.regions,
+    tenureTracks: filters.tenureTracks,
   });
   revalidatePath(basePath);
   redirect(buildJobFilterHref(filters, basePath, sort));

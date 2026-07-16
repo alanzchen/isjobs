@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0019"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0020"');
   });
 
   it("adds an RLS-protected public-field job edit history", async () => {
