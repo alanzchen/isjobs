@@ -412,6 +412,27 @@ describe("OpenAPI document", () => {
     );
   });
 
+  it("documents the canonical four-digit season slug", () => {
+    const document = getOpenApiDocument();
+    const searchSeasonParameter = document.paths["/api/v1/jobs"].get.parameters.find(
+      (parameter) => parameter.name === "season",
+    );
+    const job = document.components.schemas.Job as unknown as {
+      properties: Record<string, unknown>;
+    };
+
+    expect(searchSeasonParameter?.schema).toMatchObject({
+      type: "string",
+      minLength: 4,
+      maxLength: 4,
+      pattern: "^\\d{4}$",
+    });
+    expect(job.properties.seasonSlug).toMatchObject({
+      type: "string",
+      pattern: "^\\d{4}$",
+    });
+  });
+
   it("documents MCP protocol negotiation and bounded legacy batches", () => {
     const operation = getOpenApiDocument().paths["/mcp"].post;
     const schemas = getOpenApiDocument().components.schemas;

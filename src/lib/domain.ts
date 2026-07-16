@@ -10,6 +10,7 @@ import {
   type ApplicationStatus,
   type UserRole,
 } from "@/lib/domain-values";
+import { seasonSlugPattern } from "@/lib/seasons";
 
 export * from "@/lib/domain-values";
 
@@ -125,7 +126,11 @@ export type ApiTokenCreateInput = z.infer<typeof apiTokenCreateSchema>;
 
 export const apiJobFiltersSchema = z.object({
   q: z.string().trim().max(200).optional(),
-  seasonSlug: z.string().trim().max(32).optional(),
+  seasonSlug: z
+    .string()
+    .length(4, "Season must be a four-digit starting year")
+    .regex(seasonSlugPattern, "Season must be a four-digit starting year")
+    .optional(),
   types: z.array(z.enum(jobTypes)).max(jobTypes.length).optional(),
   regions: z.array(z.enum(regions)).max(regions.length).optional(),
   limit: z.number().int().min(1).max(1000).optional(),

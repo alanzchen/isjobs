@@ -2,6 +2,24 @@ import type { SeasonRecord } from "@/lib/db/types";
 
 const migrationBackfillArchiveNote = "Backfilled from existing job rows during the season schema migration.";
 
+export const seasonSlugPattern = /^\d{4}$/;
+
+export function isSeasonSlug(value: string): boolean {
+  return seasonSlugPattern.test(value);
+}
+
+export function formatSeasonLabel(slug: string): string {
+  if (!isSeasonSlug(slug)) {
+    throw new Error("Season slug must be exactly four digits");
+  }
+  const endingYear = String((Number(slug) + 1) % 100).padStart(2, "0");
+  return `${slug}-${endingYear}`;
+}
+
+export function formatSeasonName(slug: string): string {
+  return `${formatSeasonLabel(slug)} Job Market`;
+}
+
 export type SeasonDateRange = {
   startsOn: string;
   endsOn: string;

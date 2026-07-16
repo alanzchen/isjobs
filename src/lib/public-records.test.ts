@@ -20,7 +20,7 @@ describe("public record boundaries", () => {
       deadline: "2026-10-01",
       region: "North America",
       seasonSlug: "2026",
-      seasonName: "2026 Job Market",
+      seasonName: "2026-27 Job Market",
       createdAt: "2026-05-01T00:00:00.000Z",
       updatedAt: "2026-05-02T00:00:00.000Z",
     });
@@ -62,6 +62,33 @@ describe("public record boundaries", () => {
     ]);
     expect(result.maintainers[0]).not.toHaveProperty("userId");
     expect(result.maintainers[0]).not.toHaveProperty("id");
+  });
+
+  it("derives public season names from the canonical slug", () => {
+    expect(toPublicJobRecord(makeJob({ seasonName: "Stored label" })).seasonName).toBe(
+      "2026-27 Job Market",
+    );
+    expect(toPublicSeasonRecord({ ...makeSeason(), name: "Stored label" }).name).toBe(
+      "2026-27 Job Market",
+    );
+  });
+
+  it("fails fast if an internal record violates the canonical season slug invariant", () => {
+    expect(() =>
+      toPublicJobRecord(
+        makeJob({
+          seasonSlug: "2026-27",
+          seasonName: "Legacy 2026-27 Job Market",
+        }),
+      ),
+    ).toThrow("Season slug must be exactly four digits");
+    expect(() =>
+      toPublicSeasonRecord({
+        ...makeSeason(),
+        slug: "2026-27",
+        name: "Legacy 2026-27 Job Market",
+      }),
+    ).toThrow("Season slug must be exactly four digits");
   });
 });
 
