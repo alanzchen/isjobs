@@ -54,7 +54,10 @@ const connections: Array<{
 describe("IS Jobs MCP server", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getApiJobBySlug).mockResolvedValue({ id: "job_1" } as never);
+    vi.mocked(getApiJobBySlug).mockResolvedValue({
+      id: "job_1",
+      editHistory: [{ kind: "published", editedAt: "2026-07-01T00:00:00.000Z", changes: [] }],
+    } as never);
     vi.mocked(listApiJobs).mockResolvedValue([] as never);
     vi.mocked(submitJobForActor).mockResolvedValue({ id: "job_1" } as never);
     vi.mocked(listTrackerApplications).mockResolvedValue([] as never);
@@ -108,6 +111,9 @@ describe("IS Jobs MCP server", () => {
     expect(tools.tools.find((tool) => tool.name === "submit_job")?.description).toContain(
       "published immediately",
     );
+    expect(tools.tools.find((tool) => tool.name === "get_job")?.description).toContain(
+      "edit history",
+    );
 
     const resources = await client.listResources();
     expect(resources.resources).toEqual([
@@ -129,7 +135,7 @@ describe("IS Jobs MCP server", () => {
     const { client } = await connectClient({ onPublicJobsChanged });
     const searchInput = { q: "information systems", limit: 25 };
     await client.callTool({ name: "search_jobs", arguments: searchInput });
-    await client.callTool({
+    const getJobResult = await client.callTool({
       name: "get_job",
       arguments: { slug: "assistant-professor-example-university-job-1" },
     });
@@ -182,6 +188,13 @@ describe("IS Jobs MCP server", () => {
     expect(getApiJobBySlug).toHaveBeenCalledWith(
       "assistant-professor-example-university-job-1",
     );
+    expect(getJobResult.structuredContent).toEqual({
+      result: expect.objectContaining({
+        editHistory: [
+          expect.objectContaining({ kind: "published", changes: [] }),
+        ],
+      }),
+    });
     expect(submitJobForActor).toHaveBeenCalledWith(
       user,
       expect.objectContaining({ positionName: "Assistant Professor" }),

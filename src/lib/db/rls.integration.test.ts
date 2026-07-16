@@ -10,6 +10,7 @@ const expectedTables = [
   "audit_log",
   "auth_rate_limits",
   "import_batches",
+  "job_edit_history",
   "job_imports",
   "job_reports",
   "jobs",

@@ -133,18 +133,70 @@ describe("db queries", () => {
   });
 
   it("qualifies and publication-scopes the public job slug lookup", async () => {
-    db.rowQueue = [[makeJobRow()]];
+    db.rowQueue = [[makeJobRow({
+      edit_history: [
+        {
+          kind: "published",
+          editedAt: "2026-05-01T00:00:00.000Z",
+          changes: [],
+        },
+        {
+          kind: "updated",
+          editedAt: "2026-05-02T00:00:00.000Z",
+          changes: [
+            {
+              field: "deadline",
+              previousValue: "2026-09-15",
+              newValue: "2026-10-01",
+            },
+            {
+              field: "submittedBy",
+              previousValue: null,
+              newValue: "private-user-id",
+            },
+            {
+              field: "url",
+              previousValue: { private: "metadata" },
+              newValue: "https://example.edu/jobs/1",
+            },
+          ],
+        },
+      ],
+    })]];
     const { getPublishedJobBySlug } = await import("@/lib/db/queries");
 
     const job = await getPublishedJobBySlug("assistant-professor-information-systems");
 
     expect(job?.slug).toBe("assistant-professor-information-systems");
+    expect(job?.editHistory).toEqual([
+      {
+        kind: "published",
+        editedAt: "2026-05-01T00:00:00.000Z",
+        changes: [],
+      },
+      {
+        kind: "updated",
+        editedAt: "2026-05-02T00:00:00.000Z",
+        changes: [
+          {
+            field: "deadline",
+            previousValue: "2026-09-15",
+            newValue: "2026-10-01",
+          },
+        ],
+      },
+    ]);
     expect(db.calls[0].values).toEqual(["assistant-professor-information-systems"]);
     expect(db.calls[0].query).toContain("where jobs.slug =");
     expect(db.calls[0].query).toContain("jobs.status = 'published'");
     expect(db.calls[0].query).toContain("left join users as submitters");
     expect(db.calls[0].query).toContain("jobs.submitter_anonymous");
     expect(db.calls[0].query).toContain("submitter_name");
+    expect(db.calls[0].query).toContain("from job_edit_history");
+    expect(db.calls[0].query).toContain(
+      "order by job_edit_history.edited_at, job_edit_history.id",
+    );
+    expect(db.calls[0].query).not.toContain("actor_id");
     expect(db.calls[0].query).not.toContain("where slug =");
   });
 
