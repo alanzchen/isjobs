@@ -74,10 +74,19 @@ describe("HomePage", () => {
   it("keeps the season sidebar compact", async () => {
     const { container } = render(await HomePageContent());
 
-    expect(screen.getByRole("link", { name: /2025-26\s*Current/ })).toHaveAttribute(
+    const currentSeasonLink = screen.getByRole("link", {
+      name: "2025-26, current season",
+    });
+    expect(currentSeasonLink).toHaveAttribute(
       "href",
       "/seasons/2025",
     );
+    expect(currentSeasonLink).toHaveClass(
+      "border-primary/50",
+      "bg-primary/10",
+      "text-primary",
+    );
+    expect(screen.queryByText("Current")).not.toBeInTheDocument();
     expect(screen.queryByText("2025 Job Market")).not.toBeInTheDocument();
     expect(container.querySelector("aside")?.parentElement).toHaveClass(
       "lg:grid-cols-[minmax(0,1fr)_12rem]",

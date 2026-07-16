@@ -103,18 +103,25 @@ export async function HomePageContent() {
         <aside className="border-t pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
           <h2 className="text-sm font-semibold uppercase text-muted-foreground">Seasons</h2>
           <div className="mt-3 grid gap-2">
-            {seasons.slice(0, 5).map((season) => (
-              <Link
-                key={season.id}
-                href={`/seasons/${season.slug}`}
-                className="flex items-center justify-between rounded-md border px-3 py-2 text-sm hover:bg-accent"
-              >
-                <span>{formatSeasonLabel(season.slug)}</span>
-                {currentSeason?.id === season.id ? (
-                  <span className="text-xs font-medium text-primary">Current</span>
-                ) : null}
-              </Link>
-            ))}
+            {seasons.slice(0, 5).map((season) => {
+              const seasonLabel = formatSeasonLabel(season.slug);
+              const isCurrentSeason = currentSeason?.id === season.id;
+
+              return (
+                <Link
+                  key={season.id}
+                  href={`/seasons/${season.slug}`}
+                  aria-label={isCurrentSeason ? `${seasonLabel}, current season` : seasonLabel}
+                  className={`flex items-center rounded-md border px-3 py-2 text-sm ${
+                    isCurrentSeason
+                      ? "border-primary/50 bg-primary/10 font-medium text-primary hover:bg-primary/20"
+                      : "hover:bg-accent"
+                  }`}
+                >
+                  <span>{seasonLabel}</span>
+                </Link>
+              );
+            })}
           </div>
         </aside>
       </section>
