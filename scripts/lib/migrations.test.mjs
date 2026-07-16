@@ -291,6 +291,10 @@ describe("migration manifest", () => {
     expect(sql).toContain("'field', 'postedOn'");
     expect(sql).toContain("'previousValue', old.posted_on");
     expect(sql).toContain("'newValue', new.posted_on");
+    expect(sql).toContain("drop trigger jobs_edit_history_update_trigger on public.jobs");
+    expect(sql.replace(/\s+/g, " ")).toContain(
+      "after update of position_name, university_id, university, school_department, url, job_types, tenure_track, deadline, posted_on, region, season_id, status on public.jobs",
+    );
     expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
     expect(sql).not.toContain("security definer");
   });

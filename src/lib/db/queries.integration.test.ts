@@ -496,10 +496,14 @@ integrationDescribe("database authorization and transaction integration", () => 
   it("records allowlisted public job edits and returns them on singular public reads", async () => {
     await sql`
       update jobs
+      set posted_on = '2099-08-15', updated_at = now()
+      where id = ${historyJobId}
+    `;
+    await sql`
+      update jobs
       set
         position_name = 'Edited history job',
         deadline = '2099-10-15',
-        posted_on = '2099-08-15',
         university = 'Hidden fallback university edit',
         region = 'Asia',
         source = 'synthetic_integration_edit',
@@ -532,9 +536,19 @@ integrationDescribe("database authorization and transaction integration", () => 
       order by edited_at, id
     `;
 
-    expect(historyRows).toHaveLength(4);
+    expect(historyRows).toHaveLength(5);
     expect(historyRows[0]).toMatchObject({ edit_kind: "published", changes: [] });
     expect(historyRows[1]).toMatchObject({
+      edit_kind: "updated",
+      changes: [
+        {
+          field: "postedOn",
+          previousValue: null,
+          newValue: "2099-08-15",
+        },
+      ],
+    });
+    expect(historyRows[2]).toMatchObject({
       edit_kind: "updated",
       changes: [
         {
@@ -547,16 +561,11 @@ integrationDescribe("database authorization and transaction integration", () => 
           previousValue: null,
           newValue: "2099-10-15",
         },
-        {
-          field: "postedOn",
-          previousValue: null,
-          newValue: "2099-08-15",
-        },
       ],
     });
-    expect(JSON.stringify(historyRows[1].changes)).not.toContain("synthetic_integration_edit");
-    expect(JSON.stringify(historyRows[1].changes)).not.toContain("Hidden fallback university edit");
-    expect(historyRows[2]).toMatchObject({
+    expect(JSON.stringify(historyRows[2].changes)).not.toContain("synthetic_integration_edit");
+    expect(JSON.stringify(historyRows[2].changes)).not.toContain("Hidden fallback university edit");
+    expect(historyRows[3]).toMatchObject({
       edit_kind: "updated",
       changes: [
         {
@@ -571,7 +580,7 @@ integrationDescribe("database authorization and transaction integration", () => 
         },
       ],
     });
-    expect(historyRows[3]).toMatchObject({
+    expect(historyRows[4]).toMatchObject({
       edit_kind: "updated",
       changes: [
         {

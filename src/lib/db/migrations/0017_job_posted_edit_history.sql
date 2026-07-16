@@ -187,3 +187,25 @@ end
 $function$;
 
 revoke all on function public.record_job_edit_history() from public;
+
+-- The original UPDATE OF trigger predates posted_on. Recreate it so an edit
+-- that changes only the original posting date still records public history.
+drop trigger jobs_edit_history_update_trigger on public.jobs;
+
+create trigger jobs_edit_history_update_trigger
+after update of
+  position_name,
+  university_id,
+  university,
+  school_department,
+  url,
+  job_types,
+  tenure_track,
+  deadline,
+  posted_on,
+  region,
+  season_id,
+  status
+on public.jobs
+for each row
+execute function public.record_job_edit_history();
