@@ -84,13 +84,25 @@ describe("DocsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/password of at least 15 characters/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/no password reset or self-service account recovery/i),
+      screen.getByText(/cannot recover a locked-out account by email/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/change your password and add or revoke up to 10 passkeys/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/verification with an existing passkey otherwise/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Adding a username and password.*requires verification with an existing passkey/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/other browser sessions while this browser stays signed in/i),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Dashboard → Account/i }),
     ).toHaveAttribute("href", "/dashboard/settings#sign-in-methods");
     expect(
-      screen.getByText(/Both methods will open this same account and/i),
+      screen.getByText(/Every connected method opens this same/i),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Create an account/i })).toHaveAttribute(
       "href",

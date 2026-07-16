@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 
 import { updateDisplayNameAction } from "@/app/actions/account";
-import { addPasswordCredentialAction } from "@/app/actions/auth";
+import { resetPasswordAction } from "@/app/actions/auth";
 import { AccountProfileForm } from "@/components/account-profile-form";
 import { ApiTokenManager } from "@/components/api-token-manager";
 import { SignInMethodsManager } from "@/components/sign-in-methods-manager";
 import { requirePageUser } from "@/lib/auth";
-import { getAccountCredentialSummary, listApiTokensForUser } from "@/lib/db/queries";
+import {
+  getAccountCredentialSummary,
+  listApiTokensForUser,
+  listPasskeyCredentialsForUser,
+} from "@/lib/db/queries";
 
 export const metadata: Metadata = {
   title: "Account settings",
@@ -19,8 +23,9 @@ export default async function AccountSettingsPage({
   searchParams: Promise<{ added?: string; saved?: string }>;
 }) {
   const user = await requirePageUser("/dashboard/settings");
-  const [summary, tokens, params] = await Promise.all([
+  const [summary, passkeys, tokens, params] = await Promise.all([
     getAccountCredentialSummary(user.id),
+    listPasskeyCredentialsForUser(user.id),
     listApiTokensForUser(user.id),
     searchParams,
   ]);
@@ -82,12 +87,12 @@ export default async function AccountSettingsPage({
           Sign-in methods
         </h2>
         <p className="mb-3 mt-1 text-sm text-muted-foreground">
-          Add another way to sign in without creating a separate account.
+          Manage the verified ways to sign in without creating a separate account.
         </p>
         <SignInMethodsManager
-          hasPasskey={summary.hasPasskey}
+          passkeys={passkeys}
           passwordUsername={summary.passwordUsername}
-          passwordAction={addPasswordCredentialAction}
+          resetPasswordAction={resetPasswordAction}
         />
       </section>
 
@@ -119,11 +124,14 @@ function accountStatusMessage({
   if (saved === "profile") {
     return "Display name updated.";
   }
+  if (saved === "password") {
+    return "Password changed. Your other browser sessions were signed out.";
+  }
   if (added === "passkey") {
-    return "Passkey added. You can now use either connected method to open this account.";
+    return "Passkey added. Your other browser sessions were signed out; this browser stayed signed in.";
   }
   if (added === "password") {
-    return "Username and password added. You can now use either connected method to open this account.";
+    return "Username and password added. Your other browser sessions were signed out; this browser stayed signed in.";
   }
   return null;
 }

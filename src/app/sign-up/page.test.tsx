@@ -15,7 +15,7 @@ describe("SignUpPage", () => {
 
     expect(
       screen.getByText(
-        "A passkey is recommended, but you can start with either method and add the other later. Both methods open the same account and private tracker. There is no self-service account recovery or password reset.",
+        "A passkey is recommended, but you can start with either method and add the other later. Every method opens the same account and private tracker. After signing in, you can change your password and manage up to 10 passkeys. Credential changes require fresh verification and sign out your other browser sessions while keeping this browser signed in. IS Jobs cannot recover a locked-out account by email.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId("auth-form")).toHaveAttribute("data-return-to", "/jobs/example");

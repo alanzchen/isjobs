@@ -42,21 +42,48 @@ export type AdminUserRecord = AdminUserSummary & {
 export type PasskeyCredentialRecord = {
   id: string;
   userId: string;
+  name: string;
   publicKey: Uint8Array<ArrayBuffer>;
   counter: number;
   transports: AuthenticatorTransportFuture[];
   deviceType: CredentialDeviceType;
   backedUp: boolean;
+  lastUsedAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
+export type NewPasskeyCredential = Omit<
+  PasskeyCredentialRecord,
+  "userId" | "lastUsedAt" | "createdAt" | "updatedAt"
+>;
+
+export type PasskeyCredentialSummary = Pick<
+  PasskeyCredentialRecord,
+  "id" | "name" | "deviceType" | "backedUp" | "lastUsedAt" | "createdAt"
+>;
+
+export type PasskeyCredentialDescriptor = Pick<PasskeyCredentialRecord, "id" | "transports">;
+
 export type PasskeyCredentialWithUser = PasskeyCredentialRecord & {
+  authGeneration: number;
   user: PublicUser;
 };
 
+export type PasskeyAdditionResult =
+  | { status: "added"; authGeneration: number }
+  | { status: "account-changed" }
+  | { status: "limit-reached" };
+
+export type PasskeyRevocationResult =
+  | { status: "revoked"; authGeneration: number }
+  | { status: "account-changed" }
+  | { status: "not-found" }
+  | { status: "last-sign-in-method" };
+
 export type PasswordCredentialWithUser = {
   userId: string;
+  authGeneration: number;
   username: string;
   passwordHash: string;
   createdAt: string;
@@ -77,6 +104,7 @@ export type WebAuthnChallengeRecord = {
   ceremony: WebAuthnCeremony;
   pendingUserId: string | null;
   pendingName: string | null;
+  pendingAuthGeneration: number | null;
   returnTo: string;
   expiresAt: string;
   createdAt: string;

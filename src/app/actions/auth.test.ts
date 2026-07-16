@@ -3,17 +3,17 @@ import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  addPasswordCredentialAction,
+  resetPasswordAction,
   signInWithPasswordAction,
   signUpWithPasswordAction,
 } from "@/app/actions/auth";
 import { getCurrentUser } from "@/lib/auth";
 import { initialPasswordAuthActionState } from "@/lib/auth-validation";
 import {
-  addPasswordCredentialToAccount,
   authenticatePasswordAccount,
   PasswordAuthError,
   registerPasswordAccount,
+  resetPasswordCredentialForAccount,
 } from "@/lib/password-auth";
 
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
@@ -24,6 +24,7 @@ vi.mock("@/lib/password-auth", () => {
     constructor(
       readonly code:
         | "credential-exists"
+        | "credential-missing"
         | "invalid-credentials"
         | "rate-limited"
         | "username-unavailable",
@@ -34,10 +35,10 @@ vi.mock("@/lib/password-auth", () => {
     }
   }
   return {
-    addPasswordCredentialToAccount: vi.fn(),
     authenticatePasswordAccount: vi.fn(),
     PasswordAuthError: MockPasswordAuthError,
     registerPasswordAccount: vi.fn(),
+    resetPasswordCredentialForAccount: vi.fn(),
   };
 });
 
@@ -59,7 +60,7 @@ describe("username and password auth actions", () => {
     } as never);
     vi.mocked(registerPasswordAccount).mockResolvedValue({} as never);
     vi.mocked(authenticatePasswordAccount).mockResolvedValue({} as never);
-    vi.mocked(addPasswordCredentialToAccount).mockResolvedValue();
+    vi.mocked(resetPasswordCredentialForAccount).mockResolvedValue();
     vi.mocked(getCurrentUser).mockResolvedValue(user);
   });
 
@@ -109,44 +110,115 @@ describe("username and password auth actions", () => {
     expect(redirect).toHaveBeenCalledWith("/jobs/example");
   });
 
-  it("adds password credentials to the signed-in account instead of registering another user", async () => {
-    await addPasswordCredentialAction(
+  it("resets the signed-in account password and redirects after a fresh session is issued", async () => {
+    await resetPasswordAction(
       initialPasswordAuthActionState,
       makeFormData({
-        username: "  Maya.Chen  ",
-        password: "correct horse battery staple",
-        confirmPassword: "correct horse battery staple",
+        currentPassword: "current horse battery staple",
+        password: "replacement horse battery staple",
+        confirmPassword: "replacement horse battery staple",
       }),
     );
 
-    expect(addPasswordCredentialToAccount).toHaveBeenCalledWith(
+    expect(resetPasswordCredentialForAccount).toHaveBeenCalledWith(
       user.id,
       {
-        username: "maya.chen",
-        password: "correct horse battery staple",
+        currentPassword: "current horse battery staple",
+        password: "replacement horse battery staple",
       },
       "203.0.113.10",
     );
-    expect(registerPasswordAccount).not.toHaveBeenCalled();
     expect(redirect).toHaveBeenCalledWith(
-      "/dashboard/settings?added=password#sign-in-methods",
+      "/dashboard/settings?saved=password#sign-in-methods",
     );
   });
 
-  it("does not add password credentials without an authenticated account", async () => {
-    vi.mocked(getCurrentUser).mockResolvedValue(undefined);
-
-    const state = await addPasswordCredentialAction(
+  it("returns reset field errors without preserving any password value", async () => {
+    const state = await resetPasswordAction(
       initialPasswordAuthActionState,
       makeFormData({
-        username: "maya.chen",
-        password: "correct horse battery staple",
-        confirmPassword: "correct horse battery staple",
+        currentPassword: "",
+        password: "too short",
+        confirmPassword: "different replacement",
       }),
     );
 
-    expect(state.message).toBe("Sign in to add a username and password.");
-    expect(addPasswordCredentialToAccount).not.toHaveBeenCalled();
+    expect(state.status).toBe("error");
+    expect(state.fieldErrors).toMatchObject({
+      currentPassword: expect.any(String),
+      password: expect.any(String),
+      confirmPassword: expect.any(String),
+    });
+    expect(state.values).toEqual({});
+    expect(JSON.stringify(state)).not.toContain("too short");
+    expect(JSON.stringify(state)).not.toContain("different replacement");
+    expect(resetPasswordCredentialForAccount).not.toHaveBeenCalled();
+  });
+
+  it("does not reset a password without an authenticated account", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(undefined);
+
+    const state = await resetPasswordAction(
+      initialPasswordAuthActionState,
+      makeFormData({
+        currentPassword: "current horse battery staple",
+        password: "replacement horse battery staple",
+        confirmPassword: "replacement horse battery staple",
+      }),
+    );
+
+    expect(state.message).toBe("Sign in to reset your password.");
+    expect(state.values).toEqual({});
+    expect(resetPasswordCredentialForAccount).not.toHaveBeenCalled();
+  });
+
+  it("returns an expected current-password error without logging secrets", async () => {
+    vi.mocked(resetPasswordCredentialForAccount).mockRejectedValue(
+      new PasswordAuthError("invalid-credentials", "Current password is incorrect"),
+    );
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const state = await resetPasswordAction(
+      initialPasswordAuthActionState,
+      makeFormData({
+        currentPassword: "incorrect current password",
+        password: "replacement horse battery staple",
+        confirmPassword: "replacement horse battery staple",
+      }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      message: "Current password is incorrect",
+      values: {},
+    });
+    expect(JSON.stringify(state)).not.toContain("incorrect current password");
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("fails closed with an operator reference when password reset storage is unavailable", async () => {
+    vi.mocked(resetPasswordCredentialForAccount).mockRejectedValue(
+      new Error("database host detail"),
+    );
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const state = await resetPasswordAction(
+      initialPasswordAuthActionState,
+      makeFormData({
+        currentPassword: "current horse battery staple",
+        password: "replacement horse battery staple",
+        confirmPassword: "replacement horse battery staple",
+      }),
+    );
+
+    expect(state.message).toMatch(
+      /^Unable to reset your password\. Reference: [0-9a-f-]+$/,
+    );
+    expect(state.message).not.toContain("database");
+    expect(state.values).toEqual({});
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
   });
 
   it("returns a generic duplicate-username response without logging it", async () => {

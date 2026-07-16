@@ -4,12 +4,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getSql } from "@/lib/db/client";
 import {
+  consumeWebAuthnChallenge,
   createSession,
   deleteApplicationForUser,
   exchangeOAuthAuthorizationCode,
   findApiTokenByHash,
   findPasskeyCredential,
   findPasswordCredentialByUsername,
+  findPasswordCredentialForUser,
   findUserBySessionTokenHash,
   getAccountCredentialSummary,
   getPublishedJobBySlug,
@@ -22,10 +24,13 @@ import {
   insertOAuthAuthorizationCode,
   insertOAuthClient,
   listApplicationEvents,
+  listPasskeyCredentialsForUser,
   listPublishedJobsForSeason,
   moderateJob,
   moveApplicationStatus,
   rotateOAuthRefreshToken,
+  replacePasswordCredentialForUser,
+  revokePasskeyCredentialForUser,
   setUserSuspensionByAdmin,
   storeWebAuthnChallenge,
   updateApplicationForUser,
@@ -55,6 +60,7 @@ const historySeasonEndsOn = `${historySeasonYear + 1}-05-31`;
 const actorId = randomUUID();
 const adminId = randomUUID();
 const suspendedUserId = randomUUID();
+const passkeyOnlyUserId = randomUUID();
 const matchingSeasonId = randomUUID();
 const otherSeasonId = randomUUID();
 const historySeasonId = randomUUID();
@@ -146,7 +152,8 @@ integrationDescribe("database authorization and transaction integration", () => 
         values
           (${actorId}, ${actor.name}, 'member'),
           (${adminId}, ${admin.name}, 'admin'),
-          (${suspendedUserId}, 'Integration Account', 'member')
+          (${suspendedUserId}, 'Integration Account', 'member'),
+          (${passkeyOnlyUserId}, 'Passkey-only Integration Account', 'member')
       `;
       await transaction`
         insert into seasons (id, slug, name, starts_on, ends_on)
@@ -294,7 +301,10 @@ integrationDescribe("database authorization and transaction integration", () => 
       `;
       await transaction`delete from universities where id = ${historyUniversityId}`;
       await transaction`delete from seasons where id in (${matchingSeasonId}, ${otherSeasonId}, ${historySeasonId})`;
-      await transaction`delete from users where id in (${actorId}, ${adminId}, ${suspendedUserId})`;
+      await transaction`
+        delete from users
+        where id in (${actorId}, ${adminId}, ${suspendedUserId}, ${passkeyOnlyUserId})
+      `;
     });
     await sql.end({ timeout: 1 });
   });
@@ -304,6 +314,54 @@ integrationDescribe("database authorization and transaction integration", () => 
       insert into seasons (slug, name, starts_on, ends_on)
       values ('2026-27', 'Invalid integration season', '2026-06-01', '2027-05-31')
     `).rejects.toThrow("seasons_slug_format_check");
+  });
+
+  it("stores and consumes a user-bound WebAuthn management challenge", async () => {
+    const rejectedTokenHash = digest(`${runId}:management-challenge:rejected`);
+    const tokenHash = digest(`${runId}:management-challenge:accepted`);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+    const [account] = await sql`
+      select auth_generation
+      from users
+      where id = ${actorId}
+    `;
+
+    await expect(storeWebAuthnChallenge({
+      tokenHash: rejectedTokenHash,
+      challenge: "synthetic-management-challenge-with-generation",
+      ceremony: "authentication",
+      pendingUserId: actorId,
+      pendingName: null,
+      pendingAuthGeneration: Number(account.auth_generation),
+      returnTo: "/dashboard/settings#sign-in-methods",
+      expiresAt,
+    })).rejects.toThrow("webauthn_challenges_state_check");
+
+    await storeWebAuthnChallenge({
+      tokenHash,
+      challenge: "synthetic-management-challenge",
+      ceremony: "authentication",
+      pendingUserId: actorId,
+      pendingName: null,
+      pendingAuthGeneration: null,
+      returnTo: "/dashboard/settings#sign-in-methods",
+      expiresAt,
+    });
+
+    await expect(
+      consumeWebAuthnChallenge(tokenHash, "authentication"),
+    ).resolves.toMatchObject({
+      tokenHash,
+      challenge: "synthetic-management-challenge",
+      ceremony: "authentication",
+      pendingUserId: actorId,
+      pendingName: null,
+      pendingAuthGeneration: null,
+      returnTo: "/dashboard/settings#sign-in-methods",
+    });
+    await expect(
+      consumeWebAuthnChallenge(tokenHash, "authentication"),
+    ).resolves.toBeUndefined();
   });
 
   it("persists an original posting date independently from database creation time", async () => {
@@ -640,30 +698,222 @@ integrationDescribe("database authorization and transaction integration", () => 
     expect(JSON.stringify(detail?.editHistory)).not.toContain("Private draft job");
   });
 
-  it("stores passkey and password credentials on the same account", async () => {
+  it("serializes concurrent credential additions and revokes existing sessions", async () => {
     const username = `i${runId.replaceAll("-", "").slice(0, 20)}`;
+    const credentialId = `integration-${runId}`;
+    const sessionHash = digest(`${runId}:credential-addition:session`);
+    const futureMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    await insertPasswordCredentialForUser({
+    await expect(createSession({
       userId: actorId,
-      username,
-      passwordHash: "scrypt:v1:synthetic-integration-hash",
+      tokenHash: sessionHash,
+      expectedAuthGeneration: 0,
+      expiresAt: futureMonth,
+    })).resolves.toBe(true);
+    const [passwordAddition, passkeyAddition] = await Promise.all([
+      insertPasswordCredentialForUser({
+        userId: actorId,
+        expectedAuthGeneration: 0,
+        username,
+        passwordHash: "scrypt:v1:synthetic-integration-hash",
+      }),
+      insertPasskeyCredentialForUser({
+        userId: actorId,
+        expectedAuthGeneration: 0,
+        maximumPasskeys: 8,
+        credential: {
+          id: credentialId,
+          name: "Integration passkey",
+          publicKey: new Uint8Array([1, 2, 3, 4]),
+          counter: 0,
+          transports: ["internal"],
+          deviceType: "multiDevice",
+          backedUp: true,
+        },
+      }),
+    ]);
+
+    if (passwordAddition === 1) {
+      expect(passkeyAddition).toEqual({ status: "account-changed" });
+      await expect(insertPasskeyCredentialForUser({
+        userId: actorId,
+        expectedAuthGeneration: 1,
+        maximumPasskeys: 8,
+        credential: {
+          id: credentialId,
+          name: "Integration passkey",
+          publicKey: new Uint8Array([1, 2, 3, 4]),
+          counter: 0,
+          transports: ["internal"],
+          deviceType: "multiDevice",
+          backedUp: true,
+        },
+      })).resolves.toEqual({ status: "added", authGeneration: 2 });
+    } else {
+      expect(passwordAddition).toBeNull();
+      expect(passkeyAddition).toEqual({ status: "added", authGeneration: 1 });
+      await expect(insertPasswordCredentialForUser({
+        userId: actorId,
+        expectedAuthGeneration: 1,
+        username,
+        passwordHash: "scrypt:v1:synthetic-integration-hash",
+      })).resolves.toBe(2);
+    }
+
+    await expect(insertPasswordCredentialForUser({
+      userId: actorId,
+      expectedAuthGeneration: 1,
+      username: `stale-${username}`,
+      passwordHash: "scrypt:v1:must-not-be-inserted",
+    })).resolves.toBeNull();
+
+    await expect(getAccountCredentialSummary(actorId)).resolves.toEqual({
+      hasPasskey: true,
+      passwordUsername: username,
     });
-    await insertPasskeyCredentialForUser({
-      userId: actorId,
+    await expect(findUserBySessionTokenHash(sessionHash)).resolves.toBeUndefined();
+    const [revokedSession] = await sql`
+      select count(*)::integer as count
+      from sessions
+      where token_hash = ${sessionHash}
+    `;
+    expect(revokedSession.count).toBe(0);
+  });
+
+  it("caps concurrent passkey additions and serializes revocation", async () => {
+    const firstCredentialId = `multi-first-${runId}`;
+    const secondCredentialId = `multi-second-${runId}`;
+    const thirdCredentialId = `multi-third-${runId}`;
+    const firstAddition = await insertPasskeyCredentialForUser({
+      userId: passkeyOnlyUserId,
+      expectedAuthGeneration: 0,
+      maximumPasskeys: 2,
       credential: {
-        id: `integration-${runId}`,
-        publicKey: new Uint8Array([1, 2, 3, 4]),
+        id: firstCredentialId,
+        name: "Work laptop",
+        publicKey: new Uint8Array([10, 11, 12]),
         counter: 0,
         transports: ["internal"],
         deviceType: "multiDevice",
         backedUp: true,
       },
     });
+    expect(firstAddition).toEqual({ status: "added", authGeneration: 1 });
 
-    await expect(getAccountCredentialSummary(actorId)).resolves.toEqual({
-      hasPasskey: true,
-      passwordUsername: username,
+    const additionResults = await Promise.all([
+      insertPasskeyCredentialForUser({
+        userId: passkeyOnlyUserId,
+        expectedAuthGeneration: 1,
+        maximumPasskeys: 2,
+        credential: {
+          id: secondCredentialId,
+          name: "Security key",
+          publicKey: new Uint8Array([13, 14, 15]),
+          counter: 0,
+          transports: ["usb"],
+          deviceType: "singleDevice",
+          backedUp: false,
+        },
+      }),
+      insertPasskeyCredentialForUser({
+        userId: passkeyOnlyUserId,
+        expectedAuthGeneration: 1,
+        maximumPasskeys: 2,
+        credential: {
+          id: thirdCredentialId,
+          name: "Phone",
+          publicKey: new Uint8Array([16, 17, 18]),
+          counter: 0,
+          transports: ["hybrid"],
+          deviceType: "multiDevice",
+          backedUp: true,
+        },
+      }),
+    ]);
+    expect(additionResults.map((result) => result.status).sort()).toEqual([
+      "account-changed",
+      "added",
+    ]);
+    expect(additionResults.find((result) => result.status === "added")).toEqual({
+      status: "added",
+      authGeneration: 2,
     });
+
+    const credentials = await listPasskeyCredentialsForUser(passkeyOnlyUserId);
+    expect(credentials).toHaveLength(2);
+    expect(credentials).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: firstCredentialId, name: "Work laptop" }),
+    ]));
+    const results = await Promise.all([
+      revokePasskeyCredentialForUser({
+        userId: passkeyOnlyUserId,
+        credentialId: credentials[0].id,
+        expectedAuthGeneration: 2,
+      }),
+      revokePasskeyCredentialForUser({
+        userId: passkeyOnlyUserId,
+        credentialId: credentials[1].id,
+        expectedAuthGeneration: 2,
+      }),
+    ]);
+
+    expect(results.map((result) => result.status).sort()).toEqual([
+      "account-changed",
+      "revoked",
+    ]);
+    expect(results.find((result) => result.status === "revoked")).toEqual({
+      status: "revoked",
+      authGeneration: 3,
+    });
+    await expect(listPasskeyCredentialsForUser(passkeyOnlyUserId)).resolves.toHaveLength(1);
+  });
+
+  it("optimistically replaces a password and revokes existing sessions", async () => {
+    const credential = await findPasswordCredentialForUser(actorId);
+    expect(credential).toBeDefined();
+    const firstSessionHash = digest(`${runId}:password-reset:first`);
+    const secondSessionHash = digest(`${runId}:password-reset:second`);
+    const staleSessionHash = digest(`${runId}:password-reset:stale`);
+    const futureMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    await expect(createSession({
+      userId: actorId,
+      tokenHash: firstSessionHash,
+      expectedAuthGeneration: credential!.authGeneration,
+      expiresAt: futureMonth,
+    })).resolves.toBe(true);
+    await expect(createSession({
+      userId: actorId,
+      tokenHash: secondSessionHash,
+      expectedAuthGeneration: credential!.authGeneration,
+      expiresAt: futureMonth,
+    })).resolves.toBe(true);
+
+    await expect(replacePasswordCredentialForUser({
+      userId: actorId,
+      expectedAuthGeneration: credential!.authGeneration,
+      currentPasswordHash: credential!.passwordHash,
+      passwordHash: "scrypt:v1:synthetic-replaced-hash",
+    })).resolves.toBe(credential!.authGeneration + 1);
+    await expect(findUserBySessionTokenHash(firstSessionHash)).resolves.toBeUndefined();
+    await expect(findUserBySessionTokenHash(secondSessionHash)).resolves.toBeUndefined();
+    await expect(createSession({
+      userId: actorId,
+      tokenHash: staleSessionHash,
+      expectedAuthGeneration: credential!.authGeneration,
+      expiresAt: futureMonth,
+    })).resolves.toBe(false);
+    const [staleSession] = await sql`
+      select count(*)::integer as count
+      from sessions
+      where token_hash = ${staleSessionHash}
+    `;
+    expect(staleSession.count).toBe(0);
+    await expect(replacePasswordCredentialForUser({
+      userId: actorId,
+      expectedAuthGeneration: credential!.authGeneration,
+      currentPasswordHash: credential!.passwordHash,
+      passwordHash: "scrypt:v1:should-not-win",
+    })).resolves.toBeNull();
   });
 
   it("suspends and reactivates an account with transactional, complete access revocation", async () => {
@@ -679,15 +929,19 @@ integrationDescribe("database authorization and transaction integration", () => 
     const futureHour = new Date(Date.now() + 60 * 60 * 1000);
     const futureMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    await insertPasswordCredentialForUser({
+    await expect(insertPasswordCredentialForUser({
       userId: suspendedUserId,
+      expectedAuthGeneration: 0,
       username,
       passwordHash: "scrypt:v1:synthetic-suspension-hash",
-    });
-    await insertPasskeyCredentialForUser({
+    })).resolves.toBe(1);
+    const passkeyAddition = await insertPasskeyCredentialForUser({
       userId: suspendedUserId,
+      expectedAuthGeneration: 1,
+      maximumPasskeys: 8,
       credential: {
         id: passkeyId,
+        name: "Suspension passkey",
         publicKey: new Uint8Array([5, 6, 7, 8]),
         counter: 0,
         transports: ["internal"],
@@ -695,7 +949,16 @@ integrationDescribe("database authorization and transaction integration", () => 
         backedUp: true,
       },
     });
-    await createSession({ userId: suspendedUserId, tokenHash: sessionHash, expiresAt: futureMonth });
+    expect(passkeyAddition).toEqual({ status: "added", authGeneration: 2 });
+    if (passkeyAddition.status !== "added") {
+      throw new Error("Expected the suspension-test passkey to be added");
+    }
+    await expect(createSession({
+      userId: suspendedUserId,
+      tokenHash: sessionHash,
+      expectedAuthGeneration: passkeyAddition.authGeneration,
+      expiresAt: futureMonth,
+    })).resolves.toBe(true);
     await insertApiToken({
       userId: suspendedUserId,
       name: "Synthetic personal token",
@@ -739,6 +1002,7 @@ integrationDescribe("database authorization and transaction integration", () => 
       ceremony: "registration",
       pendingUserId: suspendedUserId,
       pendingName: "Integration Account",
+      pendingAuthGeneration: passkeyAddition.authGeneration,
       returnTo: "/dashboard/settings",
       expiresAt: futureHour,
     });

@@ -50,6 +50,16 @@ to it.
 - `/openapi.json` — OpenAPI 3.1 contract
 - `/mcp` — authenticated Streamable HTTP MCP endpoint
 
+## Authentication
+
+Passkeys are recommended, while username/password sign-in remains available. Account settings let
+signed-in users change their password and add, name, or revoke up to 10 passkeys. Credential
+changes require fresh verification, preserve at least one sign-in method, and sign out other
+browser sessions.
+
+IS Jobs does not collect login email addresses or provide email recovery, so users should keep at
+least one working sign-in method connected.
+
 ## Job editing access
 
 The REST `PATCH /api/v1/jobs/{slug}` operation and MCP `update_job` tool both require the

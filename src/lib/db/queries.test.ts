@@ -20,7 +20,7 @@ type MockSql = {
 const db = vi.hoisted(() => ({
   beginCalls: 0,
   calls: [] as Array<{ query: string; values: unknown[]; transaction: boolean }>,
-  rowQueue: [] as Array<Array<Record<string, unknown>>>,
+  rowQueue: [] as Array<Array<Record<string, unknown>> | Error>,
   useSampleData: false,
 }));
 
@@ -72,7 +72,11 @@ vi.mock("@/lib/db/client", () => ({
             execution ??= Promise.resolve().then(() => {
               const rendered = renderQuery(strings, values);
               db.calls.push({ ...rendered, transaction });
-              return db.rowQueue.shift() ?? [];
+              const result = db.rowQueue.shift() ?? [];
+              if (result instanceof Error) {
+                throw result;
+              }
+              return result;
             });
             return execution.then(onfulfilled ?? undefined, onrejected ?? undefined);
           },
@@ -1206,6 +1210,7 @@ describe("db queries", () => {
         name: "Maya Chen",
         credential: {
           id: "credential-id",
+          name: "Passkey",
           publicKey: new Uint8Array([1, 2, 3]),
           counter: 0,
           transports: ["internal"],
@@ -1230,29 +1235,85 @@ describe("db queries", () => {
   });
 
   it("adds a passkey credential to an existing user without inserting another user", async () => {
-    db.rowQueue = [[{ credential_id: "credential-id" }]];
+    db.rowQueue = [
+      [{ id: "user_1" }],
+      [{ passkey_count: 1 }],
+      [],
+      [{ auth_generation: 5 }],
+      [],
+    ];
     const { insertPasskeyCredentialForUser } = await import("@/lib/db/queries");
 
-    await insertPasskeyCredentialForUser({
+    await expect(insertPasskeyCredentialForUser({
       userId: "user_1",
+      expectedAuthGeneration: 4,
+      maximumPasskeys: 8,
       credential: {
         id: "credential-id",
+        name: "Work laptop",
         publicKey: new Uint8Array([1, 2, 3]),
         counter: 0,
         transports: ["internal"],
         deviceType: "multiDevice",
         backedUp: true,
       },
-    });
+    })).resolves.toEqual({ status: "added", authGeneration: 5 });
 
-    expect(db.calls).toHaveLength(1);
-    expect(db.calls[0].query).toContain("insert into passkey_credentials");
-    expect(db.calls[0].query).toContain("users.suspended_at is null");
-    expect(db.calls[0].query).toContain("for share of users");
-    expect(db.calls[0].query).not.toContain("insert into users");
-    expect(db.calls[0].values).toEqual(
+    expect(db.calls).toHaveLength(5);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("auth_generation =");
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[1].query).toContain("count(*)::integer");
+    expect(db.calls[2].query).toContain("insert into passkey_credentials");
+    expect(db.calls[2].query).toContain("display_name");
+    expect(db.calls[2].values).toEqual(
       expect.arrayContaining(["user_1", "credential-id"]),
     );
+    expect(db.calls[3].query).toContain("auth_generation = auth_generation + 1");
+    expect(db.calls[4].query).toContain("delete from sessions");
+  });
+
+  it("does not add a passkey after the account generation changes", async () => {
+    db.rowQueue = [[]];
+    const { insertPasskeyCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(insertPasskeyCredentialForUser({
+      userId: "user_1",
+      expectedAuthGeneration: 3,
+      maximumPasskeys: 8,
+      credential: {
+        id: "credential-id",
+        name: "Work laptop",
+        publicKey: new Uint8Array([1, 2, 3]),
+        counter: 0,
+        transports: ["internal"],
+        deviceType: "multiDevice",
+        backedUp: true,
+      },
+    })).resolves.toEqual({ status: "account-changed" });
+    expect(db.calls).toHaveLength(1);
+  });
+
+  it("enforces the passkey cap while holding the account lock", async () => {
+    db.rowQueue = [[{ id: "user_1" }], [{ passkey_count: 8 }]];
+    const { insertPasskeyCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(insertPasskeyCredentialForUser({
+      userId: "user_1",
+      expectedAuthGeneration: 4,
+      maximumPasskeys: 8,
+      credential: {
+        id: "credential-id",
+        name: "Work laptop",
+        publicKey: new Uint8Array([1, 2, 3]),
+        counter: 0,
+        transports: ["internal"],
+        deviceType: "multiDevice",
+        backedUp: true,
+      },
+    })).resolves.toEqual({ status: "limit-reached" });
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls).toHaveLength(2);
   });
 
   it("creates a user and password credential in one transaction without exposing the hash", async () => {
@@ -1281,24 +1342,77 @@ describe("db queries", () => {
     expect(db.calls[1].values).toContain("scrypt-encoded-hash");
   });
 
-  it("adds a password credential to an existing user without inserting another user", async () => {
-    db.rowQueue = [[{ user_id: "user_1" }]];
+  it("adds a password credential and revokes existing sessions transactionally", async () => {
+    db.rowQueue = [
+      [{ id: "user_1" }],
+      [],
+      [{ auth_generation: 5 }],
+      [],
+    ];
     const { insertPasswordCredentialForUser } = await import("@/lib/db/queries");
 
-    await insertPasswordCredentialForUser({
+    await expect(insertPasswordCredentialForUser({
       userId: "user_1",
+      expectedAuthGeneration: 4,
       username: "maya.chen",
       passwordHash: "scrypt-encoded-hash",
-    });
+    })).resolves.toBe(5);
 
-    expect(db.calls).toHaveLength(1);
-    expect(db.calls[0].query).toContain("insert into password_credentials");
-    expect(db.calls[0].query).toContain("users.suspended_at is null");
-    expect(db.calls[0].query).toContain("for share of users");
-    expect(db.calls[0].query).not.toContain("insert into users");
-    expect(db.calls[0].values).toEqual(
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls).toHaveLength(4);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("suspended_at is null");
+    expect(db.calls[0].query).toContain("auth_generation =");
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[1].query).toContain("insert into password_credentials");
+    expect(db.calls[1].query).not.toContain("insert into users");
+    expect(db.calls[1].values).toEqual(
       expect.arrayContaining(["user_1", "maya.chen", "scrypt-encoded-hash"]),
     );
+    expect(db.calls[2].query).toContain("auth_generation = auth_generation + 1");
+    expect(db.calls[3].query).toContain("delete from sessions");
+  });
+
+  it("does not add a password after the account generation changes", async () => {
+    db.rowQueue = [[]];
+    const { insertPasswordCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(insertPasswordCredentialForUser({
+      userId: "user_1",
+      expectedAuthGeneration: 3,
+      username: "maya.chen",
+      passwordHash: "scrypt-encoded-hash",
+    })).resolves.toBeNull();
+
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("auth_generation =");
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls.some((call) => call.query.includes("password_credentials"))).toBe(false);
+    expect(db.calls.some((call) => call.query.includes("delete from sessions"))).toBe(false);
+  });
+
+  it("preserves password credential uniqueness errors for service mapping", async () => {
+    const duplicate = Object.assign(new Error("duplicate password credential"), {
+      code: "23505",
+      constraint_name: "password_credentials_username_unique",
+    });
+    db.rowQueue = [[{ id: "user_1" }], duplicate];
+    const { insertPasswordCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(insertPasswordCredentialForUser({
+      userId: "user_1",
+      expectedAuthGeneration: 4,
+      username: "maya.chen",
+      passwordHash: "scrypt-encoded-hash",
+    })).rejects.toMatchObject({
+      code: "23505",
+      constraint_name: "password_credentials_username_unique",
+    });
+
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls[1].query).toContain("insert into password_credentials");
+    expect(db.calls.some((call) => call.query.includes("delete from sessions"))).toBe(false);
   });
 
   it("returns only the public sign-in method summary for an account", async () => {
@@ -1312,6 +1426,110 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("from passkey_credentials");
     expect(db.calls[0].query).toContain("from password_credentials");
     expect(db.calls[0].query).not.toContain("password_hash");
+  });
+
+  it("lists deliberate passkey summaries without verification material", async () => {
+    db.rowQueue = [[{
+      credential_id: "credential-id",
+      display_name: "Work laptop",
+      device_type: "multiDevice",
+      backed_up: true,
+      last_used_at: "2026-07-16T12:00:00.000Z",
+      created_at: "2026-07-15T12:00:00.000Z",
+    }]];
+    const { listPasskeyCredentialsForUser } = await import("@/lib/db/queries");
+
+    await expect(listPasskeyCredentialsForUser("user_1")).resolves.toEqual([{
+      id: "credential-id",
+      name: "Work laptop",
+      deviceType: "multiDevice",
+      backedUp: true,
+      lastUsedAt: "2026-07-16T12:00:00.000Z",
+      createdAt: "2026-07-15T12:00:00.000Z",
+    }]);
+    expect(db.calls[0].query).toContain("passkey_credentials.user_id =");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).not.toContain("public_key");
+    expect(db.calls[0].query).not.toContain("counter");
+  });
+
+  it("lists only passkey IDs and transports for registration exclusion", async () => {
+    db.rowQueue = [[{ credential_id: "credential-id", transports: ["internal"] }]];
+    const { listPasskeyCredentialDescriptorsForUser } = await import("@/lib/db/queries");
+
+    await expect(listPasskeyCredentialDescriptorsForUser("user_1")).resolves.toEqual([{
+      id: "credential-id",
+      transports: ["internal"],
+    }]);
+    expect(db.calls[0].query).not.toContain("public_key");
+  });
+
+  it("revokes an owned passkey while another sign-in method remains", async () => {
+    db.rowQueue = [
+      [{ id: "user_1" }],
+      [{ owns_credential: true, passkey_count: 2, has_password: false }],
+      [{ credential_id: "credential-id" }],
+      [{ auth_generation: 5 }],
+      [],
+    ];
+    const { revokePasskeyCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(revokePasskeyCredentialForUser({
+      userId: "user_1",
+      credentialId: "credential-id",
+      expectedAuthGeneration: 4,
+    })).resolves.toEqual({ status: "revoked", authGeneration: 5 });
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[2].query).toContain("delete from passkey_credentials");
+    expect(db.calls[2].query).toContain("user_id =");
+    expect(db.calls[2].query).toContain("credential_id =");
+    expect(db.calls[3].query).toContain("auth_generation = auth_generation + 1");
+    expect(db.calls[4].query).toContain("delete from sessions");
+  });
+
+  it("does not reveal or delete a passkey owned by another account", async () => {
+    db.rowQueue = [
+      [{ id: "user_1" }],
+      [{ owns_credential: false, passkey_count: 1, has_password: true }],
+    ];
+    const { revokePasskeyCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(revokePasskeyCredentialForUser({
+      userId: "user_1",
+      credentialId: "other-user-credential",
+      expectedAuthGeneration: 4,
+    })).resolves.toEqual({ status: "not-found" });
+    expect(db.calls).toHaveLength(2);
+  });
+
+  it("prevents revoking the last sign-in method while holding the user lock", async () => {
+    db.rowQueue = [
+      [{ id: "user_1" }],
+      [{ owns_credential: true, passkey_count: 1, has_password: false }],
+    ];
+    const { revokePasskeyCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(revokePasskeyCredentialForUser({
+      userId: "user_1",
+      credentialId: "credential-id",
+      expectedAuthGeneration: 4,
+    })).resolves.toEqual({ status: "last-sign-in-method" });
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls).toHaveLength(2);
+  });
+
+  it("rejects passkey revocation after the account generation changes", async () => {
+    db.rowQueue = [[]];
+    const { revokePasskeyCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(revokePasskeyCredentialForUser({
+      userId: "user_1",
+      credentialId: "credential-id",
+      expectedAuthGeneration: 3,
+    })).resolves.toEqual({ status: "account-changed" });
+    expect(db.calls).toHaveLength(1);
   });
 
   it("updates a display name only for the selected user", async () => {
@@ -1372,6 +1590,7 @@ describe("db queries", () => {
       user_id: "user_1",
       username: "maya.chen",
       password_hash: "scrypt-encoded-hash",
+      auth_generation: 4,
       credential_created_at: "2026-07-15T12:00:00.000Z",
       credential_updated_at: "2026-07-15T12:00:00.000Z",
       user_name: "Maya Chen",
@@ -1384,11 +1603,93 @@ describe("db queries", () => {
     await expect(findPasswordCredentialByUsername("maya.chen")).resolves.toMatchObject({
       username: "maya.chen",
       passwordHash: "scrypt-encoded-hash",
+      authGeneration: 4,
       user: { id: "user_1", name: "Maya Chen", role: "member" },
     });
     expect(db.calls[0].query).not.toContain("select *");
     expect(db.calls[0].query).toContain("password_credentials.password_hash");
     expect(db.calls[0].query).toContain("users.suspended_at is null");
+  });
+
+  it("looks up a private password credential by its owner", async () => {
+    db.rowQueue = [[{
+      user_id: "user_1",
+      username: "maya.chen",
+      password_hash: "scrypt-encoded-hash",
+      auth_generation: 4,
+      credential_created_at: "2026-07-15T12:00:00.000Z",
+      credential_updated_at: "2026-07-15T12:00:00.000Z",
+      user_name: "Maya Chen",
+      user_role: "member",
+      user_created_at: "2026-07-15T12:00:00.000Z",
+      user_updated_at: "2026-07-15T12:00:00.000Z",
+    }]];
+    const { findPasswordCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(findPasswordCredentialForUser("user_1")).resolves.toMatchObject({
+      userId: "user_1",
+      authGeneration: 4,
+      username: "maya.chen",
+      passwordHash: "scrypt-encoded-hash",
+    });
+    expect(db.calls[0].query).toContain("password_credentials.user_id =");
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+  });
+
+  it("replaces an unchanged password hash and revokes every session transactionally", async () => {
+    db.rowQueue = [
+      [{ id: "user_1" }],
+      [{ user_id: "user_1" }],
+      [{ auth_generation: 5 }],
+      [],
+    ];
+    const { replacePasswordCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(replacePasswordCredentialForUser({
+      userId: "user_1",
+      expectedAuthGeneration: 4,
+      currentPasswordHash: "old-hash",
+      passwordHash: "new-hash",
+    })).resolves.toBe(5);
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[0].query).toContain("auth_generation =");
+    expect(db.calls[1].query).toContain("password_hash =");
+    expect(db.calls[1].values).toEqual(["new-hash", "user_1", "old-hash"]);
+    expect(db.calls[2].query).toContain("auth_generation = auth_generation + 1");
+    expect(db.calls[3].query).toContain("delete from sessions");
+  });
+
+  it("does not revoke sessions when the optimistic password hash no longer matches", async () => {
+    db.rowQueue = [[{ id: "user_1" }], []];
+    const { replacePasswordCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(replacePasswordCredentialForUser({
+      userId: "user_1",
+      expectedAuthGeneration: 4,
+      currentPasswordHash: "stale-hash",
+      passwordHash: "new-hash",
+    })).resolves.toBeNull();
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls.some((call) => call.query.includes("delete from sessions"))).toBe(false);
+  });
+
+  it("does not replace a password after the account generation changes", async () => {
+    db.rowQueue = [[]];
+    const { replacePasswordCredentialForUser } = await import("@/lib/db/queries");
+
+    await expect(replacePasswordCredentialForUser({
+      userId: "user_1",
+      expectedAuthGeneration: 3,
+      currentPasswordHash: "old-hash",
+      passwordHash: "new-hash",
+    })).resolves.toBeNull();
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("auth_generation =");
+    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls.some((call) => call.query.includes("password_credentials"))).toBe(false);
+    expect(db.calls.some((call) => call.query.includes("delete from sessions"))).toBe(false);
   });
 
   it("does not resolve passkeys or sessions for suspended accounts", async () => {
@@ -1400,6 +1701,41 @@ describe("db queries", () => {
 
     expect(db.calls[0].query).toContain("users.suspended_at is null");
     expect(db.calls[1].query).toContain("users.suspended_at is null");
+    expect(db.calls[1].query).toContain(
+      "sessions.auth_generation = users.auth_generation",
+    );
+  });
+
+  it("updates a passkey only when its owner and prior counter still match", async () => {
+    db.rowQueue = [[{ credential_id: "credential-id" }], []];
+    const { updatePasskeyCredential } = await import("@/lib/db/queries");
+
+    await expect(updatePasskeyCredential({
+      credentialId: "credential-id",
+      userId: "user_1",
+      expectedCounter: 3,
+      counter: 4,
+      backedUp: true,
+    })).resolves.toBe(true);
+    await expect(updatePasskeyCredential({
+      credentialId: "credential-id",
+      userId: "user_1",
+      expectedCounter: 3,
+      counter: 5,
+      backedUp: true,
+    })).resolves.toBe(false);
+
+    expect(db.calls[0].query).toContain("last_used_at = now()");
+    expect(db.calls[0].query).toContain("user_id =");
+    expect(db.calls[0].query).toContain("counter =");
+    expect(db.calls[0].query).toContain("returning credential_id");
+    expect(db.calls[0].values).toEqual([
+      4,
+      true,
+      "credential-id",
+      "user_1",
+      3,
+    ]);
   });
 
   it("atomically consumes an unexpired WebAuthn challenge", async () => {
@@ -1411,6 +1747,7 @@ describe("db queries", () => {
     ).resolves.toMatchObject({
       challenge: "challenge-value",
       ceremony: "authentication",
+      pendingAuthGeneration: null,
       returnTo: "/dashboard",
     });
 
@@ -1427,9 +1764,10 @@ describe("db queries", () => {
     await storeWebAuthnChallenge({
       tokenHash: "token-hash",
       challenge: "challenge-value",
-      ceremony: "authentication",
-      pendingUserId: null,
-      pendingName: null,
+      ceremony: "registration",
+      pendingUserId: "user_1",
+      pendingName: "Maya Chen",
+      pendingAuthGeneration: 4,
       returnTo: "/dashboard",
       expiresAt: new Date("2099-01-01T00:00:00.000Z"),
     });
@@ -1437,6 +1775,8 @@ describe("db queries", () => {
     expect(db.beginCalls).toBe(0);
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("insert into webauthn_challenges");
+    expect(db.calls[0].query).toContain("pending_auth_generation");
+    expect(db.calls[0].query).toContain("users.auth_generation =");
     expect(db.calls[0].query).toContain("users.suspended_at is null");
     expect(db.calls[0].query).toContain("for share of users");
     expect(db.calls[0].query).toContain("delete from webauthn_challenges");
@@ -1448,19 +1788,35 @@ describe("db queries", () => {
     db.rowQueue = [[{ id: "session_1" }]];
     const { createSession } = await import("@/lib/db/queries");
 
-    await createSession({
+    await expect(createSession({
       userId: "user_1",
       tokenHash: "session-token-hash",
+      expectedAuthGeneration: 4,
       expiresAt: new Date("2099-01-01T00:00:00.000Z"),
-    });
+    })).resolves.toBe(true);
 
     expect(db.beginCalls).toBe(0);
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("delete from sessions");
     expect(db.calls[0].query).toContain("insert into sessions");
+    expect(db.calls[0].query).toContain("auth_generation");
+    expect(db.calls[0].query).toContain("users.auth_generation =");
     expect(db.calls[0].query).toContain("users.suspended_at is null");
     expect(db.calls[0].query).toContain("for share of users");
     expect(db.calls[0].query).toContain("for update skip locked");
+  });
+
+  it("does not create a session after the account generation changes", async () => {
+    db.rowQueue = [[]];
+    const { createSession } = await import("@/lib/db/queries");
+
+    await expect(createSession({
+      userId: "user_1",
+      tokenHash: "stale-session-token-hash",
+      expectedAuthGeneration: 3,
+      expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+    })).resolves.toBe(false);
+    expect(db.calls).toHaveLength(1);
   });
 
   it("resolves active API tokens and throttles last-used writes in one round trip", async () => {
@@ -1830,6 +2186,7 @@ function makeChallengeRow(overrides: Record<string, unknown> = {}) {
     ceremony: "authentication",
     pending_user_id: null,
     pending_name: null,
+    pending_auth_generation: null,
     return_to: "/dashboard",
     expires_at: "2026-07-13T12:05:00.000Z",
     created_at: "2026-07-13T12:00:00.000Z",

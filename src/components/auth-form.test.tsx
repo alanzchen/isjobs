@@ -133,10 +133,10 @@ describe("AuthForm", () => {
     expect(confirmation).not.toHaveAttribute("minlength");
     expect(confirmation).not.toHaveAttribute("maxlength");
     expect(
-      screen.queryByText(
-        "There is no password reset or self-service account recovery, so use a password manager.",
+      screen.getByText(
+        "After signing in, you can change this password and manage up to 10 passkeys. Passkey changes require your current password or an existing passkey and sign out your other browser sessions. IS Jobs cannot recover a locked-out account by email.",
       ),
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
     expect(document.querySelector('input[name="returnTo"]')).toHaveValue(
       "/jobs/example?tracked=1",
     );
@@ -162,6 +162,11 @@ describe("AuthForm", () => {
       "autocomplete",
       "current-password",
     );
+    expect(
+      screen.getByText(
+        "You can change your password and manage passkeys from Account settings while signed in. Credential changes require fresh verification and sign out your other browser sessions. IS Jobs cannot recover a locked-out account by email.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText("Confirm password")).not.toBeInTheDocument();
     await waitFor(() => expect(username).toHaveFocus());
   });
