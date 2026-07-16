@@ -22,7 +22,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
       ref={ref}
       data-testid={`tracker-card-${application.id}`}
       className={cn(
-        "rounded-md border bg-background p-3 shadow-sm transition hover:border-primary/40",
+        "min-w-0 rounded-md border bg-background p-3 shadow-sm transition hover:border-primary/40",
         isDragging && "opacity-50 ring-2 ring-ring",
       )}
     >

@@ -118,12 +118,20 @@ describe("TrackerView", () => {
     expect(screen.getByRole("heading", { name: "Submitted" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Interview" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Closed" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Application tracker board" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
     expect(screen.getByTestId("tracker-lane-grid")).toHaveClass(
       "grid-flow-col",
       "auto-cols-[19rem]",
+      "2xl:w-full",
+      "2xl:grid-flow-row",
+      "2xl:grid-cols-5",
     );
 
     const publicCard = screen.getByTestId("tracker-card-app_public");
+    expect(publicCard).toHaveClass("min-w-0");
     expect(within(publicCard).getByText("Assistant Professor in Information Systems")).toBeInTheDocument();
     expect(within(publicCard).getByText("University of Minnesota")).toBeInTheDocument();
     expect(within(publicCard).getByText("Public database")).toBeInTheDocument();
