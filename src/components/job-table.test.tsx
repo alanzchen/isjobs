@@ -169,6 +169,66 @@ describe("JobTable", () => {
     expect(postedWidth).toBeGreaterThan(100);
   });
 
+  it("links editable public jobs to the role-appropriate editor", () => {
+    render(
+      <JobTable
+        jobs={jobs}
+        currentUser={user}
+        editAccess={[
+          { jobId: "job_1", mode: "submission" },
+          { jobId: "job_2", mode: "moderation" },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("job-row-job_1")).getByRole("link", {
+        name: "Edit Assistant Professor in Information Systems",
+      }),
+    ).toHaveAttribute("href", "/dashboard/submissions/job_1/edit");
+    expect(
+      within(screen.getByTestId("job-row-job_2")).getByRole("link", {
+        name: "Edit Open Rank Faculty Position in Cybersecurity",
+      }),
+    ).toHaveAttribute("href", "/moderation/jobs/job_2/edit");
+    expect(
+      Array.from(
+        screen.getByTestId("job-list").querySelectorAll("col"),
+        (column) => column.className,
+      ),
+    ).toEqual([
+      "w-[15%]",
+      "w-[17%]",
+      "w-[9%]",
+      "w-[14%]",
+      "w-[12%]",
+      "w-[12%]",
+      "w-[10%]",
+      "w-[11%]",
+    ]);
+  });
+
+  it("keeps an edit action visible when tracker actions are hidden", () => {
+    render(
+      <JobTable
+        jobs={jobs}
+        showTrackerAction={false}
+        editAccess={[{ jobId: "job_1", mode: "submission" }]}
+      />,
+    );
+
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("job-row-job_1")).getByRole("link", {
+        name: "Edit Assistant Professor in Information Systems",
+      }),
+    ).toHaveAttribute("href", "/dashboard/submissions/job_1/edit");
+    expect(within(screen.getByTestId("job-row-job_1")).queryByRole("button", {
+      name: "Track",
+    })).not.toBeInTheDocument();
+  });
+
   it("rebalances desktop columns when tracker actions are hidden", () => {
     render(<JobTable jobs={jobs} showTrackerAction={false} />);
 

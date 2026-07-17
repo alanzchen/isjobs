@@ -8,6 +8,7 @@ import { JobTable } from "@/components/job-table";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  listPublicJobEditAccessForUser,
   listTrackedPublicApplicationsForUser,
 } from "@/lib/db/queries";
 import {
@@ -160,16 +161,23 @@ function HomePageFallback() {
 
 async function PersonalizedRecentJobs({ jobs }: { jobs: PublicJobRecord[] }) {
   const currentUser = await getCurrentUser();
-  const trackedApplications = currentUser
-    ? await listTrackedPublicApplicationsForUser(
-        currentUser.id,
-        jobs.map((job) => job.id),
-      )
-    : [];
+  const [trackedApplications, editAccess] = currentUser
+    ? await Promise.all([
+        listTrackedPublicApplicationsForUser(
+          currentUser.id,
+          jobs.map((job) => job.id),
+        ),
+        listPublicJobEditAccessForUser(
+          currentUser.id,
+          jobs.map((job) => job.id),
+        ),
+      ])
+    : [[], []];
   return (
     <JobTable
       jobs={jobs}
       currentUser={currentUser}
+      editAccess={editAccess}
       trackedApplications={trackedApplications}
       caption="Recently added openings"
       emptyState={{ title: "No current-season openings yet." }}
