@@ -139,6 +139,40 @@ describe("JobTable", () => {
     });
   });
 
+  it("allocates enough desktop width to Track when tracker actions are shown", () => {
+    render(<JobTable jobs={jobs} />);
+
+    const table = screen.getByTestId("job-list");
+    expect(table).not.toHaveClass("xl:min-w-[1280px]");
+    expect(Array.from(table.querySelectorAll("col"), (column) => column.className)).toEqual([
+      "w-[19%]",
+      "w-[21%]",
+      "w-[9%]",
+      "w-[14%]",
+      "w-[9%]",
+      "w-[9%]",
+      "w-[9%]",
+      "w-[10%]",
+    ]);
+  });
+
+  it("rebalances desktop columns when tracker actions are hidden", () => {
+    render(<JobTable jobs={jobs} showTrackerAction={false} />);
+
+    const table = screen.getByTestId("job-list");
+    expect(table).not.toHaveClass("xl:min-w-[1280px]");
+    expect(Array.from(table.querySelectorAll("col"), (column) => column.className)).toEqual([
+      "w-[21%]",
+      "w-[24%]",
+      "w-[9%]",
+      "w-[13%]",
+      "w-[11%]",
+      "w-[11%]",
+      "w-[11%]",
+    ]);
+    expect(screen.queryByRole("columnheader", { name: "Tracker" })).not.toBeInTheDocument();
+  });
+
   it("exposes responsive date-sort controls and sortable desktop headers", () => {
     const sortLinks = {
       deadline: "/seasons/2026?sort=deadline&direction=desc",

@@ -84,7 +84,7 @@ describe("HomePage", () => {
     );
   });
 
-  it("keeps the season sidebar compact", async () => {
+  it("sizes the desktop season column to its content", async () => {
     render(await HomePageContent());
 
     const currentSeasonLink = screen.getByRole("link", {
@@ -103,7 +103,7 @@ describe("HomePage", () => {
     expect(screen.queryByText("2025 Job Market")).not.toBeInTheDocument();
     const seasonSidebar = screen.getByRole("complementary");
     expect(seasonSidebar.parentElement).toHaveClass(
-      "lg:grid-cols-[minmax(0,1fr)_9rem]",
+      "lg:grid-cols-[minmax(0,1fr)_auto]",
     );
   });
 });

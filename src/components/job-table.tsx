@@ -88,10 +88,10 @@ export function JobTable({
         <Table data-testid="job-list" className="block xl:table xl:table-fixed">
           <caption className="sr-only">{caption}</caption>
           <colgroup className="hidden xl:table-column-group">
-            <col className={showTrackerAction ? "w-[21%]" : "w-[22%]"} />
-            <col className={showTrackerAction ? "w-[23%]" : "w-[25%]"} />
+            <col className={showTrackerAction ? "w-[19%]" : "w-[21%]"} />
+            <col className={showTrackerAction ? "w-[21%]" : "w-[24%]"} />
             <col className={showTrackerAction ? "w-[9%]" : "w-[9%]"} />
-            <col className={showTrackerAction ? "w-[10%]" : "w-[11%]"} />
+            <col className={showTrackerAction ? "w-[14%]" : "w-[13%]"} />
             <col className={showTrackerAction ? "w-[9%]" : "w-[11%]"} />
             <col className={showTrackerAction ? "w-[9%]" : "w-[11%]"} />
             <col className={showTrackerAction ? "w-[9%]" : "w-[11%]"} />
