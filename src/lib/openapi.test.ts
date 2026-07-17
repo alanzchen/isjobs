@@ -44,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.4.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.5.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -220,7 +220,8 @@ describe("OpenAPI document", () => {
       expect(schema.properties).not.toHaveProperty(immutableField);
     }
     expect(operation.description).toContain("canonical university determines");
-    expect(operation.description).toContain("Set seasonSlug");
+    expect(operation.description).toContain("setting seasonSlug");
+    expect(operation.description).toContain("own the submission");
     expect(schema.properties.seasonSlug).toMatchObject({
       pattern: "^\\d{4}$",
       description: expect.stringContaining("destination season"),

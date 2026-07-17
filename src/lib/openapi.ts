@@ -14,7 +14,7 @@ type JsonSchema = Record<string, unknown>;
 export const apiScopes = {
   "jobs:read": "Search and read published jobs through authenticated MCP tools.",
   "jobs:write": "Submit jobs to the IS Jobs database.",
-  "jobs:edit": "Correct published jobs when the account also has job-management permission.",
+  "jobs:edit": "Edit submitted jobs or correct published jobs with job-management permission.",
   "tracker:read": "Read the authenticated user's private application tracker.",
   "tracker:write": "Create, update, and delete entries in the authenticated user's private application tracker.",
 } as const;
@@ -98,7 +98,7 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.4.0",
+      version: "1.5.0",
       description:
         "Search and read the published Information Systems jobs database, submit and correct jobs, and manage a private job-market application tracker. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
@@ -190,7 +190,7 @@ export function getOpenApiDocument() {
           operationId: "updateJob",
           summary: "Update a published job",
           description:
-            "Updates mutable public fields on a published job. The bearer credential requires jobs:edit, and its account must have job-management permission for the job's season. Set seasonSlug to a four-digit starting year to move the job; moving also requires permission for the destination season. A canonical university determines the stored university name and region; conflicting region input is rejected.",
+            "Updates mutable public fields on a published job. The bearer credential requires jobs:edit, and its account must either own the submission or have job-management permission for the job's season. Only moderators can move a job by setting seasonSlug, and they also need permission for the destination season. A canonical university determines the stored university name and region; conflicting region input is rejected.",
           tags: ["Jobs"],
           security: bearerSecurity(["jobs:edit"]),
           requestBody: jsonRequest(schemaRef("JobUpdateRequest")),

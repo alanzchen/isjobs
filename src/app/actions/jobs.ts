@@ -15,6 +15,7 @@ import {
   moderateJob,
   updateJobByModerator,
 } from "@/lib/db/queries";
+import type { PublicUser } from "@/lib/db/types";
 import { jobEditSchema, jobSubmissionSchema, uuidSchema } from "@/lib/domain";
 import type { JobEditActionState, JobEditFieldErrors, JobEditValues } from "@/lib/job-edit-state";
 import type {
@@ -158,6 +159,22 @@ export async function updateModerationJobAction(
   previousState: JobEditActionState,
   formData: FormData,
 ): Promise<JobEditActionState> {
+  return updateJobActionForActor(previousState, formData, requireModerator, "/moderation/jobs");
+}
+
+export async function updateSubmittedJobAction(
+  previousState: JobEditActionState,
+  formData: FormData,
+): Promise<JobEditActionState> {
+  return updateJobActionForActor(previousState, formData, requireUser, "/dashboard/submissions");
+}
+
+async function updateJobActionForActor(
+  previousState: JobEditActionState,
+  formData: FormData,
+  requireActor: () => Promise<PublicUser>,
+  collectionPath: string,
+): Promise<JobEditActionState> {
   const parsedJobId = uuidSchema.safeParse(String(formData.get("jobId") ?? ""));
   const values = readJobEditValues(formData);
   const { applicationUrlSameAsOriginal, ...editValues } = values;
@@ -183,13 +200,13 @@ export async function updateModerationJobAction(
   };
 
   try {
-    const actor = await requireModerator();
+    const actor = await requireActor();
     const result = await updateJobByModerator({ actor, jobId: parsedJobId.data, input: normalizedInput });
     await invalidatePublicJobViews({
       slug: result.slug,
       seasonSlugs: [result.previousSeasonSlug, result.nextSeasonSlug],
     });
-    revalidatePath("/moderation/jobs");
+    revalidatePath(collectionPath);
     return {
       status: "success",
       message: "Job updated.",

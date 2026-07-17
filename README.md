@@ -63,9 +63,10 @@ least one working sign-in method connected.
 ## Job editing access
 
 The REST `PATCH /api/v1/jobs/{slug}` operation and MCP `update_job` tool both require the
-`jobs:edit` token scope and moderator authority for the job's current season. Moving a job also
-requires authority for the destination season. Submitting or owning a listing does not grant edit
-access; full request and response details are published through `/docs` and `/openapi.json`.
+`jobs:edit` token scope. Regular users may edit listings they submitted, while moderators and admins
+may also edit listings in their authorized seasons. Only moderators can move a listing between
+seasons, and they must have authority for the destination season. Full request and response details
+are published through `/docs` and `/openapi.json`.
 
 ## Contributing
 

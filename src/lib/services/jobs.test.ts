@@ -226,6 +226,29 @@ describe("job read service", () => {
     ).rejects.toMatchObject({ status: 403, code: "forbidden" });
   });
 
+  it("passes a regular member to the ownership-aware edit transaction", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    const member = makeActor("member");
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.updateJobByModerator.mockResolvedValue({
+      slug: current.slug,
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+      publishedJob: { ...makeJobDetail(), deadline: "2026-11-01" },
+    });
+
+    await expect(
+      updateJobForActor(member, current.slug, { deadline: "2026-11-01" }),
+    ).resolves.toMatchObject({ deadline: "2026-11-01" });
+
+    expect(mocks.updateJobByModerator).toHaveBeenCalledWith(expect.objectContaining({
+      actor: member,
+      jobId: current.id,
+      expectedStatus: "published",
+    }));
+  });
+
   it("accepts an empty application URL to clear it from a published job", async () => {
     const current = makeDatabaseJob({ status: "published" });
     const updated = {

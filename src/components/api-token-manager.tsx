@@ -57,7 +57,7 @@ const scopeOptions: Array<{
     value: "jobs:edit",
     label: "Correct jobs",
     description:
-      "Edit existing listings when your account also has moderator/admin access or a moderator grant for that listing’s season. Submitting or owning a listing does not grant edit access.",
+      "Edit listings you submitted. Moderators and admins can also correct listings within their authorized seasons.",
   },
   {
     value: "tracker:read",

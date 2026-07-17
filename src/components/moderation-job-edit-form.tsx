@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
-import { updateModerationJobAction } from "@/app/actions/jobs";
+import { updateModerationJobAction, updateSubmittedJobAction } from "@/app/actions/jobs";
 import { JobUrlFields } from "@/components/job-url-fields";
 import { UniversityCombobox } from "@/components/university-combobox";
 import { Button } from "@/components/ui/button";
@@ -20,10 +20,12 @@ export function ModerationJobEditForm({
   job,
   seasons,
   universities,
+  mode = "moderation",
 }: {
   job: JobRecord;
-  seasons: SeasonRecord[];
+  seasons?: SeasonRecord[];
   universities: UniversityOption[];
+  mode?: "moderation" | "submission";
 }) {
   const initialState: JobEditActionState = {
     status: "idle",
@@ -45,7 +47,8 @@ export function ModerationJobEditForm({
       region: job.region,
     },
   };
-  const [state, formAction] = useActionState(updateModerationJobAction, initialState);
+  const updateAction = mode === "submission" ? updateSubmittedJobAction : updateModerationJobAction;
+  const [state, formAction] = useActionState(updateAction, initialState);
   const { values, fieldErrors } = state;
 
   return (
@@ -60,12 +63,16 @@ export function ModerationJobEditForm({
         </div>
       ) : null}
 
-      <Field label="Season" htmlFor="edit-season" required error={fieldErrors.seasonId}>
-        <Select id="edit-season" name="seasonId" defaultValue={values.seasonId} required>
-          <option value="" disabled>Select a season</option>
-          {seasons.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}
-        </Select>
-      </Field>
+      {mode === "moderation" ? (
+        <Field label="Season" htmlFor="edit-season" required error={fieldErrors.seasonId}>
+          <Select id="edit-season" name="seasonId" defaultValue={values.seasonId} required>
+            <option value="" disabled>Select a season</option>
+            {(seasons ?? []).map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}
+          </Select>
+        </Field>
+      ) : (
+        <input type="hidden" name="seasonId" value={job.seasonId ?? ""} />
+      )}
 
       <Field label="Position name" htmlFor="edit-position-name" required error={fieldErrors.positionName}>
         <Input id="edit-position-name" name="positionName" defaultValue={values.positionName} minLength={3} maxLength={200} required />

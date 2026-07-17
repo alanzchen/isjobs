@@ -57,10 +57,7 @@ describe("ApiTokenManager", () => {
     expect(screen.getByText("Submit jobs")).toBeInTheDocument();
     expect(screen.getByText("Correct jobs")).toBeInTheDocument();
     expect(
-      screen.getByText(/Edit existing listings when your account also has moderator\/admin access/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Submitting or owning a listing does not grant edit access/i),
+      screen.getByText(/Edit listings you submitted/i),
     ).toBeInTheDocument();
 
     expect(screen.getByRole("heading", { name: "Reporting script", level: 4 })).toBeInTheDocument();

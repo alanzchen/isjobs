@@ -576,6 +576,27 @@ export async function getModerationJobById(
   return rows[0] ? mapJob(rows[0]) : undefined;
 }
 
+export async function getSubmittedJobByIdForUser(
+  userId: string,
+  jobId: string,
+): Promise<JobRecord | undefined> {
+  const rows = await getSql()`
+    select
+      jobs.*,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region
+    from jobs
+    left join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    where jobs.id = ${jobId}
+      and jobs.submitted_by = ${userId}
+    limit 1
+  `;
+  return rows[0] ? mapJob(rows[0]) : undefined;
+}
+
 export async function listSubmittedJobsForUser(
   userId: string,
   options: PrivateJobListOptions = {},
@@ -899,6 +920,7 @@ export async function updateJobByModerator({
           select 1
           from active_actor as actor
           where actor.role in ('moderator', 'admin')
+            or jobs.submitted_by = actor.id
             or exists (
               select 1
               from season_moderators

@@ -134,11 +134,11 @@ describe("DocsPage", () => {
     expect(within(permissionsTable).getByText("Correct jobs")).toBeInTheDocument();
     expect(
       within(permissionsTable).getByText(
-        /Edit existing listings when your account also has moderator\/admin access/i,
+        /Edit listings you submitted/i,
       ),
     ).toBeInTheDocument();
     expect(
-      within(permissionsTable).getByText(/Submitting or owning a listing does not grant edit access/i),
+      within(permissionsTable).getByText(/only moderators can move listings between seasons/i),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/does not receive your passkey, username, or password/i),
@@ -146,7 +146,7 @@ describe("DocsPage", () => {
     expect(screen.getByText("https://isjobs.xyz/mcp")).toBeInTheDocument();
     expect(screen.queryByText(/Add this site’s address followed by/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Successful submissions appear immediately/i)).toBeInTheDocument();
-    expect(screen.getByText(/It can correct a published job only/i)).toBeInTheDocument();
+    expect(screen.getByText(/It can edit listings you submitted/i)).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: /Open API access settings/i })).toHaveAttribute(
       "href",
