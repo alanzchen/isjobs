@@ -109,12 +109,20 @@ describe("UniversityCombobox", () => {
   });
 
   it("selects an option with the pointer", () => {
-    render(<UniversityCombobox name="university" initialOptions={[minnesota]} />);
+    const onUniversitySelect = vi.fn();
+    render(
+      <UniversityCombobox
+        name="university"
+        initialOptions={[minnesota]}
+        onUniversitySelect={onUniversitySelect}
+      />,
+    );
 
     fireEvent.focus(screen.getByRole("combobox"));
     fireEvent.pointerDown(screen.getByRole("option", { name: /University of Minnesota/i }));
 
     expect(screen.getByRole("combobox")).toHaveValue("University of Minnesota");
+    expect(onUniversitySelect).toHaveBeenCalledWith(minnesota);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 

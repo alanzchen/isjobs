@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { JobSubmissionForm } from "@/components/job-submission-form";
@@ -12,6 +12,13 @@ const universityOptions: UniversityOption[] = [{
   stateProvince: "Minnesota",
   country: "United States",
   region: "North America",
+}, {
+  id: "university_2",
+  name: "Example European University",
+  city: "Example City",
+  stateProvince: "",
+  country: "Exampleland",
+  region: "Europe",
 }];
 
 const errorState: JobSubmissionActionState = {
@@ -197,5 +204,19 @@ describe("JobSubmissionForm", () => {
     expect(university).toHaveAttribute("maxlength", "200");
     expect(university).toHaveAttribute("aria-describedby", "university-guidance");
     expect(container.querySelector("datalist")).not.toBeInTheDocument();
+  });
+
+  it("updates the region when a university suggestion is selected", () => {
+    render(<JobSubmissionForm universities={universityOptions} />);
+
+    const university = screen.getByRole("combobox", { name: /University/ });
+    const region = screen.getByRole("combobox", { name: "Region" });
+    expect(region).toHaveValue("North America");
+
+    fireEvent.focus(university);
+    fireEvent.pointerDown(screen.getByRole("option", { name: /Example European University/i }));
+
+    expect(university).toHaveValue("Example European University");
+    expect(region).toHaveValue("Europe");
   });
 });

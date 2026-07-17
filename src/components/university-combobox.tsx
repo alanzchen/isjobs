@@ -12,6 +12,7 @@ type UniversityComboboxProps = Omit<
   "list" | "type" | "value" | "onChange"
 > & {
   initialOptions?: UniversityOption[];
+  onUniversitySelect?: (university: UniversityOption) => void;
 };
 
 const searchDelayMilliseconds = 250;
@@ -25,6 +26,7 @@ export function UniversityCombobox({
   onBlur,
   onFocus,
   onKeyDown,
+  onUniversitySelect,
   ...inputProps
 }: UniversityComboboxProps) {
   const generatedId = React.useId();
@@ -89,6 +91,7 @@ export function UniversityCombobox({
     setIsLoading(false);
     setActiveIndex(-1);
     setSearchError(false);
+    onUniversitySelect?.(option);
   }
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { submitJobAction } from "@/app/actions/jobs";
@@ -42,6 +42,7 @@ export function JobSubmissionForm({
   };
   const [state, formAction] = useActionState(submitJobAction, startingState);
   const { values, fieldErrors } = state;
+  const [selectedRegion, setSelectedRegion] = useState(values.region);
 
   return (
     <form action={formAction} className="grid gap-5 rounded-md border bg-card p-4 sm:p-5">
@@ -76,6 +77,7 @@ export function JobSubmissionForm({
             initialOptions={universities}
             placeholder="University of Minnesota"
             defaultValue={values.university}
+            onUniversitySelect={(university) => setSelectedRegion(university.region)}
             minLength={2}
             maxLength={200}
             required
@@ -189,7 +191,13 @@ export function JobSubmissionForm({
             id="region"
             name="region"
             required
-            defaultValue={values.region}
+            value={selectedRegion}
+            onChange={(event) => {
+              const region = regions.find((candidate) => candidate === event.target.value);
+              if (region) {
+                setSelectedRegion(region);
+              }
+            }}
             aria-invalid={Boolean(fieldErrors.region)}
             aria-describedby={fieldErrors.region ? "region-error" : undefined}
           >
