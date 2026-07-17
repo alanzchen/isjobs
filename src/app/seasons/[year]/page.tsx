@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  listPublicJobEditAccessForUser,
   listSavedJobFiltersForUser,
   listTrackedPublicApplicationsForUser,
   publicJobsPageSize,
@@ -262,16 +263,23 @@ async function PersonalizedJobTable({
   sortLinks: Record<JobSortKey, string>;
 }) {
   const currentUser = await getCurrentUser();
-  const trackedApplications = currentUser
-    ? await listTrackedPublicApplicationsForUser(
-        currentUser.id,
-        jobs.map((job) => job.id),
-      )
-    : [];
+  const [trackedApplications, editAccess] = currentUser
+    ? await Promise.all([
+        listTrackedPublicApplicationsForUser(
+          currentUser.id,
+          jobs.map((job) => job.id),
+        ),
+        listPublicJobEditAccessForUser(
+          currentUser.id,
+          jobs.map((job) => job.id),
+        ),
+      ])
+    : [[], []];
   return (
     <JobTable
       jobs={jobs}
       currentUser={currentUser}
+      editAccess={editAccess}
       trackedApplications={trackedApplications}
       caption={caption}
       emptyState={emptyState}

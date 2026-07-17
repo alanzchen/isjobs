@@ -22,6 +22,10 @@ import {
   type JobSort,
   type JobSortKey,
 } from "@/lib/job-sort";
+import {
+  getJobEditHref,
+  type JobEditAccess,
+} from "@/lib/job-edit-access";
 import type { PublicJobRecord } from "@/lib/public-records";
 import { cn, formatDate, titleize } from "@/lib/utils";
 
@@ -34,6 +38,7 @@ export type JobTableEmptyState = {
 type JobTableProps = {
   jobs: PublicJobRecord[];
   currentUser?: PublicUser;
+  editAccess?: readonly JobEditAccess[];
   trackedApplications?: Array<{ jobId: string; applicationId: string }>;
   showTrackerAction?: boolean;
   caption?: string;
@@ -46,6 +51,7 @@ type JobTableProps = {
 export function JobTable({
   jobs,
   currentUser,
+  editAccess = [],
   trackedApplications = [],
   showTrackerAction = true,
   caption = "Job openings",
@@ -57,6 +63,11 @@ export function JobTable({
   const trackedApplicationByJobId = new Map(
     trackedApplications.map((application) => [application.jobId, application.applicationId]),
   );
+  const editAccessByJobId = new Map(
+    editAccess.map((access) => [access.jobId, access]),
+  );
+  const hasEditActions = editAccess.length > 0;
+  const showActionColumn = showTrackerAction || hasEditActions;
 
   if (jobs.length === 0) {
     return (
@@ -88,14 +99,20 @@ export function JobTable({
         <Table data-testid="job-list" className="block xl:table xl:table-fixed">
           <caption className="sr-only">{caption}</caption>
           <colgroup className="hidden xl:table-column-group">
-            <col className={showTrackerAction ? "w-[16%]" : "w-[21%]"} />
-            <col className={showTrackerAction ? "w-[18%]" : "w-[24%]"} />
-            <col className={showTrackerAction ? "w-[9%]" : "w-[9%]"} />
-            <col className={showTrackerAction ? "w-[14%]" : "w-[13%]"} />
-            <col className={showTrackerAction ? "w-[12%]" : "w-[11%]"} />
-            <col className={showTrackerAction ? "w-[12%]" : "w-[11%]"} />
-            <col className={showTrackerAction ? "w-[10%]" : "w-[11%]"} />
-            {showTrackerAction ? <col className="w-[9%]" /> : null}
+            <col
+              className={hasEditActions ? "w-[15%]" : showActionColumn ? "w-[16%]" : "w-[21%]"}
+            />
+            <col
+              className={hasEditActions ? "w-[17%]" : showActionColumn ? "w-[18%]" : "w-[24%]"}
+            />
+            <col className={showActionColumn ? "w-[9%]" : "w-[9%]"} />
+            <col className={showActionColumn ? "w-[14%]" : "w-[13%]"} />
+            <col className={showActionColumn ? "w-[12%]" : "w-[11%]"} />
+            <col className={showActionColumn ? "w-[12%]" : "w-[11%]"} />
+            <col className={showActionColumn ? "w-[10%]" : "w-[11%]"} />
+            {showActionColumn ? (
+              <col className={hasEditActions ? "w-[11%]" : "w-[9%]"} />
+            ) : null}
           </colgroup>
           <TableHeader className="hidden xl:table-header-group">
             <TableRow>
@@ -123,14 +140,17 @@ export function JobTable({
                 sort={sort}
                 href={sortLinks?.added}
               />
-              {showTrackerAction ? (
-                <TableHead className="whitespace-nowrap text-right">Tracker</TableHead>
+              {showActionColumn ? (
+                <TableHead className="whitespace-nowrap text-right">
+                  {hasEditActions ? "Actions" : "Tracker"}
+                </TableHead>
               ) : null}
             </TableRow>
           </TableHeader>
           <TableBody className="block divide-y xl:table-row-group xl:divide-y-0">
             {jobs.map((job) => {
               const trackedApplicationId = trackedApplicationByJobId.get(job.id);
+              const jobEditAccess = editAccessByJobId.get(job.id);
               return (
                 <TableRow
                   key={job.id}
@@ -178,17 +198,34 @@ export function JobTable({
                   <ResponsiveTableCell label="Added to IS Jobs">
                     <JobDate value={job.createdAt} fallback="Not available" />
                   </ResponsiveTableCell>
-                  {showTrackerAction ? (
+                  {showActionColumn ? (
                     <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2 xl:text-right">
-                      <TrackerAction
-                        currentUser={currentUser}
-                        jobId={job.id}
-                        listingPath={listingPath}
-                        returnTo={`/jobs/${job.slug}`}
-                        trackedApplicationId={trackedApplicationId}
-                        className="w-full xl:inline-flex xl:w-auto"
-                        buttonClassName="w-full xl:w-auto"
-                      />
+                      <div className={cn(
+                        "grid gap-2 xl:flex xl:flex-wrap xl:justify-end",
+                        jobEditAccess && showTrackerAction ? "grid-cols-2" : "grid-cols-1",
+                      )}>
+                        {jobEditAccess ? (
+                          <Button asChild variant="outline" size="sm" className="w-full xl:w-auto">
+                            <Link
+                              href={getJobEditHref(jobEditAccess)}
+                              aria-label={`Edit ${job.positionName}`}
+                            >
+                              Edit
+                            </Link>
+                          </Button>
+                        ) : null}
+                        {showTrackerAction ? (
+                          <TrackerAction
+                            currentUser={currentUser}
+                            jobId={job.id}
+                            listingPath={listingPath}
+                            returnTo={`/jobs/${job.slug}`}
+                            trackedApplicationId={trackedApplicationId}
+                            className="w-full xl:inline-flex xl:w-auto"
+                            buttonClassName="w-full xl:w-auto"
+                          />
+                        ) : null}
+                      </div>
                     </TableCell>
                   ) : null}
                 </TableRow>
