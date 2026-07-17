@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 
 import { SiteHeader } from "@/components/site-header";
+import type { PublicUser } from "@/lib/db/types";
 
 const navigationState = vi.hoisted(() => ({
   pathname: "/",
@@ -15,13 +16,21 @@ vi.mock("@/components/theme-toggle", () => ({
   ThemeToggle: () => <button type="button">Toggle theme</button>,
 }));
 
+const user: PublicUser = {
+  id: "user_1",
+  name: "ISJobs Demo",
+  role: "member",
+  createdAt: "2026-05-01T00:00:00.000Z",
+  updatedAt: "2026-05-01T00:00:00.000Z",
+};
+
 describe("SiteHeader", () => {
   it("keeps desktop navigation hidden on mobile and opens a focus-managed sidebar menu", async () => {
     navigationState.pathname = "/";
     render(<SiteHeader currentSeasonSlug="2025" />);
 
     expect(screen.getByRole("navigation", { name: "Desktop" })).toHaveClass("hidden", "sm:flex");
-    expect(screen.getByRole("button", { name: "Open menu" })).toHaveClass("sm:hidden");
+    expect(screen.getByRole("button", { name: "Open menu" })).toHaveClass("h-11", "sm:hidden");
     expect(screen.queryByRole("dialog", { name: "Site menu" })).not.toBeInTheDocument();
 
     const trigger = screen.getByRole("button", { name: "Open menu" });
@@ -41,6 +50,7 @@ describe("SiteHeader", () => {
     await waitFor(() => {
       expect(within(menu).getByRole("button", { name: "Close menu" })).toHaveFocus();
     });
+    expect(within(menu).getByRole("button", { name: "Close menu" })).toHaveClass("h-11", "w-11");
     expect(screen.queryByRole("button", { name: "Close menu backdrop" })).not.toBeInTheDocument();
 
     const seasonLink = within(menu).getByRole("link", { name: "2025 Jobs" });
@@ -74,6 +84,82 @@ describe("SiteHeader", () => {
         name: "Docs",
       }),
     ).toHaveAttribute("href", "/docs");
+  });
+
+  it("puts the authenticated workspace and account actions in the mobile drawer", async () => {
+    navigationState.pathname = "/dashboard/tracker";
+    render(<SiteHeader currentSeasonSlug="2025" showModeration user={user} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+    const menu = await screen.findByRole("dialog", { name: "Site menu" });
+    expect(within(menu).getByText("ISJobs Demo")).toBeInTheDocument();
+    expect(within(menu).getByText("Member")).toBeInTheDocument();
+
+    const workspace = within(menu).getByRole("navigation", { name: "Workspace" });
+    expect(within(workspace).getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "href",
+      "/dashboard",
+    );
+    const trackerLink = within(workspace).getByRole("link", { name: "Tracker" });
+    expect(trackerLink).toHaveAttribute("aria-current", "page");
+    expect(trackerLink).toHaveClass("min-h-11");
+    expect(within(workspace).getByRole("link", { name: "Submissions" })).toHaveAttribute(
+      "href",
+      "/dashboard/submissions",
+    );
+    expect(within(workspace).getByRole("link", { name: "Account" })).toHaveAttribute(
+      "href",
+      "/dashboard/settings",
+    );
+    expect(within(workspace).getByRole("link", { name: "Moderation" })).toHaveAttribute(
+      "href",
+      "/moderation/jobs",
+    );
+    expect(within(workspace).queryByRole("link", { name: "User admin" })).not.toBeInTheDocument();
+    expect(within(workspace).getByRole("link", { name: "Post a public job" })).toHaveAttribute(
+      "href",
+      "/dashboard/jobs/new",
+    );
+
+    const site = within(menu).getByRole("navigation", { name: "Site" });
+    expect(within(site).getByRole("link", { name: "2025 Jobs" })).toHaveAttribute(
+      "href",
+      "/seasons/2025",
+    );
+    expect(within(menu).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
+    expect(within(menu).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("keeps protected workspace destinations out of a member's mobile drawer", async () => {
+    navigationState.pathname = "/dashboard";
+    render(<SiteHeader currentSeasonSlug="2025" user={user} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+    const workspace = within(await screen.findByRole("dialog", { name: "Site menu" })).getByRole(
+      "navigation",
+      { name: "Workspace" },
+    );
+    expect(within(workspace).queryByRole("link", { name: "Moderation" })).not.toBeInTheDocument();
+    expect(within(workspace).queryByRole("link", { name: "User admin" })).not.toBeInTheDocument();
+  });
+
+  it("shows user administration in the mobile drawer only to admins", async () => {
+    navigationState.pathname = "/admin/users";
+    render(<SiteHeader currentSeasonSlug="2025" user={{ ...user, role: "admin" }} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+    const workspace = within(await screen.findByRole("dialog", { name: "Site menu" })).getByRole(
+      "navigation",
+      { name: "Workspace" },
+    );
+    expect(within(workspace).getByRole("link", { name: "Moderation" })).toBeInTheDocument();
+    expect(within(workspace).getByRole("link", { name: "User admin" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("labels the current season jobs link by year", () => {

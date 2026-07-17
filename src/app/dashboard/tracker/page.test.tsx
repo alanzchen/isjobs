@@ -102,6 +102,9 @@ describe("TrackerPage", () => {
   });
 
   it("loads the selected season and its private UI preference", async () => {
+    const selectedApplication = { id: "app_1" } as never;
+    vi.mocked(listApplicationsForUser).mockResolvedValue([selectedApplication]);
+
     render(await TrackerPage({ searchParams: Promise.resolve({ season: "2025" }) }));
 
     expect(screen.getByTestId("tracker-view")).toHaveTextContent("university");
@@ -114,7 +117,7 @@ describe("TrackerPage", () => {
       offset: 0,
     });
     expect(mocks.trackerView).toHaveBeenCalledWith({
-      applications: [],
+      applications: [selectedApplication],
       initialTitlePreference: "university",
       seasonLabel: "2025-26",
       seasonSlug: "2025",
@@ -126,13 +129,23 @@ describe("TrackerPage", () => {
       selectedSeasonSlug: "2025",
       currentSeasonSlug: "2026",
     });
-    expect(screen.getByRole("link", { name: "Track public job" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Browse jobs" })).toHaveAttribute(
       "href",
       "/seasons/2025",
     );
-    expect(screen.getByRole("link", { name: "Add private job" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Add private" })).toHaveAttribute(
       "href",
       "/dashboard/jobs/new?private=true&season=2025",
+    );
+  });
+
+  it("leaves empty-tracker actions to the actionable empty state", async () => {
+    render(await TrackerPage({ searchParams: Promise.resolve({ season: "2025" }) }));
+
+    expect(screen.queryByRole("link", { name: "Browse jobs" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Add private" })).not.toBeInTheDocument();
+    expect(mocks.trackerView).toHaveBeenCalledWith(
+      expect.objectContaining({ applications: [] }),
     );
   });
 

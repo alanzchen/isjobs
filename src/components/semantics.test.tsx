@@ -26,7 +26,14 @@ describe("navigation and table semantics", () => {
       </DashboardShell>,
     );
 
+    const sidebar = screen.getByRole("complementary");
+    expect(sidebar).toHaveClass("hidden", "sm:block");
+    expect(sidebar.parentElement).toHaveClass("min-h-[calc(100dvh-3.5rem)]");
     expect(screen.getByRole("navigation", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute(
       "href",
       "/dashboard/settings",
@@ -36,6 +43,10 @@ describe("navigation and table semantics", () => {
     expect(screen.getByRole("link", { name: "Moderation" })).toHaveAttribute(
       "href",
       "/moderation/jobs",
+    );
+    expect(screen.getByRole("link", { name: "Post a public job" })).toHaveAttribute(
+      "href",
+      "/dashboard/jobs/new",
     );
   });
 

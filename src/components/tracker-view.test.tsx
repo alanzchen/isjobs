@@ -121,8 +121,12 @@ describe("TrackerView", () => {
   it("renders the lightweight table by default without loading drag and drop", () => {
     render(trackerViewElement());
 
-    expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /List\s*Table/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Display")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Main title" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Job title" })).toHaveAttribute(
       "aria-pressed",
@@ -188,9 +192,12 @@ describe("TrackerView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     await screen.findByTestId("dnd-kit-provider");
-    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    fireEvent.click(screen.getByRole("button", { name: /List\s*Table/ }));
 
-    expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /List\s*Table/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.getByRole("columnheader", { name: "Opportunity" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Deadline" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Priority:High" })).toBeInTheDocument();
@@ -204,13 +211,39 @@ describe("TrackerView", () => {
     );
     expect(within(publicCard).getByText("University of Minnesota")).toBeInTheDocument();
     expect(within(publicCard).getByText("Public database")).toBeInTheDocument();
-    expect(within(publicCard).getByText("Saved")).toBeInTheDocument();
+    expect(within(publicCard).getAllByText("Saved").length).toBeGreaterThan(0);
     expect(within(publicCard).getByText("High")).toBeInTheDocument();
     expect(within(publicCard).getByText("Oct 1, 2026")).toBeInTheDocument();
     expect(within(publicCard).getByRole("link", { name: "Public post" })).toHaveAttribute(
       "href",
       "/jobs/assistant-professor-information-systems",
     );
+
+    const mobileSummary = within(publicCard).getByTestId("tracker-mobile-summary-app_public");
+    expect(mobileSummary).toHaveClass("sm:hidden");
+    expect(within(mobileSummary).getByText("Saved")).toBeInTheDocument();
+    expect(within(mobileSummary).getByText("High priority")).toBeInTheDocument();
+    expect(within(mobileSummary).getByText("Oct 1")).toBeInTheDocument();
+    expect(mobileSummary).toHaveTextContent("Status: Saved");
+    expect(mobileSummary).toHaveTextContent("Deadline: Oct 1");
+  });
+
+  it("changes the show-first preference from the compact mobile display control", async () => {
+    const onTitlePreferenceChange = vi.fn().mockResolvedValue({ ok: true });
+    render(trackerViewElement({ onTitlePreferenceChange }));
+
+    const preferenceSelect = screen.getByLabelText("Show first");
+    expect(preferenceSelect).toHaveClass("h-11", "text-base");
+    fireEvent.change(preferenceSelect, { target: { value: "university" } });
+
+    await waitFor(() => {
+      expect(onTitlePreferenceChange).toHaveBeenCalledWith("university");
+    });
+    expect(
+      within(screen.getByTestId("tracker-table-row-app_public")).getByRole("link", {
+        name: "University of Minnesota",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("reconciles refreshed application props without remounting the board", async () => {
@@ -264,6 +297,8 @@ describe("TrackerView", () => {
     });
 
     expect(screen.getByRole("dialog", { name: "Choose final status" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rejected" })).toHaveClass("h-11");
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass("h-11");
     expect(onMoveStatus).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Rejected" }));
@@ -452,20 +487,24 @@ describe("TrackerView", () => {
     );
   });
 
-  it("names an empty tracker for the selected season in both responsive views", async () => {
+  it("renders one actionable empty state without view or display controls", () => {
     render(trackerViewElement({ applications: [] }));
 
-    expect(screen.getByText("No opportunities in your 2026-27 tracker yet.")).toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "2026-27 tracked opportunities" }))
-      .toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Board" }));
-
-    expect(await screen.findByRole("region", {
-      name: "2026-27 application tracker board",
-    })).toBeInTheDocument();
-    expect(screen.getByText("No opportunities in your 2026-27 tracker yet."))
-      .toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No applications yet" })).toBeInTheDocument();
+    expect(screen.getByText("Start with a public job or add one privately.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse public jobs" })).toHaveAttribute(
+      "href",
+      "/seasons/2026",
+    );
+    expect(screen.getByRole("link", { name: "Add private application" })).toHaveAttribute(
+      "href",
+      "/dashboard/jobs/new?private=true&season=2026",
+    );
+    expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Display")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Main title" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tracker-lane-grid")).not.toBeInTheDocument();
   });
 });
 

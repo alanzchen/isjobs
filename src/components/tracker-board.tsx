@@ -226,6 +226,7 @@ export function TrackerBoard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="h-11 text-sm sm:h-8 sm:text-xs"
                   disabled={isPending}
                   onClick={() => confirmTerminalMove(status)}
                 >
@@ -233,7 +234,13 @@ export function TrackerBoard({
                 </Button>
               ))}
               <Dialog.Close asChild>
-                <Button type="button" size="sm" variant="ghost" disabled={isPending}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-11 text-sm sm:h-8 sm:text-xs"
+                  disabled={isPending}
+                >
                   Cancel
                 </Button>
               </Dialog.Close>
@@ -251,7 +258,7 @@ export function TrackerBoard({
       <DragDropProvider onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
         <div
           aria-label={`${seasonLabel} application tracker board`}
-          className="overflow-x-auto overscroll-x-contain rounded-md pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-md pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           role="region"
           tabIndex={0}
         >
@@ -326,7 +333,7 @@ function TrackerLaneColumn({
       ref={ref}
       aria-labelledby={`tracker-lane-${lane.id}`}
       className={cn(
-        "grid min-h-[340px] content-start gap-3 rounded-md border bg-muted/25 p-3",
+        "grid min-h-[340px] snap-start content-start gap-3 rounded-md border bg-muted/25 p-3",
         (isDropTarget || hoverLaneId === lane.id) && activeApplicationId && "border-primary/50 bg-primary/5",
       )}
     >

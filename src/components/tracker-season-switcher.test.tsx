@@ -21,8 +21,10 @@ describe("TrackerSeasonSwitcher", () => {
 
     const select = screen.getByRole("combobox", { name: "Season" });
     expect(select).toHaveValue("2025");
-    expect(select).toHaveClass("w-full");
-    expect(screen.getByRole("option", { name: "2026-27 (Current)" })).toBeInTheDocument();
+    expect(select).toHaveClass("w-full", "h-11", "text-base", "sm:h-9", "sm:text-sm");
+    expect(screen.getByRole("option", { name: "2026-27 (Current)" })).toHaveTextContent(
+      "2026-27 (Current)",
+    );
     expect(screen.getByRole("option", { name: "2025-26" })).toBeInTheDocument();
   });
 

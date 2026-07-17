@@ -7,6 +7,8 @@ import { Suspense } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { ThemeProvider } from "@/components/theme-provider";
 import { getCurrentUser } from "@/lib/auth";
+import { userHasSeasonModeratorGrant } from "@/lib/db/queries";
+import { canModerateJobs } from "@/lib/domain";
 import { getPublicCurrentSeason } from "@/lib/public-data";
 import "./globals.css";
 
@@ -58,12 +60,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   );
 }
 
-async function RequestSiteHeader() {
+export async function RequestSiteHeader() {
   // Read the request cookie first so prerendering stops before any public
   // database work begins during an environment-less production build.
   const user = await getCurrentUser();
-  const currentSeason = await getPublicCurrentSeason();
-  return <SiteHeader user={user} currentSeasonSlug={currentSeason?.slug} />;
+  const currentSeasonPromise = getPublicCurrentSeason();
+  const showModeration = user
+    ? canModerateJobs(user.role) || (await userHasSeasonModeratorGrant(user.id))
+    : false;
+  const currentSeason = await currentSeasonPromise;
+  return (
+    <SiteHeader
+      user={user}
+      currentSeasonSlug={currentSeason?.slug}
+      showModeration={showModeration}
+    />
+  );
 }
 
 function StaticSiteHeaderFallback() {

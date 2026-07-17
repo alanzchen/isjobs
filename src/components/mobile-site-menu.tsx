@@ -24,6 +24,7 @@ const LazyMobileSiteMenuDialog = lazy(() =>
 export type MobileSiteMenuProps = {
   currentJobsHref: string;
   currentJobsLabel: string;
+  showModeration?: boolean;
   user?: PublicUser;
 };
 
@@ -45,7 +46,7 @@ export function MobileSiteMenu(props: MobileSiteMenuProps) {
         type="button"
         variant="outline"
         size="sm"
-        className="sm:hidden"
+        className="h-11 sm:hidden"
         aria-label="Open menu"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -55,7 +56,7 @@ export function MobileSiteMenu(props: MobileSiteMenuProps) {
         onFocus={() => void loadMobileSiteMenuDialog()}
         onPointerEnter={() => void loadMobileSiteMenuDialog()}
       >
-        <Menu className="h-4 w-4" />
+        <Menu aria-hidden="true" className="h-4 w-4" />
         Menu
       </Button>
 

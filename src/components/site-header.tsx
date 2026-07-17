@@ -11,9 +11,11 @@ import type { PublicUser } from "@/lib/db/types";
 export function SiteHeader({
   user,
   currentSeasonSlug,
+  showModeration = false,
 }: {
   user?: PublicUser;
   currentSeasonSlug?: string;
+  showModeration?: boolean;
 }) {
   const currentJobsHref = currentSeasonSlug ? `/seasons/${currentSeasonSlug}` : "/jobs";
   const currentJobsLabel = currentSeasonSlug ? `${currentSeasonSlug} Jobs` : "Jobs";
@@ -74,6 +76,7 @@ export function SiteHeader({
         <MobileSiteMenu
           currentJobsHref={currentJobsHref}
           currentJobsLabel={currentJobsLabel}
+          showModeration={showModeration}
           user={user}
         />
       </div>

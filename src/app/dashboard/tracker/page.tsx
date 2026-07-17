@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Database, Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 
 import {
@@ -65,35 +65,40 @@ export default async function TrackerPage({
   const seasonLabel = formatSeasonLabel(selectedSeason.slug);
 
   return (
-    <div className="grid gap-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold sm:text-3xl">{seasonLabel} Tracker</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+    <div className="grid gap-4 sm:gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-4 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold sm:text-3xl">
+            <span className="hidden sm:inline">{seasonLabel}</span>{" "}
+            Tracker
+          </h1>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
             Your private applications for the {seasonLabel} job market.
           </p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-[13rem_minmax(0,1fr)] sm:items-end lg:flex">
+        <div className="justify-self-end">
           <TrackerSeasonSwitcher
             seasons={seasons.map((season) => ({ slug: season.slug }))}
             selectedSeasonSlug={selectedSeason.slug}
             currentSeasonSlug={currentSeason.slug}
           />
-          <div className="grid gap-2 sm:flex sm:flex-wrap">
-            <Button asChild className="w-full sm:w-auto">
+        </div>
+        {applications.length > 0 ? (
+          <div className="col-span-2 grid grid-cols-2 gap-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:flex lg:flex-wrap">
+            <Button asChild className="h-11 w-full text-sm sm:h-9 lg:w-auto">
               <Link href={`/seasons/${selectedSeason.slug}`}>
-                <Database className="h-4 w-4" />
-                Track public job
+                <Search className="h-4 w-4" />
+                Browse jobs
               </Link>
             </Button>
-            <Button asChild variant="outline" className="w-full sm:w-auto">
+            <Button asChild variant="outline" className="h-11 w-full text-sm sm:h-9 lg:w-auto">
               <Link href={`/dashboard/jobs/new?private=true&season=${selectedSeason.slug}`}>
                 <Plus className="h-4 w-4" />
-                Add private job
+                Add private
               </Link>
             </Button>
           </div>
-        </div>
+        ) : null}
       </div>
 
       <TrackerView

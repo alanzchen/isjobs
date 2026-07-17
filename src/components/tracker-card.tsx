@@ -39,11 +39,11 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
         <div className="min-w-0">
           <Link
             href={`/dashboard/tracker/${application.id}?season=${encodeURIComponent(application.seasonSlug || seasonSlug)}`}
-            className="line-clamp-2 text-sm font-semibold leading-snug hover:underline"
+            className="line-clamp-2 text-base font-semibold leading-snug hover:underline sm:text-sm"
           >
             {primaryTitle}
           </Link>
-          <p className="mt-1 truncate text-xs text-muted-foreground">
+          <p className="mt-1 truncate text-sm text-muted-foreground sm:text-xs">
             {secondaryTitle}
           </p>
         </div>
@@ -52,7 +52,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
             ref={(element) => dragHandleRef(element)}
             type="button"
             aria-label={`Move ${primaryTitle}`}
-            className="inline-flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+            className="inline-flex h-11 w-11 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing sm:h-8 sm:w-8"
           >
             <GripVertical className="h-4 w-4" />
           </button>
@@ -89,7 +89,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
             value={application.status}
             disabled={statusDisabled}
             onChange={(event) => onStatusChange(event.currentTarget.value as ApplicationStatus)}
-            className="h-8 text-xs"
+            className="h-11 text-base sm:h-8 sm:text-xs"
           >
             {applicationStatuses.map((status) => (
               <option key={status} value={status}>

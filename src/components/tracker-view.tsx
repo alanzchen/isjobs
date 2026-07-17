@@ -1,6 +1,16 @@
 "use client";
 
-import { Columns3, TableProperties } from "lucide-react";
+import Link from "next/link";
+import {
+  BriefcaseBusiness,
+  ChevronDown,
+  Columns3,
+  List,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  TableProperties,
+} from "lucide-react";
 import { lazy, Suspense, useState, useTransition } from "react";
 
 import type {
@@ -9,8 +19,11 @@ import type {
 } from "@/app/actions/applications";
 import { TrackerTable } from "@/components/tracker-table";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import type { ApplicationRecord } from "@/lib/db/types";
 import type { ApplicationStatus, TrackerTitlePreference } from "@/lib/domain-values";
+import { cn } from "@/lib/utils";
 
 type TrackerViewMode = "board" | "table";
 
@@ -76,15 +89,57 @@ export function TrackerView({
     });
   }
 
+  if (applications.length === 0) {
+    return (
+      <section
+        aria-labelledby="empty-tracker-title"
+        className="rounded-md border bg-card px-5 py-8 text-center sm:p-10"
+      >
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-muted-foreground/50 text-muted-foreground">
+          <BriefcaseBusiness className="h-8 w-8" aria-hidden="true" />
+        </div>
+        <h2 id="empty-tracker-title" className="mt-5 text-xl font-semibold">
+          No applications yet
+        </h2>
+        <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-muted-foreground sm:text-base">
+          Start with a public job or add one privately.
+        </p>
+        <div className="mx-auto mt-6 grid max-w-sm gap-2 sm:grid-cols-2">
+          <Button asChild className="h-11 text-base sm:h-9 sm:text-sm">
+            <Link href={`/seasons/${seasonSlug}`}>
+              <Search className="h-4 w-4" />
+              Browse public jobs
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="h-11 text-base sm:h-9 sm:text-sm">
+            <Link href={`/dashboard/jobs/new?private=true&season=${seasonSlug}`}>
+              <Plus className="h-4 w-4" />
+              Add private application
+            </Link>
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <div className="grid gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="grid w-full grid-cols-2 rounded-md border bg-card p-1 sm:inline-grid sm:w-auto">
+      <div className="flex items-start justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Tracker view"
+          className="grid min-w-0 flex-1 grid-cols-2 rounded-md border bg-card p-1 sm:inline-grid sm:w-auto sm:flex-none"
+        >
           <Button
             type="button"
             size="sm"
-            variant={mode === "board" ? "default" : "ghost"}
+            variant="ghost"
             aria-pressed={mode === "board"}
+            className={cn(
+              "h-11 sm:h-8",
+              mode === "board" &&
+                "bg-muted text-foreground shadow-sm hover:bg-muted sm:bg-primary sm:text-primary-foreground sm:hover:bg-primary/90",
+            )}
             onClick={() => setMode("board")}
           >
             <Columns3 className="h-4 w-4" />
@@ -93,15 +148,50 @@ export function TrackerView({
           <Button
             type="button"
             size="sm"
-            variant={mode === "table" ? "default" : "ghost"}
+            variant="ghost"
             aria-pressed={mode === "table"}
+            className={cn(
+              "h-11 sm:h-8",
+              mode === "table" &&
+                "bg-muted text-foreground shadow-sm hover:bg-muted sm:bg-primary sm:text-primary-foreground sm:hover:bg-primary/90",
+            )}
             onClick={() => setMode("table")}
           >
-            <TableProperties className="h-4 w-4" />
-            Table
+            <List className="h-4 w-4 sm:hidden" aria-hidden="true" />
+            <TableProperties className="hidden h-4 w-4 sm:block" aria-hidden="true" />
+            <span className="sm:hidden">List</span>
+            <span className="hidden sm:inline">Table</span>
           </Button>
         </div>
-        <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-start">
+
+        <details className="group relative shrink-0 sm:hidden">
+          <summary className="flex h-11 cursor-pointer list-none items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            Display
+            <ChevronDown
+              className="h-4 w-4 transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+          <div className="absolute right-0 z-20 mt-2 w-56 rounded-md border bg-card p-3 shadow-lg">
+            <Label htmlFor="tracker-title-preference-mobile">Show first</Label>
+            <Select
+              id="tracker-title-preference-mobile"
+              value={titlePreference}
+              disabled={isTitlePreferencePending}
+              aria-busy={isTitlePreferencePending}
+              className="mt-2 h-11 text-base"
+              onChange={(event) => {
+                changeTitlePreference(event.currentTarget.value as TrackerTitlePreference);
+              }}
+            >
+              <option value="job">Job title</option>
+              <option value="university">University</option>
+            </Select>
+          </div>
+        </details>
+
+        <div className="hidden items-center gap-3 sm:flex sm:w-auto sm:justify-start">
           <span className="text-sm font-medium text-muted-foreground">Main title</span>
           <div
             role="group"

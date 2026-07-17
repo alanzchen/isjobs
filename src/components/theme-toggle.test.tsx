@@ -21,4 +21,12 @@ describe("ThemeToggle", () => {
 
     await waitFor(() => expect(setTheme).toHaveBeenCalledWith("dark"));
   });
+
+  it("can show the current theme in the mobile menu", async () => {
+    render(<ThemeToggle showCurrentTheme />);
+
+    expect(await screen.findByRole("button", { name: "Switch to dark theme" })).toHaveTextContent(
+      "Light",
+    );
+  });
 });
