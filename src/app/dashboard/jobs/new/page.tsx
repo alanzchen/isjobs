@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
 import { JobSubmissionForm } from "@/components/job-submission-form";
-import { listUniversityOptions } from "@/lib/db/queries";
+import { listSeasons, listUniversityOptions } from "@/lib/db/queries";
+import { resolveCurrentSeason } from "@/lib/seasons";
 
 export const metadata: Metadata = {
   title: "Submit a job",
@@ -15,7 +17,16 @@ export default async function NewJobPage({
 }) {
   const params = searchParams ? await searchParams : {};
   const defaultPrivate = params.private === "true";
-  const universities = await listUniversityOptions();
+  const requestedSeasonSlug = Array.isArray(params.season) ? undefined : params.season;
+  const [universities, seasons] = await Promise.all([
+    listUniversityOptions(),
+    listSeasons(),
+  ]);
+  const currentSeason = resolveCurrentSeason(seasons);
+  const trackerSeason = requestedSeasonSlug
+    ? seasons.find((season) => season.slug === requestedSeasonSlug)
+    : currentSeason;
+  if (!trackerSeason) notFound();
 
   return (
     <div className="grid gap-5">
@@ -26,7 +37,11 @@ export default async function NewJobPage({
           and duplicate URLs are rejected.
         </p>
       </div>
-      <JobSubmissionForm defaultPrivate={defaultPrivate} universities={universities} />
+      <JobSubmissionForm
+        defaultPrivate={defaultPrivate}
+        trackerSeason={{ slug: trackerSeason.slug, name: trackerSeason.name }}
+        universities={universities}
+      />
     </div>
   );
 }

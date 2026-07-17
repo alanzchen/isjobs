@@ -7,9 +7,15 @@ import postgres from "postgres";
 import { createMigrationManifest, verifyAppliedMigrations } from "./lib/migrations.mjs";
 
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const migrationCompatibilityFrontier = "0020";
+const migrationCompatibilityFrontier = "0022";
 const baselinePath = path.join(projectRoot, "src", "lib", "db", "schema.sql");
 const migrationsDirectory = path.join(projectRoot, "src", "lib", "db", "migrations");
+// Two changes briefly shipped with the 0020 filename. The production ledger records
+// job_application_url as 0020, while 0021 safely reconciles the other schema change.
+// Keep the historical file public and unchanged, but exclude it from the runnable manifest.
+const supersededMigrationFilenames = new Set([
+  "0020_saved_job_filter_tenure_tracks.sql",
+]);
 const sources = [
   {
     filename: "0001_initial.sql",
@@ -19,7 +25,9 @@ const sources = [
 
 try {
   const filenames = await readdir(migrationsDirectory);
-  for (const filename of filenames.filter((name) => name.endsWith(".sql"))) {
+  for (const filename of filenames.filter(
+    (name) => name.endsWith(".sql") && !supersededMigrationFilenames.has(name),
+  )) {
     sources.push({
       filename,
       sql: await readFile(path.join(migrationsDirectory, filename), "utf8"),

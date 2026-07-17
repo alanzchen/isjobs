@@ -19,6 +19,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
   isDragging = false,
   onStatusChange,
   statusDisabled = false,
+  seasonSlug,
   titlePreference,
 }, ref) {
   const { primaryTitle, secondaryTitle } = getApplicationDisplayTitles(
@@ -37,7 +38,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <Link
-            href={`/dashboard/tracker/${application.id}`}
+            href={`/dashboard/tracker/${application.id}?season=${encodeURIComponent(application.seasonSlug || seasonSlug)}`}
             className="line-clamp-2 text-sm font-semibold leading-snug hover:underline"
           >
             {primaryTitle}
@@ -108,5 +109,6 @@ type TrackerCardProps = {
   isDragging?: boolean;
   onStatusChange?: (status: ApplicationStatus) => void;
   statusDisabled?: boolean;
+  seasonSlug: string;
   titlePreference: TrackerTitlePreference;
 };

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Database } from "lucide-react";
+import { ArrowLeft, Database } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { ApplicationStatusForm } from "@/components/application-status-form";
@@ -13,6 +13,7 @@ import {
   listApplicationEvents,
 } from "@/lib/db/queries";
 import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
+import { formatSeasonLabel } from "@/lib/seasons";
 import { getApplicationDisplayTitles } from "@/lib/tracker-board";
 import {
   paginateTimelineEventRows,
@@ -34,11 +35,12 @@ export default async function TrackerDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, SearchParamValue>>;
+  searchParams?: Promise<Record<string, SearchParamValue>>;
 }) {
   const { id } = await params;
   const user = await requirePageUser(`/dashboard/tracker/${id}`);
-  const page = normalizeJobPage((await searchParams).page);
+  const rawSearchParams = searchParams ? await searchParams : {};
+  const page = normalizeJobPage(rawSearchParams.page);
   if (page > maximumCollectionPage) notFound();
   const hasPreviousTimelineOverlap = page > 1;
   const timelineOffset = Math.max(0, (page - 1) * timelinePageSize - 1);
@@ -65,8 +67,16 @@ export default async function TrackerDetailPage({
     application,
     titlePreference,
   );
+  const seasonSlug = application.seasonSlug;
+  const seasonLabel = formatSeasonLabel(seasonSlug);
   return (
     <div className="grid gap-5">
+      <Button asChild variant="ghost" size="sm" className="w-fit -ml-2">
+        <Link href={`/dashboard/tracker?season=${encodeURIComponent(seasonSlug)}`}>
+          <ArrowLeft className="h-4 w-4" />
+          Back to {seasonLabel} tracker
+        </Link>
+      </Button>
       <section className="rounded-md border bg-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -112,6 +122,7 @@ export default async function TrackerDetailPage({
         basePath={`/dashboard/tracker/${id}`}
         currentPage={page}
         hasNextPage={hasNextPage}
+        query={{ season: seasonSlug }}
       />
     </div>
   );

@@ -53,6 +53,8 @@ const applications: ApplicationRecord[] = [
     id: "app_public",
     userId: "user_1",
     jobId: "job_1",
+    seasonSlug: "2026",
+    seasonName: "2026-27 Job Market",
     externalTitle: "",
     externalOrganization: "",
     externalUrl: "",
@@ -74,6 +76,8 @@ const applications: ApplicationRecord[] = [
     id: "app_external",
     userId: "user_1",
     jobId: null,
+    seasonSlug: "2026",
+    seasonName: "2026-27 Job Market",
     externalTitle: "Open Rank Faculty in AI",
     externalOrganization: "Private Tech Institute",
     externalUrl: "https://example.edu/jobs/private",
@@ -96,6 +100,8 @@ function trackerViewElement(
   return (
     <TrackerView
       applications={applications}
+      seasonLabel="2026-27"
+      seasonSlug="2026"
       initialTitlePreference="job"
       onMoveStatus={successfulMove}
       onTitlePreferenceChange={successfulTitlePreferenceChange}
@@ -144,7 +150,7 @@ describe("TrackerView", () => {
     expect(screen.getByRole("heading", { name: "Interview" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Campus Visit" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Closed" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Application tracker board" })).toHaveAttribute(
+    expect(screen.getByRole("region", { name: "2026-27 application tracker board" })).toHaveAttribute(
       "tabindex",
       "0",
     );
@@ -194,7 +200,7 @@ describe("TrackerView", () => {
     const publicCard = within(trackerTable).getByTestId("tracker-table-row-app_public");
     expect(within(publicCard).getByRole("link", { name: "Assistant Professor in Information Systems" })).toHaveAttribute(
       "href",
-      "/dashboard/tracker/app_public",
+      "/dashboard/tracker/app_public?season=2026",
     );
     expect(within(publicCard).getByText("University of Minnesota")).toBeInTheDocument();
     expect(within(publicCard).getByText("Public database")).toBeInTheDocument();
@@ -310,13 +316,51 @@ describe("TrackerView", () => {
     ).toHaveValue("campus_visit");
   });
 
+  it("remounts the board so transient errors do not leak across seasons", async () => {
+    const onMoveStatus = vi.fn().mockRejectedValue(new Error("network detail"));
+    const view = render(trackerViewElement({ onMoveStatus }));
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
+
+    fireEvent.change(
+      screen.getByRole("combobox", { name: /Change status for Assistant Professor in Information Systems/i }),
+      { target: { value: "applied" } },
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Unable to update application status");
+    });
+    expect(dndKit.mountCount).toBe(1);
+
+    const priorSeasonApplications = applications.map((application, index) => ({
+      ...application,
+      id: `app_2025_${index}`,
+      seasonSlug: "2025",
+      seasonName: "2025-26 Job Market",
+    }));
+    view.rerender(
+      trackerViewElement({
+        applications: priorSeasonApplications,
+        seasonLabel: "2025-26",
+        seasonSlug: "2025",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(dndKit.mountCount).toBe(2);
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "2025-26 application tracker board" }),
+    ).toBeInTheDocument();
+  });
+
   it("hydrates a saved university-first preference without writing it again", () => {
     render(trackerViewElement({ initialTitlePreference: "university" }));
 
     const publicRow = screen.getByTestId("tracker-table-row-app_public");
     expect(
       within(publicRow).getByRole("link", { name: "University of Minnesota" }),
-    ).toHaveAttribute("href", "/dashboard/tracker/app_public");
+    ).toHaveAttribute("href", "/dashboard/tracker/app_public?season=2026");
     expect(within(publicRow).getByText("Assistant Professor in Information Systems"))
       .toBeInTheDocument();
     expect(screen.getByRole("button", { name: "University" })).toHaveAttribute(
@@ -406,6 +450,22 @@ describe("TrackerView", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("names an empty tracker for the selected season in both responsive views", async () => {
+    render(trackerViewElement({ applications: [] }));
+
+    expect(screen.getByText("No opportunities in your 2026-27 tracker yet.")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "2026-27 tracked opportunities" }))
+      .toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+
+    expect(await screen.findByRole("region", {
+      name: "2026-27 application tracker board",
+    })).toBeInTheDocument();
+    expect(screen.getByText("No opportunities in your 2026-27 tracker yet."))
+      .toBeInTheDocument();
   });
 });
 

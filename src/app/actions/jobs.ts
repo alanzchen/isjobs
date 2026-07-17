@@ -10,6 +10,7 @@ import { getCurrentUser, requireModerator, requireUser } from "@/lib/auth";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
+  getSeasonBySlug,
   insertApplication,
   insertJobSubmission,
   moderateJob,
@@ -33,14 +34,26 @@ export async function submitJobAction(
 ): Promise<JobSubmissionActionState> {
   const isPublicSubmission = formData.get("submissionMode") === "public_immediate";
   const user = isPublicSubmission ? await getCurrentUser() : await requireUser();
+  const values = readJobSubmissionValues(formData);
   const [currentSeason, university] = await Promise.all([
     getCurrentSeason(),
     findUniversityByNameOrAlias(String(formData.get("university") ?? "")),
   ]);
-  const values = readJobSubmissionValues(formData);
   const { keepPrivate, applicationUrlSameAsOriginal, ...submissionValues } = values;
+  const requestedTrackerSeasonSlug = String(formData.get("trackerSeasonSlug") ?? "").trim();
+  const trackerSeason = keepPrivate && requestedTrackerSeasonSlug
+    ? await getSeasonBySlug(requestedTrackerSeasonSlug)
+    : currentSeason;
+  if (keepPrivate && !trackerSeason) {
+    return {
+      status: "error",
+      message: "Select a valid tracker season and try again.",
+      fieldErrors: {},
+      values,
+    };
+  }
   const input = {
-    seasonId: currentSeason?.id ?? "",
+    seasonId: (keepPrivate ? trackerSeason : currentSeason)?.id ?? "",
     universityId: university?.id ?? "",
     ...submissionValues,
     applicationUrl: applicationUrlSameAsOriginal ? "" : values.applicationUrl,
@@ -80,7 +93,7 @@ export async function submitJobAction(
       });
       const savedApplication = await insertApplication(application);
       revalidatePath("/dashboard/tracker");
-      destination = `/dashboard/tracker/${savedApplication.id}`;
+      destination = `/dashboard/tracker/${savedApplication.id}?season=${encodeURIComponent(savedApplication.seasonSlug)}`;
     } else {
       const result = await createJobSubmission({
         actor: user ? { id: user.id, role: user.role } : undefined,

@@ -240,7 +240,64 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0020"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0022"');
+  });
+
+  it("assigns every private application to a season with linked-job consistency", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0022_season_trackers.sql"),
+      "utf8",
+    );
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    expect(sql).toContain("add column season_id uuid");
+    expect(sql).toContain("set season_id = jobs.season_id");
+    expect(sql).toContain("applications.created_at at time zone 'UTC'");
+    expect(sql).toContain("extract(month from applications.created_at at time zone 'UTC') < 6");
+    expect(sql).toContain("Unable to assign every application to a season");
+    expect(normalizedSql).toContain(
+      "add constraint jobs_id_season_id_unique unique (id, season_id)",
+    );
+    expect(normalizedSql).toContain(
+      "add constraint applications_season_id_fkey foreign key (season_id) references public.seasons(id) on delete restrict not valid",
+    );
+    expect(normalizedSql).toContain(
+      "foreign key (job_id, season_id) references public.jobs(id, season_id) on update cascade on delete set null (job_id) not valid",
+    );
+    expect(sql).toContain("validate constraint applications_season_id_fkey");
+    expect(sql).toContain("validate constraint applications_job_season_id_fkey");
+    expect(sql).toContain("alter column season_id set not null");
+    expect(normalizedSql).toContain(
+      "create index applications_user_season_created_idx on public.applications (user_id, season_id, created_at desc, id desc)",
+    );
+    expect(normalizedSql).toContain(
+      "create index applications_season_idx on public.applications (season_id)",
+    );
+  });
+
+  it("reconciles the saved-filter migration version collision without rewriting history", async () => {
+    const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+    const migrationsDirectory = path.join(projectRoot, "src/lib/db/migrations");
+    const [migrationRunner, reconciliationSql] = await Promise.all([
+      readFile(path.join(projectRoot, "scripts/migrate.mjs"), "utf8"),
+      readFile(
+        path.join(
+          migrationsDirectory,
+          "0021_reconcile_saved_job_filter_tenure_tracks.sql",
+        ),
+        "utf8",
+      ),
+    ]);
+
+    expect(migrationRunner).toContain('"0020_saved_job_filter_tenure_tracks.sql"');
+    expect(migrationRunner).toContain("supersededMigrationFilenames.has(name)");
+    expect(reconciliationSql).toContain("add column if not exists tenure_tracks text[]");
+    expect(reconciliationSql).toContain("where tenure_tracks is null");
+    expect(reconciliationSql).toContain("alter column tenure_tracks set not null");
   });
 
   it("adds an RLS-protected public-field job edit history", async () => {

@@ -185,6 +185,7 @@ export function JobTable({
                         jobId={job.id}
                         listingPath={listingPath}
                         returnTo={`/jobs/${job.slug}`}
+                        seasonSlug={job.seasonSlug}
                         trackedApplicationId={trackedApplicationId}
                         className="w-full xl:inline-flex xl:w-auto"
                         buttonClassName="w-full xl:w-auto"
@@ -229,6 +230,7 @@ function TrackerAction({
   jobId,
   listingPath,
   returnTo,
+  seasonSlug,
   trackedApplicationId,
   className,
   buttonClassName,
@@ -237,6 +239,7 @@ function TrackerAction({
   jobId: string;
   listingPath: string;
   returnTo: string;
+  seasonSlug: string;
   trackedApplicationId?: string;
   className?: string;
   buttonClassName?: string;
@@ -244,7 +247,11 @@ function TrackerAction({
   if (trackedApplicationId) {
     return (
       <Button asChild variant="secondary" size="sm" className={buttonClassName}>
-        <Link href={`/dashboard/tracker/${trackedApplicationId}`} aria-label="Added" title="Open tracker">
+        <Link
+          href={`/dashboard/tracker/${trackedApplicationId}?season=${encodeURIComponent(seasonSlug)}`}
+          aria-label="Added"
+          title="Open tracker"
+        >
           <CheckCircle2 className="h-4 w-4" />
           <span className="xl:sr-only 2xl:not-sr-only">Added</span>
         </Link>

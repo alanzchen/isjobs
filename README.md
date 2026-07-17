@@ -1,7 +1,8 @@
 # IS Jobs
 
-IS Jobs is a community-maintained database of academic information systems jobs, with a private
-application tracker for job seekers. It is built with the Next.js App Router and Postgres.
+IS Jobs is a community-maintained database of academic information systems jobs, with private
+season-specific application trackers for job seekers. It is built with the Next.js App Router and
+Postgres.
 
 ## Features
 
@@ -45,7 +46,7 @@ to it.
 ## Interfaces
 
 - `/jobs` — public job database
-- `/dashboard` — private tracker and account tools
+- `/dashboard` — private season trackers and account tools
 - `/docs` — API and integration documentation
 - `/openapi.json` — OpenAPI 3.1 contract
 - `/mcp` — authenticated Streamable HTTP MCP endpoint

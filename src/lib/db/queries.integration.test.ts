@@ -7,6 +7,7 @@ import {
   consumeWebAuthnChallenge,
   createSession,
   deleteApplicationForUser,
+  ensureApplicationForPublicJob,
   exchangeOAuthAuthorizationCode,
   findApiTokenByHash,
   findPasskeyCredential,
@@ -24,6 +25,7 @@ import {
   insertOAuthAuthorizationCode,
   insertOAuthClient,
   listApplicationEvents,
+  listApplicationsForUser,
   listPasskeyCredentialsForUser,
   listPublishedJobsForSeason,
   moderateJob,
@@ -257,9 +259,9 @@ integrationDescribe("database authorization and transaction integration", () => 
       `;
       await transaction`
         insert into applications (
-          id, user_id, external_title, external_organization, status, priority
+          id, user_id, season_id, external_title, external_organization, status, priority
         )
-        values (${applicationId}, ${actorId}, 'Integration application', 'Integration University', 'saved', 'medium')
+        values (${applicationId}, ${actorId}, ${matchingSeasonId}, 'Integration application', 'Integration University', 'saved', 'medium')
       `;
     });
   });
@@ -1157,6 +1159,7 @@ integrationDescribe("database authorization and transaction integration", () => 
     const created = await insertApplication({
       id: `app_${runId.slice(0, 8)}`,
       userId: actorId,
+      seasonId: matchingSeasonId,
       externalTitle: "External integration role",
       externalOrganization: "Integration Organization",
       externalUrl: "https://example.test/integration-role",
@@ -1166,6 +1169,31 @@ integrationDescribe("database authorization and transaction integration", () => 
       notes: "Initial note",
       auditAction: "application.created",
     });
+    expect(created).toMatchObject({
+      seasonSlug: matchingSeasonSlug,
+      seasonName: `${matchingSeasonSlug}-${String(firstIntegrationSeasonYear + 1).slice(-2)} Job Market`,
+    });
+
+    const otherSeasonApplication = await insertApplication({
+      id: `app_other_${runId.slice(0, 8)}`,
+      userId: actorId,
+      seasonId: otherSeasonId,
+      externalTitle: "Other season integration role",
+      externalOrganization: "Integration Organization",
+      externalUrl: "https://example.test/other-season-integration-role",
+      status: "saved",
+      priority: "medium",
+      deadline: "",
+      notes: "",
+      auditAction: "application.created",
+    });
+    const matchingSeasonApplications = await listApplicationsForUser(actorId, {
+      seasonSlug: matchingSeasonSlug,
+    });
+    expect(matchingSeasonApplications.map((application) => application.id)).toContain(created.id);
+    expect(matchingSeasonApplications.map((application) => application.id)).not.toContain(
+      otherSeasonApplication.id,
+    );
 
     await expect(
       updateApplicationForUser({
@@ -1187,10 +1215,46 @@ integrationDescribe("database authorization and transaction integration", () => 
     await expect(deleteApplicationForUser(created.id, actorId)).resolves.toMatchObject({
       id: created.id,
     });
+    await expect(
+      deleteApplicationForUser(otherSeasonApplication.id, actorId),
+    ).resolves.toMatchObject({ id: otherSeasonApplication.id });
     const [remaining] = await sql`
       select count(*)::integer as count from applications where id = ${created.id}
     `;
     expect(remaining.count).toBe(0);
+  });
+
+  it("derives a public application season while holding the job row stable", async () => {
+    const created = await ensureApplicationForPublicJob({
+      id: `app_public_${runId.slice(0, 8)}`,
+      userId: actorId,
+      jobId: historyJobId,
+      externalTitle: "",
+      externalOrganization: "",
+      externalUrl: "",
+      status: "saved",
+      priority: "medium",
+      deadline: "",
+      notes: "",
+      auditAction: "application.created",
+    });
+
+    expect(created).toMatchObject({
+      jobId: historyJobId,
+      seasonSlug: editedHistorySeasonSlug,
+    });
+    const [stored] = await sql`
+      select applications.season_id, jobs.season_id as job_season_id
+      from applications
+      join jobs on jobs.id = applications.job_id
+      where applications.id = ${created.id}
+    `;
+    expect(String(stored.season_id)).toBe(historySeasonId);
+    expect(String(stored.job_season_id)).toBe(historySeasonId);
+
+    await expect(deleteApplicationForUser(created.id, actorId)).resolves.toMatchObject({
+      id: created.id,
+    });
   });
 
   it("atomically exchanges, rotates, and replay-revokes an OAuth token family", async () => {

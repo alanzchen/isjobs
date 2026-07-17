@@ -94,6 +94,7 @@ describe("IS Jobs MCP server", () => {
   it("advertises the complete tool set and overview resource", async () => {
     const { client } = await connectClient();
 
+    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.6.0" });
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual([
       "search_jobs",
@@ -121,6 +122,10 @@ describe("IS Jobs MCP server", () => {
       properties: {
         limit: expect.objectContaining({ maximum: 200 }),
         offset: expect.objectContaining({ maximum: 10000 }),
+        seasonSlug: expect.objectContaining({
+          pattern: "^\\d{4}$",
+          description: expect.stringContaining("four-digit season"),
+        }),
       },
     });
     expect(trackerListSchema?.properties?.limit).not.toHaveProperty("default");
@@ -128,6 +133,9 @@ describe("IS Jobs MCP server", () => {
     const getJobTool = tools.tools.find((tool) => tool.name === "get_job");
     const submitJobTool = tools.tools.find((tool) => tool.name === "submit_job");
     const updateJobTool = tools.tools.find((tool) => tool.name === "update_job");
+    const createTrackerTool = tools.tools.find(
+      (tool) => tool.name === "create_tracker_application",
+    );
     expect(getJobTool?.description).toContain("best-known original posting date");
     expect(submitJobTool?.description).toContain("best-known original posting date");
     expect(submitJobTool?.description).toContain(
@@ -175,6 +183,12 @@ describe("IS Jobs MCP server", () => {
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
+    });
+    expect(createTrackerTool?.description).toContain("season");
+    expect(createTrackerTool?.inputSchema).toMatchObject({
+      properties: {
+        seasonSlug: expect.objectContaining({ pattern: "^\\d{4}$" }),
+      },
     });
 
     const resources = await client.listResources();
@@ -237,6 +251,7 @@ describe("IS Jobs MCP server", () => {
         externalTitle: "External role",
         externalOrganization: "Example University",
         externalUrl: "https://example.edu/external",
+        seasonSlug: "2026",
         status: "saved",
         priority: "medium",
         deadline: "",
@@ -296,7 +311,7 @@ describe("IS Jobs MCP server", () => {
     expect(getTrackerApplication).toHaveBeenCalledWith(user.id, applicationId);
     expect(createTrackerApplication).toHaveBeenCalledWith(
       user,
-      expect.objectContaining({ externalTitle: "External role" }),
+      expect.objectContaining({ externalTitle: "External role", seasonSlug: "2026" }),
     );
     expect(updateTrackerApplication).toHaveBeenCalledWith(user, applicationId, {
       status: "applied",
@@ -564,7 +579,7 @@ describe("IS Jobs MCP server", () => {
 
     const trackerResult = await client.callTool({
       name: "list_tracker",
-      arguments: { offset: 25 },
+      arguments: { seasonSlug: "2026", offset: 25 },
     });
     const eventResult = await client.callTool({
       name: "list_tracker_events",
@@ -572,6 +587,7 @@ describe("IS Jobs MCP server", () => {
     });
 
     expect(listTrackerApplications).toHaveBeenCalledWith(user.id, {
+      seasonSlug: "2026",
       limit: 50,
       offset: 25,
     });
@@ -585,6 +601,24 @@ describe("IS Jobs MCP server", () => {
     expect(eventResult.structuredContent).toEqual({
       result: { events, count: 1, limit: 10, offset: 0 },
     });
+  });
+
+  it("rejects a noncanonical tracker season before service work", async () => {
+    const { client } = await connectClient();
+
+    const result = await client.callTool({
+      name: "list_tracker",
+      arguments: { seasonSlug: "2026-27" },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContainEqual(
+      expect.objectContaining({
+        type: "text",
+        text: expect.stringContaining("Input validation error"),
+      }),
+    );
+    expect(listTrackerApplications).not.toHaveBeenCalled();
   });
 
   it("returns safe tool errors without leaking unexpected service details", async () => {

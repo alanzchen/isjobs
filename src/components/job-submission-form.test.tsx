@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { JobSubmissionForm } from "@/components/job-submission-form";
@@ -41,6 +41,43 @@ const errorState: JobSubmissionActionState = {
 };
 
 describe("JobSubmissionForm", () => {
+  it("posts and explains the selected season for a private tracker entry", () => {
+    const { container } = render(
+      <JobSubmissionForm
+        defaultPrivate
+        trackerSeason={{ slug: "2025", name: "2025-26 Job Market" }}
+      />,
+    );
+
+    expect(container.querySelector("input[name='trackerSeasonSlug']")).toHaveValue("2025");
+    expect(screen.getByText("Private tracker season")).toBeInTheDocument();
+    expect(screen.getByText("2025-26 Job Market")).toBeInTheDocument();
+    expect(screen.getByText(/saved only to this season's private tracker/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Keep private/)).toBeChecked();
+  });
+
+  it("keeps the private tracker season notice in sync with the live visibility choice", () => {
+    render(
+      <JobSubmissionForm
+        trackerSeason={{ slug: "2025", name: "2025-26 Job Market" }}
+      />,
+    );
+
+    const keepPrivate = screen.getByLabelText(/Keep private/);
+    expect(keepPrivate).not.toBeChecked();
+    expect(screen.queryByText("Private tracker season")).not.toBeInTheDocument();
+
+    fireEvent.click(keepPrivate);
+
+    expect(keepPrivate).toBeChecked();
+    expect(screen.getByRole("status")).toHaveTextContent("2025-26 Job Market");
+
+    fireEvent.click(keepPrivate);
+
+    expect(keepPrivate).not.toBeChecked();
+    expect(screen.queryByText("Private tracker season")).not.toBeInTheDocument();
+  });
+
   it("shows immediate public mode and sign-in-gated private tracking to guests", () => {
     render(<JobSubmissionForm publicSubmission signedIn={false} />);
 

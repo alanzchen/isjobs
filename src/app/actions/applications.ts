@@ -39,7 +39,9 @@ const applicationStatusUpdateSchema = z.object({
 export async function trackPublicJobAction(formData: FormData): Promise<void> {
   const savedApplication = await trackPublicJob(formData);
   revalidatePath("/dashboard/tracker");
-  redirect(`/dashboard/tracker/${savedApplication.id}`);
+  redirect(
+    `/dashboard/tracker/${savedApplication.id}?season=${encodeURIComponent(savedApplication.seasonSlug)}`,
+  );
 }
 
 export async function trackPublicJobFromListingAction(formData: FormData): Promise<void> {

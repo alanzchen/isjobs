@@ -5,6 +5,8 @@ import {
   deleteApplicationForUser,
   ensureApplicationForPublicJob,
   getApplicationForUser,
+  getCurrentSeason,
+  getSeasonBySlug,
   insertApplication,
   insertApplicationEventForUser,
   listOwnedApplicationEvents,
@@ -60,7 +62,27 @@ export async function createTrackerApplication(
 ): Promise<TrackerApplicationRecord> {
   try {
     const parsed = trackerApplicationCreateSchema.parse(input);
-    const draft = createApplicationDraft({ actor: { id: actor.id, role: actor.role }, input: parsed });
+    const { seasonSlug, ...applicationInput } = parsed;
+    const season = parsed.jobId
+      ? undefined
+      : seasonSlug
+        ? await getSeasonBySlug(seasonSlug)
+        : await getCurrentSeason();
+    if (!parsed.jobId && !season) {
+      throw new ApiError(
+        422,
+        "validation_error",
+        seasonSlug
+          ? "The requested tracker season is unavailable."
+          : "No current tracker season is available.",
+      );
+    }
+    const draft = createApplicationDraft({
+      actor: { id: actor.id, role: actor.role },
+      input: season
+        ? { ...applicationInput, seasonId: season.id }
+        : applicationInput,
+    });
     const saved = draft.jobId
       ? await ensureApplicationForPublicJob(draft, { rejectExisting: true })
       : await insertApplication(draft);
@@ -75,6 +97,13 @@ export async function createTrackerApplication(
     if (error instanceof Error) {
       if (error.message === "Public job not found") {
         throw notFoundError("Public job");
+      }
+      if (error.message === "Public job has no season") {
+        throw new ApiError(
+          422,
+          "validation_error",
+          "The public job is not assigned to a tracker season.",
+        );
       }
       if (error.message === "Track either a public job or an external opportunity title") {
         throw new ApiError(422, "validation_error", error.message);

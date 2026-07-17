@@ -29,11 +29,15 @@ type UpdateTrackerTitlePreference = (
 
 export function TrackerView({
   applications,
+  seasonLabel,
+  seasonSlug,
   initialTitlePreference,
   onMoveStatus,
   onTitlePreferenceChange,
 }: {
   applications: ApplicationRecord[];
+  seasonLabel: string;
+  seasonSlug: string;
   initialTitlePreference: TrackerTitlePreference;
   onMoveStatus: MoveApplicationStatus;
   onTitlePreferenceChange: UpdateTrackerTitlePreference;
@@ -147,13 +151,21 @@ export function TrackerView({
           )}
         >
           <LazyTrackerBoard
+            key={seasonSlug}
             applications={applications}
             onMoveStatus={onMoveStatus}
+            seasonLabel={seasonLabel}
+            seasonSlug={seasonSlug}
             titlePreference={titlePreference}
           />
         </Suspense>
       ) : (
-        <TrackerTable applications={applications} titlePreference={titlePreference} />
+        <TrackerTable
+          applications={applications}
+          seasonLabel={seasonLabel}
+          seasonSlug={seasonSlug}
+          titlePreference={titlePreference}
+        />
       )}
     </div>
   );

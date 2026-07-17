@@ -162,9 +162,11 @@ describe("application tracker workflow", () => {
   });
 
   it("creates private applications scoped to the current user", () => {
+    const seasonId = "550e8400-e29b-41d4-a716-446655440100";
     const result = createApplicationDraft({
       actor: { id: "user_1", role: "member" },
       input: {
+        seasonId,
         jobId: "550e8400-e29b-41d4-a716-446655440000",
         status: "saved",
         priority: "medium",
@@ -174,14 +176,17 @@ describe("application tracker workflow", () => {
     });
 
     expect(result.userId).toBe("user_1");
+    expect(result.seasonId).toBe(seasonId);
     expect(result.status).toBe("saved");
     expect(result.auditAction).toBe("application.created");
   });
 
   it("creates a private tracker record from the submit job form fields", () => {
+    const seasonId = "550e8400-e29b-41d4-a716-446655440100";
     const result = createPrivateJobApplicationDraft({
       actor: { id: "user_1", role: "member" },
       input: {
+        seasonId,
         positionName: "Assistant Professor in Responsible AI",
         university: "Private Tech Institute",
         schoolDepartment: "Information Systems",
@@ -196,6 +201,7 @@ describe("application tracker workflow", () => {
     });
 
     expect(result.userId).toBe("user_1");
+    expect(result.seasonId).toBe(seasonId);
     expect(result.externalTitle).toBe("Assistant Professor in Responsible AI");
     expect(result.externalOrganization).toBe("Private Tech Institute");
     expect(result.externalUrl).toBe("https://apply.example.edu/jobs/private");
@@ -218,5 +224,14 @@ describe("application tracker workflow", () => {
         },
       }),
     ).toThrow("Track either a public job or an external opportunity title");
+  });
+
+  it("requires an internal season for an external opportunity", () => {
+    expect(() =>
+      createApplicationDraft({
+        actor: { id: "user_1", role: "member" },
+        input: { externalTitle: "External role" },
+      }),
+    ).toThrow("A tracker season is required for an external opportunity");
   });
 });

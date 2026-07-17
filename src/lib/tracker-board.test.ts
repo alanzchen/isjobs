@@ -92,6 +92,8 @@ function makeApplication(overrides: Partial<ApplicationRecord> = {}): Applicatio
     id: "application_1",
     userId: "user_1",
     jobId: "job_1",
+    seasonSlug: "2026",
+    seasonName: "2026-27 Job Market",
     externalTitle: "",
     externalOrganization: "",
     externalUrl: "",

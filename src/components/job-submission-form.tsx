@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { submitJobAction } from "@/app/actions/jobs";
@@ -26,12 +26,14 @@ export function JobSubmissionForm({
   initialState,
   publicSubmission = false,
   signedIn = true,
+  trackerSeason,
 }: {
   defaultPrivate?: boolean;
   universities?: UniversityOption[];
   initialState?: JobSubmissionActionState;
   publicSubmission?: boolean;
   signedIn?: boolean;
+  trackerSeason?: { slug: string; name: string };
 }) {
   const startingState = initialState ?? {
     ...initialJobSubmissionActionState,
@@ -42,15 +44,33 @@ export function JobSubmissionForm({
   };
   const [state, formAction] = useActionState(submitJobAction, startingState);
   const { values, fieldErrors } = state;
+  const [keepPrivateSelected, setKeepPrivateSelected] = useState(values.keepPrivate);
 
   return (
     <form action={formAction} className="grid gap-5 rounded-md border bg-card p-4 sm:p-5">
+      <input type="hidden" name="trackerSeasonSlug" value={trackerSeason?.slug ?? ""} />
       {publicSubmission ? (
         <input type="hidden" name="submissionMode" value="public_immediate" />
       ) : null}
       {state.message ? (
         <div role="alert" aria-live="polite" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           {state.message}
+        </div>
+      ) : null}
+
+      {keepPrivateSelected && trackerSeason ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-md border bg-muted/20 px-3 py-3 sm:px-4"
+        >
+          <p className="text-xs font-semibold uppercase text-muted-foreground">
+            Private tracker season
+          </p>
+          <p className="mt-1 text-sm font-medium">{trackerSeason.name}</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            This job will be saved only to this season&apos;s private tracker.
+          </p>
         </div>
       ) : null}
 
@@ -253,6 +273,7 @@ export function JobSubmissionForm({
               defaultChecked={values.keepPrivate}
               disabled={!signedIn}
               fullWidth={publicSubmission && !signedIn}
+              onCheckedChange={setKeepPrivateSelected}
             />
           </div>
         </fieldset>
@@ -310,6 +331,7 @@ function OptionCheckbox({
   defaultChecked,
   disabled = false,
   fullWidth = false,
+  onCheckedChange,
 }: {
   id: string;
   name: string;
@@ -318,6 +340,7 @@ function OptionCheckbox({
   defaultChecked?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
 }) {
   return (
     <label
@@ -335,6 +358,7 @@ function OptionCheckbox({
             value="true"
             defaultChecked={defaultChecked}
             disabled={disabled}
+            onChange={(event) => onCheckedChange?.(event.currentTarget.checked)}
             className="mt-0.5 h-4 w-4 shrink-0"
           />
           <span className="min-w-0 flex-1">
