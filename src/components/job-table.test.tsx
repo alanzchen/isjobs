@@ -139,6 +139,53 @@ describe("JobTable", () => {
     });
   });
 
+  it("keeps Track and full date copy clear at compact desktop widths", () => {
+    render(<JobTable jobs={jobs} />);
+
+    const table = screen.getByTestId("job-list");
+    const columnPercentages = Array.from(table.querySelectorAll("col"), (column) =>
+      Number(column.className.match(/w-\[(\d+)%\]/)?.[1]),
+    );
+
+    expect(table).not.toHaveClass("xl:min-w-[1280px]");
+    expect(Array.from(table.querySelectorAll("col"), (column) => column.className)).toEqual([
+      "w-[16%]",
+      "w-[18%]",
+      "w-[9%]",
+      "w-[14%]",
+      "w-[12%]",
+      "w-[12%]",
+      "w-[10%]",
+      "w-[9%]",
+    ]);
+    expect(columnPercentages.reduce((total, width) => total + width, 0)).toBe(100);
+
+    const compactDesktopTableWidth = 1091;
+    const horizontalCellPadding = 24;
+    const [deadlineWidth, postedWidth] = columnPercentages
+      .slice(4, 6)
+      .map((width) => (compactDesktopTableWidth * width) / 100 - horizontalCellPadding);
+    expect(deadlineWidth).toBeGreaterThan(100);
+    expect(postedWidth).toBeGreaterThan(100);
+  });
+
+  it("rebalances desktop columns when tracker actions are hidden", () => {
+    render(<JobTable jobs={jobs} showTrackerAction={false} />);
+
+    const table = screen.getByTestId("job-list");
+    expect(table).not.toHaveClass("xl:min-w-[1280px]");
+    expect(Array.from(table.querySelectorAll("col"), (column) => column.className)).toEqual([
+      "w-[21%]",
+      "w-[24%]",
+      "w-[9%]",
+      "w-[13%]",
+      "w-[11%]",
+      "w-[11%]",
+      "w-[11%]",
+    ]);
+    expect(screen.queryByRole("columnheader", { name: "Tracker" })).not.toBeInTheDocument();
+  });
+
   it("exposes responsive date-sort controls and sortable desktop headers", () => {
     const sortLinks = {
       deadline: "/seasons/2026?sort=deadline&direction=desc",

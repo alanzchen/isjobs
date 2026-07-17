@@ -79,6 +79,54 @@ describe("JobSubmissionForm", () => {
     expect(institutionRow).toHaveClass("items-start");
   });
 
+  it("marks Type as required without changing the fieldset's accessible name", () => {
+    const { container } = render(<JobSubmissionForm />);
+
+    expect(screen.getByRole("group", { name: "Type" })).toBeInTheDocument();
+    const requiredMarker = container.querySelector("legend span[aria-hidden='true']");
+    expect(requiredMarker).toHaveTextContent("*");
+    expect(requiredMarker).toHaveClass("text-destructive");
+  });
+
+  it("keeps Field required markers decorative while preserving native constraints", () => {
+    const { container } = render(<JobSubmissionForm />);
+
+    const requiredFields = [
+      screen.getByRole("textbox", { name: "Position name" }),
+      screen.getByRole("combobox", { name: "University" }),
+      screen.getByRole("combobox", { name: "Tenure track" }),
+      screen.getByRole("combobox", { name: "Region" }),
+    ];
+
+    for (const field of requiredFields) {
+      expect(field).toBeRequired();
+    }
+
+    for (const field of requiredFields) {
+      const marker = container.querySelector(
+        `label[for='${field.id}'] span[aria-hidden='true']`,
+      );
+      expect(marker).toHaveTextContent("*");
+      expect(marker).toHaveClass("text-destructive");
+    }
+  });
+
+  it("top-aligns metadata fields when job-posted guidance wraps", () => {
+    render(<JobSubmissionForm />);
+
+    const metadataRow = screen.getByLabelText(/Tenure track/).closest(".grid.items-start");
+    expect(metadataRow).toHaveClass("items-start", "lg:grid-cols-4");
+  });
+
+  it("stretches submission option cards to equal grid-row height", () => {
+    render(<JobSubmissionForm publicSubmission signedIn />);
+
+    for (const option of [/Submit anonymously/, /Keep private/]) {
+      const label = screen.getByLabelText(option).closest("label");
+      expect(label?.firstElementChild).toHaveClass("h-full");
+    }
+  });
+
   it("renders recoverable field errors and preserves safe values", () => {
     render(<JobSubmissionForm initialState={errorState} />);
 

@@ -115,7 +115,9 @@ export function JobSubmissionForm({
         aria-invalid={Boolean(fieldErrors.type)}
         aria-describedby={fieldErrors.type ? "type-error" : undefined}
       >
-        <legend className="text-sm font-medium">Type</legend>
+        <legend className="text-sm font-medium">
+          Type <span aria-hidden="true" className="text-destructive">*</span>
+        </legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {jobTypes.map((type) => (
             <label key={type} className="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
@@ -133,7 +135,7 @@ export function JobSubmissionForm({
         <FieldError id="type-error" message={fieldErrors.type} />
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Tenure track" htmlFor="tenureTrack" required error={fieldErrors.tenureTrack}>
           <Select
             id="tenureTrack"
@@ -291,7 +293,7 @@ function SubmissionOptionCard({
 }) {
   return (
     <div
-      className={`min-w-0 rounded-md border bg-background px-3 py-3 ${
+      className={`h-full min-w-0 rounded-md border bg-background px-3 py-3 ${
         disabled ? "border-dashed bg-muted/30" : ""
       } ${fullWidth ? "sm:col-span-2" : ""}`}
     >
@@ -366,7 +368,12 @@ function Field({
   return (
     <div className="grid gap-2">
       <Label htmlFor={htmlFor}>
-        {label} {required ? <span className="text-destructive">*</span> : null}
+        {label}{" "}
+        {required ? (
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        ) : null}
       </Label>
       {children}
       <FieldError id={`${htmlFor}-error`} message={error} />
