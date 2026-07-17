@@ -11,10 +11,12 @@ const migrationCompatibilityFrontier = "0022";
 const baselinePath = path.join(projectRoot, "src", "lib", "db", "schema.sql");
 const migrationsDirectory = path.join(projectRoot, "src", "lib", "db", "migrations");
 // Two changes briefly shipped with the 0020 filename. The production ledger records
-// job_application_url as 0020, while 0021 safely reconciles the other schema change.
-// Keep the historical file public and unchanged, but exclude it from the runnable manifest.
+// job_application_url as 0020 and the exact saved-filter SQL as 0021. Keep the original
+// colliding file and the earlier reconciliation artifact public and unchanged; the
+// canonical 0021 copy preserves the checksum that was actually applied.
 const supersededMigrationFilenames = new Set([
   "0020_saved_job_filter_tenure_tracks.sql",
+  "0021_reconcile_saved_job_filter_tenure_tracks.sql",
 ]);
 const sources = [
   {

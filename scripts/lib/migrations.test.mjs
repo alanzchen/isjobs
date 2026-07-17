@@ -279,11 +279,25 @@ describe("migration manifest", () => {
     );
   });
 
-  it("reconciles the saved-filter migration version collision without rewriting history", async () => {
+  it("reconciles the saved-filter migration version collision without rewriting applied SQL", async () => {
     const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
     const migrationsDirectory = path.join(projectRoot, "src/lib/db/migrations");
-    const [migrationRunner, reconciliationSql] = await Promise.all([
+    const [migrationRunner, historicalSql, canonicalSql, reconciliationSql] = await Promise.all([
       readFile(path.join(projectRoot, "scripts/migrate.mjs"), "utf8"),
+      readFile(
+        path.join(
+          migrationsDirectory,
+          "0020_saved_job_filter_tenure_tracks.sql",
+        ),
+        "utf8",
+      ),
+      readFile(
+        path.join(
+          migrationsDirectory,
+          "0021_saved_job_filter_tenure_tracks.sql",
+        ),
+        "utf8",
+      ),
       readFile(
         path.join(
           migrationsDirectory,
@@ -294,7 +308,25 @@ describe("migration manifest", () => {
     ]);
 
     expect(migrationRunner).toContain('"0020_saved_job_filter_tenure_tracks.sql"');
+    expect(migrationRunner).toContain('"0021_reconcile_saved_job_filter_tenure_tracks.sql"');
     expect(migrationRunner).toContain("supersededMigrationFilenames.has(name)");
+    expect(canonicalSql).toBe(historicalSql);
+    expect(migrationChecksum(canonicalSql)).toBe(
+      "14bb5b16b49aa06cb161927ece543ba7112752d53c3c6453534d38faa5f80daf",
+    );
+    expect(
+      createMigrationManifest([
+        {
+          filename: "0021_saved_job_filter_tenure_tracks.sql",
+          sql: canonicalSql,
+        },
+      ]),
+    ).toEqual([
+      expect.objectContaining({
+        version: "0021",
+        name: "saved_job_filter_tenure_tracks",
+      }),
+    ]);
     expect(reconciliationSql).toContain("add column if not exists tenure_tracks text[]");
     expect(reconciliationSql).toContain("where tenure_tracks is null");
     expect(reconciliationSql).toContain("alter column tenure_tracks set not null");
