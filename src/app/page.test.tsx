@@ -31,6 +31,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/lib/db/queries", () => ({
+  listPublicJobEditAccessForUser: vi.fn(async () => []),
   listTrackedPublicApplicationsForUser: vi.fn(async () => []),
 }));
 

@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { trackPublicJobAction } from "@/app/actions/applications";
+import { PersonalizedJobEditButton } from "@/components/job-edit-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
@@ -80,6 +81,9 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
             ) : null}
           </div>
           <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
+            <Suspense fallback={null}>
+              <PersonalizedJobEditButton jobId={job.id} />
+            </Suspense>
             <Suspense fallback={<JobTrackerButtonFallback />}>
               <PersonalizedJobTrackerButton
                 jobId={job.id}

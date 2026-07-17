@@ -60,6 +60,7 @@ import type {
   WebAuthnChallengeRecord,
 } from "@/lib/db/types";
 import { filterPublishedJobs, type PublicJobFilters } from "@/lib/job-records";
+import type { JobEditAccess } from "@/lib/job-edit-access";
 import {
   privateJobsDefaultSort,
   publicJobsDefaultSort,
@@ -2915,6 +2916,63 @@ export async function listTrackedPublicApplicationsForUser(
     jobId: String(row.job_id),
     applicationId: String(row.id),
   }));
+}
+
+export async function listPublicJobEditAccessForUser(
+  userId: string,
+  jobIds: readonly string[],
+): Promise<JobEditAccess[]> {
+  if (!hasDatabaseUrl()) {
+    shouldUseSampleData();
+    return [];
+  }
+
+  const uniqueJobIds = [...new Set(jobIds)];
+  if (uniqueJobIds.length === 0) {
+    return [];
+  }
+
+  const rows = await getSql()`
+    with active_actor as materialized (
+      select users.id, users.role
+      from users
+      where users.id = ${userId}
+        and users.suspended_at is null
+    )
+    select
+      jobs.id as job_id,
+      case
+        when actor.role in ('moderator', 'admin')
+          or exists (
+            select 1
+            from season_moderators
+            where season_moderators.user_id = actor.id
+              and season_moderators.season_id = jobs.season_id
+          )
+          then 'moderation'
+        else 'submission'
+      end as edit_mode
+    from jobs
+    cross join active_actor as actor
+    where jobs.id = any(${uniqueJobIds}::uuid[])
+      and jobs.status = 'published'
+      and (
+        actor.role in ('moderator', 'admin')
+        or jobs.submitted_by = actor.id
+        or exists (
+          select 1
+          from season_moderators
+          where season_moderators.user_id = actor.id
+            and season_moderators.season_id = jobs.season_id
+        )
+      )
+  `;
+  return rows.flatMap((row): JobEditAccess[] => {
+    const mode: unknown = row.edit_mode;
+    return mode === "submission" || mode === "moderation"
+      ? [{ jobId: String(row.job_id), mode }]
+      : [];
+  });
 }
 
 export async function listApplicationsForUser(

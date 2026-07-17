@@ -2129,6 +2129,39 @@ describe("db queries", () => {
     expect(db.calls[0].values).toContainEqual(jobIds);
   });
 
+  it("returns role-aware edit modes for editable public jobs", async () => {
+    const ownedJobId = "550e8400-e29b-41d4-a716-446655440002";
+    const moderatedJobId = "550e8400-e29b-41d4-a716-446655440003";
+    db.rowQueue = [[
+      { job_id: ownedJobId, edit_mode: "submission" },
+      { job_id: moderatedJobId, edit_mode: "moderation" },
+    ]];
+    const { listPublicJobEditAccessForUser } = await import("@/lib/db/queries");
+
+    await expect(
+      listPublicJobEditAccessForUser("user_1", [ownedJobId, moderatedJobId, ownedJobId]),
+    ).resolves.toEqual([
+      { jobId: ownedJobId, mode: "submission" },
+      { jobId: moderatedJobId, mode: "moderation" },
+    ]);
+
+    expect(db.calls[0].query).toContain("users.suspended_at is null");
+    expect(db.calls[0].query).toContain("actor.role in ('moderator', 'admin')");
+    expect(db.calls[0].query).toContain("jobs.submitted_by = actor.id");
+    expect(db.calls[0].query).toContain("from season_moderators");
+    expect(db.calls[0].query).toContain("jobs.status = 'published'");
+    expect(db.calls[0].query).toContain("jobs.id = any");
+    expect(db.calls[0].values).toContain("user_1");
+    expect(db.calls[0].values).toContainEqual([ownedJobId, moderatedJobId]);
+  });
+
+  it("skips the edit-access query when there are no visible jobs", async () => {
+    const { listPublicJobEditAccessForUser } = await import("@/lib/db/queries");
+
+    await expect(listPublicJobEditAccessForUser("user_1", [])).resolves.toEqual([]);
+    expect(db.calls).toHaveLength(0);
+  });
+
   it("distinguishes an empty owned timeline from a missing application in one query", async () => {
     db.rowQueue = [[{ id: null, owner_application_id: "app_1" }], []];
     const { listOwnedApplicationEvents } = await import("@/lib/db/queries");

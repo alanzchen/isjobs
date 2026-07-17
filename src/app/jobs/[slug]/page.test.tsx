@@ -1,13 +1,20 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   generateMetadata,
   JobDetailPageContent,
   JobTrackerButton,
 } from "@/app/jobs/[slug]/page";
+import { PersonalizedJobEditButton } from "@/components/job-edit-button";
 import { getPublicPublishedJobBySlug } from "@/lib/public-data";
 import type { PublicJobDetailRecord } from "@/lib/public-records";
+
+const mocks = vi.hoisted(() => ({
+  getApplicationForPublicJob: vi.fn(),
+  getCurrentUser: vi.fn(),
+  listPublicJobEditAccessForUser: vi.fn(),
+}));
 
 vi.mock("@/app/actions/applications", () => ({
   trackPublicJobAction: vi.fn(),
@@ -22,7 +29,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 
 vi.mock("@/lib/auth", () => ({
-  getCurrentUser: vi.fn(async () => undefined),
+  getCurrentUser: mocks.getCurrentUser,
 }));
 
 const job: PublicJobDetailRecord = {
@@ -70,7 +77,8 @@ const job: PublicJobDetailRecord = {
 };
 
 vi.mock("@/lib/db/queries", () => ({
-  getApplicationForPublicJob: vi.fn(async () => undefined),
+  getApplicationForPublicJob: mocks.getApplicationForPublicJob,
+  listPublicJobEditAccessForUser: mocks.listPublicJobEditAccessForUser,
 }));
 
 vi.mock("@/lib/public-data", () => ({
@@ -78,6 +86,13 @@ vi.mock("@/lib/public-data", () => ({
 }));
 
 describe("JobDetailPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCurrentUser.mockResolvedValue(undefined);
+    mocks.getApplicationForPublicJob.mockResolvedValue(undefined);
+    mocks.listPublicJobEditAccessForUser.mockResolvedValue([]);
+  });
+
   it("shows the original posting date separately from database freshness", async () => {
     render(
       await JobDetailPageContent({
@@ -143,6 +158,39 @@ describe("JobDetailPage", () => {
     );
 
     expect(screen.getAllByText("Job posted")[0].nextElementSibling).toHaveTextContent("Not provided");
+  });
+
+  it.each([
+    ["submission", "/dashboard/submissions/job_1/edit"],
+    ["moderation", "/moderation/jobs/job_1/edit"],
+  ] as const)("shows the %s edit action to an authorized user", async (mode, href) => {
+    mocks.getCurrentUser.mockResolvedValue({
+      id: "user_1",
+      name: "Maya Rao",
+      role: mode === "moderation" ? "moderator" : "member",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+    mocks.listPublicJobEditAccessForUser.mockResolvedValue([{ jobId: job.id, mode }]);
+
+    render(await PersonalizedJobEditButton({ jobId: job.id }));
+
+    expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute("href", href);
+    expect(mocks.listPublicJobEditAccessForUser).toHaveBeenCalledWith("user_1", [job.id]);
+  });
+
+  it("does not show Edit to a signed-in user without access", async () => {
+    mocks.getCurrentUser.mockResolvedValue({
+      id: "user_1",
+      name: "Maya Rao",
+      role: "member",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
+
+    render(await PersonalizedJobEditButton({ jobId: job.id }));
+
+    expect(screen.queryByRole("link", { name: "Edit" })).not.toBeInTheDocument();
   });
 
   it("provides listing-specific metadata", async () => {
