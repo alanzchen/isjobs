@@ -65,7 +65,6 @@ Postgres.
 - `src/lib/mcp/`: MCP server implementation
 - `scripts/`: guarded migration, seed, import, browser, and verification tools
 - `docs/superpowers/`: design records and historical implementation plans
-- `.github/workflows/ci.yml`: the pull-request and `main` verification gate
 
 Tests are normally colocated with the module they exercise and use
 `*.test.ts`, `*.test.tsx`, or `*.test.mjs` names.

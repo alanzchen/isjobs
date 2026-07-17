@@ -67,6 +67,7 @@ describe("job read service", () => {
     expect(mocks.listPublishedJobs).toHaveBeenCalledWith({ q: "assistant", limit: 1 });
     expect(job).toMatchObject({
       url: "https://example.edu/jobs/1",
+      applicationUrl: "https://apply.example.edu/jobs/1",
       postedOn: "2026-04-15",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
       seasonPermalink: "https://isjobs.test/seasons/2026",
@@ -104,6 +105,7 @@ describe("job read service", () => {
         positionName: "Assistant Professor",
         university: "Example University",
         url: "https://example.edu/jobs/1",
+        applicationUrl: "https://apply.example.edu/jobs/1",
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         postedOn: "2026-04-15",
@@ -115,6 +117,7 @@ describe("job read service", () => {
       expect.objectContaining({
         status: "published",
         auditAction: "job.published.direct",
+        applicationUrl: "https://apply.example.edu/jobs/1",
         postedOn: "2026-04-15",
       }),
     );
@@ -122,6 +125,7 @@ describe("job read service", () => {
     expect(job).toMatchObject({
       status: "published",
       url: "https://example.edu/jobs/1",
+      applicationUrl: "https://apply.example.edu/jobs/1",
       postedOn: "2026-04-15",
       permalink: "https://isjobs.test/jobs/assistant-professor-job-1",
       seasonPermalink: "https://isjobs.test/seasons/2026",
@@ -220,6 +224,62 @@ describe("job read service", () => {
     await expect(
       updateJobForActor(makeActor("member"), current.slug, { deadline: "2026-11-01" }),
     ).rejects.toMatchObject({ status: 403, code: "forbidden" });
+  });
+
+  it("accepts an empty application URL to clear it from a published job", async () => {
+    const current = makeDatabaseJob({ status: "published" });
+    const updated = {
+      ...makeJobDetail(),
+      applicationUrl: "",
+      editHistory: [
+        ...makeJobDetail().editHistory,
+        {
+          kind: "updated" as const,
+          editedAt: "2026-07-16T12:00:00.000Z",
+          changes: [
+            {
+              field: "applicationUrl" as const,
+              previousValue: "https://apply.example.edu/jobs/1",
+              newValue: "",
+            },
+          ],
+        },
+      ],
+    };
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.updateJobByModerator.mockResolvedValue({
+      slug: current.slug,
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+      publishedJob: updated,
+    });
+
+    const result = await updateJobForActor(
+      makeActor("moderator"),
+      current.slug,
+      { applicationUrl: "" },
+    );
+
+    expect(mocks.updateJobByModerator).toHaveBeenCalledWith({
+      actor: makeActor("moderator"),
+      jobId: current.id,
+      expectedStatus: "published",
+      input: { applicationUrl: "" },
+    });
+    expect(result).toMatchObject({
+      applicationUrl: "",
+      editHistory: expect.arrayContaining([
+        expect.objectContaining({
+          changes: [
+            expect.objectContaining({
+              field: "applicationUrl",
+              newValue: "",
+            }),
+          ],
+        }),
+      ]),
+    });
   });
 
   it("resolves a public season slug before enforcing destination permission", async () => {
@@ -362,6 +422,7 @@ function makeJob(): PublicJobRecord {
     universityId: "university_1",
     schoolDepartment: "Information Systems",
     url: "https://example.edu/jobs/1",
+    applicationUrl: "https://apply.example.edu/jobs/1",
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",

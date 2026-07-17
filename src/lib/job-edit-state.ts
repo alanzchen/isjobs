@@ -1,6 +1,8 @@
 import type { JobEditInput } from "@/lib/domain";
 
-export type JobEditValues = Omit<JobEditInput, "universityId">;
+export type JobEditValues = Omit<JobEditInput, "universityId"> & {
+  applicationUrlSameAsOriginal: boolean;
+};
 export type JobEditFieldErrors = Partial<Record<keyof JobEditValues, string>>;
 
 export type JobEditActionState = {

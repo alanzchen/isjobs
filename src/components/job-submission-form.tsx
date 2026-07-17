@@ -6,6 +6,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { submitJobAction } from "@/app/actions/jobs";
+import { JobUrlFields } from "@/components/job-url-fields";
 import { UniversityCombobox } from "@/components/university-combobox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -101,22 +102,13 @@ export function JobSubmissionForm({
         </Field>
       </div>
 
-      <Field label="Posting URL" htmlFor="url" required error={fieldErrors.url}>
-        <Input
-          id="url"
-          name="url"
-          type="url"
-          inputMode="url"
-          placeholder="https://..."
-          defaultValue={values.url}
-          pattern="https?://.*"
-          title="Enter an HTTP or HTTPS URL"
-          maxLength={2048}
-          required
-          aria-invalid={Boolean(fieldErrors.url)}
-          aria-describedby={fieldErrors.url ? "url-error" : undefined}
-        />
-      </Field>
+      <JobUrlFields
+        defaultOriginalUrl={values.url}
+        defaultApplicationUrl={values.applicationUrl}
+        defaultApplicationUrlSameAsOriginal={values.applicationUrlSameAsOriginal}
+        originalUrlError={fieldErrors.url}
+        applicationUrlError={fieldErrors.applicationUrl}
+      />
 
       <fieldset
         className="grid gap-2"

@@ -226,6 +226,7 @@ describe("db queries", () => {
 
     expect(job?.slug).toBe("assistant-professor-information-systems");
     expect(job).toMatchObject({
+      applicationUrl: "https://apply.example.edu/jobs/1",
       postedOn: "2026-07-15",
       createdAt: "2026-05-01T00:00:00.000Z",
     });
@@ -575,6 +576,8 @@ describe("db queries", () => {
     expect(db.calls[1].query).toContain("jobs.status in ('pending', 'published')");
     expect(db.calls[1].query).toContain("jobs.season_id is not distinct from");
     expect(db.calls[2].query).toContain("insert into jobs");
+    expect(db.calls[2].query).toContain("application_url");
+    expect(db.calls[2].values).toContain("https://apply.example.edu/jobs/new");
     expect(db.calls[2].query).toContain("posted_on");
     expect(db.calls[2].values).toContain("2026-07-15");
     expect(db.calls[3].query).toContain("insert into audit_log");
@@ -783,6 +786,7 @@ describe("db queries", () => {
         university: "University of Minnesota",
         schoolDepartment: "Information Systems",
         url: "https://example.edu/jobs/updated",
+        applicationUrl: "https://apply.example.edu/jobs/updated",
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "2026-11-01",
@@ -793,6 +797,8 @@ describe("db queries", () => {
 
     const updateCall = db.calls.find((call) => call.query.includes("update jobs") && call.query.includes("position_name"));
     expect(updateCall?.query).toContain("canonical_url");
+    expect(updateCall?.query).toContain("application_url");
+    expect(updateCall?.values).toContain("https://apply.example.edu/jobs/updated");
     expect(updateCall?.query).toContain("posted_on");
     expect(updateCall?.values).toContain("2026-07-20");
     expect(updateCall?.query).not.toContain("slug =");
@@ -831,6 +837,7 @@ describe("db queries", () => {
     expect(updateCall?.values).toEqual(expect.arrayContaining([
       "Assistant Professor in Information Systems",
       "https://example.edu/jobs/1",
+      "https://apply.example.edu/jobs/1",
       "2026-12-01",
     ]));
   });
@@ -876,7 +883,7 @@ describe("db queries", () => {
     );
     expect(updateCall?.values[2]).toBeNull();
     expect(updateCall?.values[3]).toBe("Unlisted University");
-    expect(updateCall?.values[11]).toBe("North America");
+    expect(updateCall?.values).toContain("North America");
   });
 
   it("rolls back when the requested published job changed status before its lock", async () => {
@@ -2212,6 +2219,7 @@ function makeJobRow(overrides: Record<string, unknown> = {}) {
     university_name: "University of Minnesota",
     school_department: "Carlson School of Management",
     url: "https://example.edu/jobs/1",
+    application_url: "https://apply.example.edu/jobs/1",
     canonical_url: "https://example.edu/jobs/1",
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
@@ -2244,6 +2252,7 @@ function makeJobSubmission(overrides: Partial<JobSubmissionResult> = {}): JobSub
     university: "University of Minnesota",
     schoolDepartment: "Carlson School of Management",
     url: "https://example.edu/jobs/new",
+    applicationUrl: "https://apply.example.edu/jobs/new",
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",

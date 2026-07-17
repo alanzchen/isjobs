@@ -18,6 +18,7 @@ const errorState: JobSubmissionActionState = {
   status: "error",
   message: "Check the highlighted fields and try again.",
   fieldErrors: {
+    applicationUrl: "Only HTTP and HTTPS URLs are allowed",
     positionName: "Position name is required",
     postedOn: "Enter a valid date in YYYY-MM-DD format",
     type: "Select at least one job type",
@@ -27,6 +28,8 @@ const errorState: JobSubmissionActionState = {
     university: "Example University",
     schoolDepartment: "Information Systems",
     url: "https://example.edu/jobs/1",
+    applicationUrl: "javascript:alert(1)",
+    applicationUrlSameAsOriginal: false,
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
@@ -82,6 +85,18 @@ describe("JobSubmissionForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Check the highlighted fields");
     expect(screen.getByLabelText(/Position name/)).toHaveValue("A");
     expect(screen.getByLabelText(/Position name/)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).toHaveValue(
+      "javascript:alert(1)",
+    );
+    expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Application URL is the same as the original post URL",
+      }),
+    ).not.toBeChecked();
     expect(screen.getByLabelText("Job posted")).toHaveValue("2026-07-15");
     expect(screen.getByLabelText("Job posted")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("group", { name: "Type" })).toHaveAttribute("aria-invalid", "true");
@@ -99,7 +114,16 @@ describe("JobSubmissionForm", () => {
 
     expect(screen.getByLabelText(/Position name/)).toHaveAttribute("minlength", "3");
     expect(screen.getByLabelText(/University/)).toHaveAttribute("minlength", "2");
-    expect(screen.getByLabelText(/Posting URL/)).toHaveAttribute("maxlength", "2048");
+    expect(screen.getByRole("textbox", { name: /Original post URL/ })).toBeRequired();
+    expect(screen.getByRole("textbox", { name: /Original post URL/ })).toHaveAttribute(
+      "maxlength",
+      "2048",
+    );
+    expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).not.toBeRequired();
+    expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).toHaveAttribute(
+      "maxlength",
+      "2048",
+    );
     expect(screen.getByLabelText("Job posted")).toHaveAttribute("type", "date");
     expect(screen.getByText(/Date shown on the employer's original posting/i)).toBeInTheDocument();
   });

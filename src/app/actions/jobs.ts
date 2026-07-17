@@ -37,11 +37,12 @@ export async function submitJobAction(
     findUniversityByNameOrAlias(String(formData.get("university") ?? "")),
   ]);
   const values = readJobSubmissionValues(formData);
-  const { keepPrivate, ...submissionValues } = values;
+  const { keepPrivate, applicationUrlSameAsOriginal, ...submissionValues } = values;
   const input = {
     seasonId: currentSeason?.id ?? "",
     universityId: university?.id ?? "",
     ...submissionValues,
+    applicationUrl: applicationUrlSameAsOriginal ? "" : values.applicationUrl,
     university: university?.name ?? values.university,
     region: university?.region ?? values.region,
   };
@@ -55,6 +56,10 @@ export async function submitJobAction(
       values,
     };
   }
+  const normalizedInput = {
+    ...parsed.data,
+    applicationUrl: applicationUrlSameAsOriginal ? parsed.data.url : parsed.data.applicationUrl,
+  };
 
   if (keepPrivate && !user) {
     return {
@@ -70,7 +75,7 @@ export async function submitJobAction(
     if (keepPrivate) {
       const application = createPrivateJobApplicationDraft({
         actor: { id: user!.id, role: user!.role },
-        input: parsed.data,
+        input: normalizedInput,
       });
       const savedApplication = await insertApplication(application);
       revalidatePath("/dashboard/tracker");
@@ -79,7 +84,7 @@ export async function submitJobAction(
       const result = await createJobSubmission({
         actor: user ? { id: user.id, role: user.role } : undefined,
         existingJobs: [],
-        input: parsed.data,
+        input: normalizedInput,
       });
       await insertJobSubmission(result);
       updateTag(publicJobsCacheTag);
@@ -155,9 +160,11 @@ export async function updateModerationJobAction(
 ): Promise<JobEditActionState> {
   const parsedJobId = uuidSchema.safeParse(String(formData.get("jobId") ?? ""));
   const values = readJobEditValues(formData);
+  const { applicationUrlSameAsOriginal, ...editValues } = values;
   const university = await findUniversityByNameOrAlias(values.university);
   const parsed = jobEditSchema.safeParse({
-    ...values,
+    ...editValues,
+    applicationUrl: applicationUrlSameAsOriginal ? "" : values.applicationUrl,
     universityId: university?.id ?? "",
     university: university?.name ?? values.university,
     region: university?.region ?? values.region,
@@ -170,10 +177,14 @@ export async function updateModerationJobAction(
       values,
     };
   }
+  const normalizedInput = {
+    ...parsed.data,
+    applicationUrl: applicationUrlSameAsOriginal ? parsed.data.url : parsed.data.applicationUrl,
+  };
 
   try {
     const actor = await requireModerator();
-    const result = await updateJobByModerator({ actor, jobId: parsedJobId.data, input: parsed.data });
+    const result = await updateJobByModerator({ actor, jobId: parsedJobId.data, input: normalizedInput });
     await invalidatePublicJobViews({
       slug: result.slug,
       seasonSlugs: [result.previousSeasonSlug, result.nextSeasonSlug],
@@ -185,6 +196,7 @@ export async function updateModerationJobAction(
       fieldErrors: {},
       values: {
         ...values,
+        applicationUrl: normalizedInput.applicationUrl,
         university: parsed.data.university,
         region: parsed.data.region,
       },
@@ -285,6 +297,8 @@ function readJobSubmissionValues(formData: FormData): JobSubmissionValues {
     university: String(formData.get("university") ?? ""),
     schoolDepartment: String(formData.get("schoolDepartment") ?? ""),
     url: String(formData.get("url") ?? ""),
+    applicationUrl: String(formData.get("applicationUrl") ?? ""),
+    applicationUrlSameAsOriginal: formData.get("applicationUrlSameAsOriginal") === "true",
     type: formData.getAll("type").map(String) as JobSubmissionValues["type"],
     tenureTrack: String(formData.get("tenureTrack") ?? "tenure_track") as JobSubmissionValues["tenureTrack"],
     deadline: String(formData.get("deadline") ?? ""),
@@ -302,6 +316,8 @@ function readJobEditValues(formData: FormData): JobEditValues {
     university: String(formData.get("university") ?? ""),
     schoolDepartment: String(formData.get("schoolDepartment") ?? ""),
     url: String(formData.get("url") ?? ""),
+    applicationUrl: String(formData.get("applicationUrl") ?? ""),
+    applicationUrlSameAsOriginal: formData.get("applicationUrlSameAsOriginal") === "true",
     type: formData.getAll("type").map(String) as JobEditValues["type"],
     tenureTrack: String(formData.get("tenureTrack") ?? "tenure_track") as JobEditValues["tenureTrack"],
     deadline: String(formData.get("deadline") ?? ""),
@@ -339,6 +355,8 @@ const initialJobSubmissionFields: Record<keyof JobSubmissionValues, true> = {
   university: true,
   schoolDepartment: true,
   url: true,
+  applicationUrl: true,
+  applicationUrlSameAsOriginal: true,
   type: true,
   tenureTrack: true,
   deadline: true,
@@ -354,6 +372,8 @@ const initialJobEditFields: Record<keyof JobEditValues, true> = {
   university: true,
   schoolDepartment: true,
   url: true,
+  applicationUrl: true,
+  applicationUrlSameAsOriginal: true,
   type: true,
   tenureTrack: true,
   deadline: true,

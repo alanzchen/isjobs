@@ -102,7 +102,7 @@ export function createPrivateJobApplicationDraft({
     input: {
       externalTitle: parsed.positionName,
       externalOrganization: parsed.university,
-      externalUrl: parsed.url,
+      externalUrl: parsed.applicationUrl || parsed.url,
       status: "saved",
       priority: "medium",
       deadline: parsed.deadline,

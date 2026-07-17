@@ -78,7 +78,7 @@ export async function HomePageContent() {
         </div>
       </section>
 
-      <section className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 sm:mt-7 lg:grid-cols-[minmax(0,1fr)_12rem] lg:items-start">
+      <section className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 sm:mt-7 lg:grid-cols-[minmax(0,1fr)_9rem] lg:items-start">
         <div className="min-w-0">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>

@@ -92,6 +92,7 @@ const jobs = [
     university: "University of Minnesota",
     school_department: "Carlson School of Management, Information & Decision Sciences",
     url: "https://example.edu/jobs/minnesota-is",
+    application_url: "https://example.edu/jobs/minnesota-is",
     canonical_url: "https://example.edu/jobs/minnesota-is",
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
@@ -109,6 +110,7 @@ const jobs = [
     university: "Example University",
     school_department: "Department of Information Systems",
     url: "https://example.edu/jobs/cybersecurity",
+    application_url: "https://apply.example.edu/cybersecurity",
     canonical_url: "https://example.edu/jobs/cybersecurity",
     job_types: ["Assistant Professor", "Associate Professor"],
     tenure_track: "tenure_track",
@@ -126,6 +128,7 @@ const jobs = [
     university: "European Business School",
     school_department: "Information Management Group",
     url: "https://example.edu/jobs/ai-analytics",
+    application_url: "",
     canonical_url: "https://example.edu/jobs/ai-analytics",
     job_types: ["Teaching Faculty"],
     tenure_track: "non_tenure_track",
@@ -143,6 +146,7 @@ const jobs = [
     university: "Midwest State University",
     school_department: "Department of Information Systems",
     url: "https://example.edu/jobs/digital-platforms",
+    application_url: "https://example.edu/jobs/digital-platforms",
     canonical_url: "https://example.edu/jobs/digital-platforms",
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
@@ -160,6 +164,7 @@ const jobs = [
     university: "Asia Business School",
     school_department: "Analytics and Information Systems",
     url: "https://example.edu/jobs/fintech",
+    application_url: "",
     canonical_url: "https://example.edu/jobs/fintech",
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
@@ -248,7 +253,7 @@ try {
     for (const job of jobs) {
       await tx`
         insert into jobs (
-          slug, position_name, season_id, university_id, university, school_department, url, canonical_url, job_types,
+          slug, position_name, season_id, university_id, university, school_department, url, application_url, canonical_url, job_types,
           tenure_track, deadline, posted_on, region, status, source, submitted_by, approved_by, approved_at
         )
         values (
@@ -259,6 +264,7 @@ try {
           ${job.university},
           ${job.school_department},
           ${job.url},
+          ${job.application_url},
           ${job.canonical_url},
           ${job.job_types},
           ${job.tenure_track},

@@ -30,6 +30,7 @@ describe("job submission workflow", () => {
     expect(result.submitterAnonymous).toBe(true);
     expect(result.auditAction).toBe("job.published.direct");
     expect(result.postedOn).toBe("2026-07-15");
+    expect(result.applicationUrl).toBe("");
   });
 
   it("publishes signed-in member submissions immediately", async () => {
@@ -185,6 +186,7 @@ describe("application tracker workflow", () => {
         university: "Private Tech Institute",
         schoolDepartment: "Information Systems",
         url: "https://example.edu/jobs/private",
+        applicationUrl: "https://apply.example.edu/jobs/private",
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "2026-12-15",
@@ -196,7 +198,7 @@ describe("application tracker workflow", () => {
     expect(result.userId).toBe("user_1");
     expect(result.externalTitle).toBe("Assistant Professor in Responsible AI");
     expect(result.externalOrganization).toBe("Private Tech Institute");
-    expect(result.externalUrl).toBe("https://example.edu/jobs/private");
+    expect(result.externalUrl).toBe("https://apply.example.edu/jobs/private");
     expect(result.deadline).toBe("2026-12-15");
     expect(result.status).toBe("saved");
     expect(result.notes).toContain("Department: Information Systems");

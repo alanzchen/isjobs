@@ -40,7 +40,11 @@ export const jobSubmissionSchema = z.object({
   positionName: z.string().trim().min(3, "Position name is required").max(200),
   university: z.string().trim().min(2, "University is required").max(200),
   schoolDepartment: z.string().trim().max(300).optional().default(""),
-  url: httpUrlSchema,
+  url: httpUrlSchema.describe("Original employer posting URL."),
+  applicationUrl: optionalHttpUrlSchema
+    .optional()
+    .default("")
+    .describe("Direct application URL, or an empty string when one is not available."),
   type: z
     .array(z.enum(jobTypes))
     .min(1, "Select at least one job type")
@@ -75,6 +79,9 @@ export const jobEditPatchSchema = z
       .describe("University name or alias; directory matches use the canonical name and region."),
     schoolDepartment: z.string().trim().max(300).optional(),
     url: jobEditSchema.shape.url.optional(),
+    applicationUrl: optionalHttpUrlSchema
+      .optional()
+      .describe("Direct application URL; send an empty string to clear it."),
     type: jobEditSchema.shape.type.optional(),
     tenureTrack: jobEditSchema.shape.tenureTrack.optional(),
     deadline: optionalIsoDateSchema.optional(),
