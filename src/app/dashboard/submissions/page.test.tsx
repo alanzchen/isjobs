@@ -118,6 +118,11 @@ describe("dashboard submissions page", () => {
     expect(screen.getByText("Jul 1, 2026")).toBeInTheDocument();
     expect(screen.getByText("Rolling")).toBeInTheDocument();
     expect(screen.getByText("Not provided")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Edit" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Edit" })[0]).toHaveAttribute(
+      "href",
+      "/dashboard/submissions/job_dated/edit",
+    );
   });
 
   it("passes normalized URL sorting to the query and pagination", async () => {

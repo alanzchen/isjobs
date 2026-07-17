@@ -103,6 +103,7 @@ export default async function SubmissionsPage({
                 sort={sort}
                 href={sortLinks.added}
               />
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody className="block divide-y xl:table-row-group xl:divide-y-0">
@@ -133,11 +134,16 @@ export default async function SubmissionsPage({
                 <ResponsiveSubmissionCell label="Added to IS Jobs">
                   <time dateTime={job.createdAt}>{formatDate(job.createdAt.slice(0, 10))}</time>
                 </ResponsiveSubmissionCell>
+                <ResponsiveSubmissionCell label="Actions">
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/dashboard/submissions/${job.id}/edit`}>Edit</Link>
+                  </Button>
+                </ResponsiveSubmissionCell>
               </TableRow>
             ))}
             {jobs.length === 0 ? (
               <TableRow className="block xl:table-row">
-                <TableCell colSpan={5} className="block py-10 text-center text-muted-foreground xl:table-cell">
+                <TableCell colSpan={6} className="block py-10 text-center text-muted-foreground xl:table-cell">
                   No submissions yet.
                 </TableCell>
               </TableRow>

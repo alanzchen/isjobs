@@ -488,6 +488,20 @@ describe("db queries", () => {
     expect(db.calls[0].values).toContain("season_2026");
   });
 
+  it("loads a submitted job through an owner-scoped lookup", async () => {
+    db.rowQueue = [[makeJobRow({ submitted_by: "user_1" })]];
+    const { getSubmittedJobByIdForUser } = await import("@/lib/db/queries");
+
+    await expect(getSubmittedJobByIdForUser("user_1", "job_1")).resolves.toMatchObject({
+      id: "job_1",
+      submittedBy: "user_1",
+    });
+
+    expect(db.calls[0].query).toContain("jobs.id =");
+    expect(db.calls[0].query).toContain("jobs.submitted_by =");
+    expect(db.calls[0].values).toEqual(expect.arrayContaining(["job_1", "user_1"]));
+  });
+
   it("uses deterministic timestamp and ID ordering for paginated private collections", async () => {
     db.rowQueue = [[], [], []];
     const {
@@ -831,6 +845,7 @@ describe("db queries", () => {
     const targetCall = db.calls[0];
     expect(targetCall.query).toContain("for update of jobs");
     expect(targetCall.query).toContain("jobs.status =");
+    expect(targetCall.query).toContain("jobs.submitted_by = actor.id");
     const updateCall = db.calls.find(
       (call) => call.query.includes("update jobs") && call.query.includes("position_name"),
     );
@@ -928,6 +943,8 @@ describe("db queries", () => {
       },
     })).rejects.toThrow("You do not have permission to move this job to that season");
 
+    expect(db.calls[3].query).not.toContain("submitted_by");
+    expect(db.calls[3].query).toContain("actor.role in ('moderator', 'admin')");
     expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
   });
 

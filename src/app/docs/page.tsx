@@ -71,7 +71,7 @@ const integrationPermissions = [
     permission: "jobs:edit",
     label: "Correct jobs",
     description:
-      "Edit existing listings when your account also has moderator/admin access or a moderator grant for that listing’s season. Submitting or owning a listing does not grant edit access.",
+      "Edit listings you submitted. Moderators and admins can also correct listings within their authorized seasons; only moderators can move listings between seasons.",
   },
   {
     permission: "tracker:read",
@@ -493,9 +493,8 @@ export default function DocsPage() {
                 <div className="mt-4 border-t pt-4 text-sm leading-6 text-muted-foreground">
                   <p>
                     MCP lets a compatible assistant search and open published jobs, submit a missing
-                    listing, and work with your private tracker. It can correct a published job only
-                    when your account already has moderator/admin access or a moderator grant for that
-                    listing’s season.
+                    listing, and work with your private tracker. It can edit listings you submitted;
+                    moderators and admins can also correct listings in their authorized seasons.
                   </p>
                   <p className="mt-3">Copy this MCP server address into your assistant:</p>
                   <div className="mt-2">

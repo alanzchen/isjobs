@@ -8,6 +8,7 @@ import {
   republishJobAction,
   submitJobAction,
   updateModerationJobAction,
+  updateSubmittedJobAction,
 } from "@/app/actions/jobs";
 import { initialModerationActionState } from "@/lib/action-states";
 import { getCurrentUser, requireModerator, requireUser } from "@/lib/auth";
@@ -266,6 +267,13 @@ describe("moderation actions", () => {
       createdAt: "2026-05-01T00:00:00.000Z",
       updatedAt: "2026-05-01T00:00:00.000Z",
     });
+    vi.mocked(requireUser).mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440011",
+      name: "Submitter",
+      role: "member",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    });
     vi.mocked(findUniversityByNameOrAlias).mockResolvedValue(undefined);
     vi.mocked(moderateJob).mockResolvedValue({
       slug: "moderated-job",
@@ -406,6 +414,26 @@ describe("moderation actions", () => {
         }),
       }),
     );
+  });
+
+  it("lets a signed-in submitter update an owned job through the owner-authorized query", async () => {
+    vi.mocked(updateJobByModerator).mockResolvedValue({
+      slug: "stable-job-slug",
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+    });
+
+    const result = await updateSubmittedJobAction(initialJobEditState(), validJobEditFormData());
+
+    expect(result).toMatchObject({ status: "success", message: "Job updated." });
+    expect(updateJobByModerator).toHaveBeenCalledWith(expect.objectContaining({
+      actor: expect.objectContaining({
+        id: "550e8400-e29b-41d4-a716-446655440011",
+        role: "member",
+      }),
+    }));
+    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/submissions");
   });
 });
 

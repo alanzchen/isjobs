@@ -135,7 +135,7 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.4.0",
+    version: "1.5.0",
     description:
       "Search and read the published IS Jobs database, submit jobs, update jobs within the authenticated user's moderation authority, and manage their private tracker.",
   });
@@ -186,7 +186,7 @@ export function createMcpServer(
     {
       title: "Update a published job",
       description:
-        "Update mutable public fields on a published job by its IS Jobs slug. Requires jobs:edit plus moderator authority for the job's current season; set seasonSlug to a four-digit starting year to move it, which also requires authority for the destination season. A canonical university determines the stored university name and region, so conflicting region input is rejected. The slug, status, provenance, ownership, and audit fields cannot be changed.",
+        "Update mutable public fields on a published job by its IS Jobs slug. Requires jobs:edit plus ownership of the submission or moderator authority for the job's current season. Only moderators can move a job by setting seasonSlug, and they also need authority for the destination season. A canonical university determines the stored university name and region, so conflicting region input is rejected. The slug, status, provenance, ownership, and audit fields cannot be changed.",
       inputSchema: publishedJobUpdateInputSchema,
       annotations: updateAnnotations,
     },
@@ -514,7 +514,7 @@ MCP endpoint: ${baseUrl}/mcp
 OpenAPI document: ${baseUrl}/openapi.json
 
 Use \`search_jobs\` to search the published database and \`get_job\` to read one published record.
-Accounts with moderation authority and the \`jobs:edit\` scope can use \`update_job\` to edit mutable public fields in their authorized seasons.
+Accounts with the \`jobs:edit\` scope can use \`update_job\` to edit listings they submitted. Moderators can also edit listings in their authorized seasons.
 Results include canonical HTTPS permalinks that open the corresponding IS Jobs pages.
 Job submissions are published immediately after validation and duplicate checks.
 
