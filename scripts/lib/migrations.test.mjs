@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0022"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0023"');
   });
 
   it("assigns every private application to a season with linked-job consistency", async () => {
@@ -276,6 +276,21 @@ describe("migration manifest", () => {
     );
     expect(normalizedSql).toContain(
       "create index applications_season_idx on public.applications (season_id)",
+    );
+  });
+
+  it("covers the composite application job-season foreign key", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0023_application_job_season_index.sql"),
+      "utf8",
+    );
+
+    expect(sql.replace(/\s+/g, " ")).toContain(
+      "create index applications_job_season_idx on public.applications (job_id, season_id)",
     );
   });
 
