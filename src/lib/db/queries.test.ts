@@ -1950,9 +1950,95 @@ describe("db queries", () => {
 
     expect(db.calls).toHaveLength(3);
     expect(db.calls.every((call) => call.transaction)).toBe(true);
-    expect(db.calls[0].query).toContain("and user_id =");
+    expect(db.calls[0].query).toContain("and applications.user_id =");
     expect(db.calls[1].query).toContain("and user_id =");
     expect(db.calls[2].query).toContain("insert into audit_log");
+  });
+
+  it("persists an external application in its resolved season", async () => {
+    const seasonId = "550e8400-e29b-41d4-a716-446655440100";
+    db.rowQueue = [[makeApplicationRow()], [], []];
+    const { insertApplication } = await import("@/lib/db/queries");
+
+    await expect(
+      insertApplication({
+        id: "app_1",
+        userId: "user_1",
+        seasonId,
+        externalTitle: "Assistant Professor",
+        externalOrganization: "Example University",
+        externalUrl: "https://example.edu/job",
+        status: "saved",
+        priority: "medium",
+        deadline: "2026-10-01",
+        notes: "",
+        auditAction: "application.created",
+      }),
+    ).resolves.toMatchObject({ seasonSlug: "2026", seasonName: "2026-27 Job Market" });
+
+    expect(db.calls[0].query).toContain("season_id");
+    expect(db.calls[0].query).toContain("join seasons");
+    expect(db.calls[0].values).toContain(seasonId);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+  });
+
+  it("derives and locks the public job season when creating an application", async () => {
+    const jobId = "550e8400-e29b-41d4-a716-446655440002";
+    const seasonId = "550e8400-e29b-41d4-a716-446655440100";
+    db.rowQueue = [
+      [],
+      [{ id: jobId, deadline: "2026-10-01", season_id: seasonId }],
+      [makeApplicationRow({ job_id: jobId, external_title: "", external_organization: "" })],
+      [],
+      [],
+    ];
+    const { ensureApplicationForPublicJob } = await import("@/lib/db/queries");
+
+    await expect(
+      ensureApplicationForPublicJob({
+        id: "app_1",
+        userId: "user_1",
+        jobId,
+        externalTitle: "",
+        externalOrganization: "",
+        externalUrl: "",
+        status: "saved",
+        priority: "medium",
+        deadline: "",
+        notes: "",
+        auditAction: "application.created",
+      }),
+    ).resolves.toMatchObject({ jobId, seasonSlug: "2026" });
+
+    expect(db.calls[1].query).toContain("select id, deadline, season_id");
+    expect(db.calls[1].query).toContain("for share");
+    expect(db.calls[2].query).toContain("season_id");
+    expect(db.calls[2].values).toContain(seasonId);
+  });
+
+  it("refuses to track a public job without a season", async () => {
+    const jobId = "550e8400-e29b-41d4-a716-446655440002";
+    db.rowQueue = [[], [{ id: jobId, deadline: null, season_id: null }]];
+    const { ensureApplicationForPublicJob } = await import("@/lib/db/queries");
+
+    await expect(
+      ensureApplicationForPublicJob({
+        id: "app_1",
+        userId: "user_1",
+        jobId,
+        externalTitle: "",
+        externalOrganization: "",
+        externalUrl: "",
+        status: "saved",
+        priority: "medium",
+        deadline: "",
+        notes: "",
+        auditAction: "application.created",
+      }),
+    ).rejects.toThrow("Public job has no season");
+
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls.some((call) => call.query.includes("insert into applications"))).toBe(false);
   });
 
   it("selects and maps linked-job status for every owner-scoped application read", async () => {
@@ -1991,6 +2077,7 @@ describe("db queries", () => {
 
     await expect(
       listApplicationsForUser("user_1", {
+        seasonSlug: "2026",
         statuses: ["interview", "campus_visit"],
         notesPreviewLength: 500,
         limit: 25,
@@ -1999,6 +2086,7 @@ describe("db queries", () => {
     ).resolves.toHaveLength(1);
 
     expect(db.calls[0].query).toContain("applications.status = any");
+    expect(db.calls[0].query).toContain("seasons.slug =");
     expect(db.calls[0].query).toContain("left(applications.notes");
     expect(db.calls[0].query).not.toContain("applications.*");
     expect(db.calls[0].query).toContain(
@@ -2009,6 +2097,7 @@ describe("db queries", () => {
     expect(db.calls[0].values).toEqual(
       expect.arrayContaining([
         ["interview", "campus_visit"],
+        "2026",
         500,
         25,
         50,
@@ -2338,6 +2427,7 @@ function makeApplicationRow(overrides: Record<string, unknown> = {}) {
     id: "app_1",
     user_id: "user_1",
     job_id: null,
+    season_slug: "2026",
     external_title: "Assistant Professor",
     external_organization: "Example University",
     external_url: "https://example.edu/job",

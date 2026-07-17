@@ -85,7 +85,11 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
               <PersonalizedJobEditButton jobId={job.id} />
             </Suspense>
             <Suspense fallback={<JobTrackerButtonFallback />}>
-              <PersonalizedJobTrackerButton jobId={job.id} jobSlug={job.slug} />
+              <PersonalizedJobTrackerButton
+                jobId={job.id}
+                jobSlug={job.slug}
+                seasonSlug={job.seasonSlug}
+              />
             </Suspense>
             {job.applicationUrl ? (
               <Button asChild className="w-full sm:w-auto">
@@ -233,9 +237,11 @@ function JobEditHistory({ edits }: { edits: PublicJobEditRecord[] }) {
 async function PersonalizedJobTrackerButton({
   jobId,
   jobSlug,
+  seasonSlug,
 }: {
   jobId: string;
   jobSlug: string;
+  seasonSlug: string;
 }) {
   const currentUser = await getCurrentUser();
   const trackedApplication = currentUser
@@ -245,6 +251,7 @@ async function PersonalizedJobTrackerButton({
     <JobTrackerButton
       jobId={jobId}
       jobSlug={jobSlug}
+      seasonSlug={trackedApplication?.seasonSlug || seasonSlug}
       trackedApplicationId={trackedApplication?.id}
       signedIn={Boolean(currentUser)}
     />
@@ -299,21 +306,25 @@ function formatEditValue(
   return value;
 }
 
-function JobTrackerButton({
+export function JobTrackerButton({
   jobId,
   jobSlug,
+  seasonSlug,
   trackedApplicationId,
   signedIn,
 }: {
   jobId: string;
   jobSlug: string;
+  seasonSlug: string;
   trackedApplicationId?: string;
   signedIn: boolean;
 }) {
   if (trackedApplicationId) {
     return (
       <Button asChild className="w-full sm:w-auto">
-        <Link href={`/dashboard/tracker/${trackedApplicationId}`}>
+        <Link
+          href={`/dashboard/tracker/${trackedApplicationId}?season=${encodeURIComponent(seasonSlug)}`}
+        >
           Open tracker <CheckCircle2 className="h-4 w-4" />
         </Link>
       </Button>

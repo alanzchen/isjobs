@@ -103,6 +103,9 @@ const privateCollectionPaginationSchema = {
 const trackerListInputSchema = z
   .object({
     statuses: z.array(z.enum(applicationStatuses)).max(applicationStatuses.length).optional(),
+    seasonSlug: apiJobFiltersSchema.shape.seasonSlug.describe(
+      "Canonical four-digit season starting year. Omit to list applications across all seasons.",
+    ),
     ...privateCollectionPaginationSchema,
   })
   .strict();
@@ -135,9 +138,9 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.5.0",
+    version: "1.6.0",
     description:
-      "Search and read the published IS Jobs database, submit jobs, update jobs within the authenticated user's moderation authority, and manage their private tracker.",
+      "Search and read the published IS Jobs database, submit jobs, update jobs within the authenticated user's moderation authority, and manage their private per-season application trackers.",
   });
 
   server.registerTool(
@@ -203,15 +206,16 @@ export function createMcpServer(
     {
       title: "List tracker applications",
       description:
-        "List applications in the authenticated user's private tracker. Omit limit and offset for the complete collection, or supply either field for a bounded page.",
+        "List applications in the authenticated user's private per-season trackers. Filter by seasonSlug, or omit it for compatibility access across all seasons. Omit limit and offset for the complete collection, or supply either field for a bounded page.",
       inputSchema: trackerListInputSchema,
       annotations: readOnlyAnnotations,
     },
-    async ({ statuses, limit, offset }) =>
+    async ({ statuses, seasonSlug, limit, offset }) =>
       executeScoped("tracker:read", async () => {
         const pagination = normalizePrivateCollectionPagination(limit, offset);
         const options = {
           ...(statuses ? { statuses } : {}),
+          ...(seasonSlug ? { seasonSlug } : {}),
           ...(pagination ?? {}),
         };
         const applications = Object.keys(options).length
@@ -241,7 +245,8 @@ export function createMcpServer(
     "create_tracker_application",
     {
       title: "Create tracker application",
-      description: "Add a public job or external opportunity to the authenticated user's private tracker.",
+      description:
+        "Add a public job to its listing season or an external opportunity to an explicit or current private season tracker.",
       inputSchema: trackerApplicationCreateSchema,
       annotations: createAnnotations,
     },
@@ -521,7 +526,8 @@ Job submissions are published immediately after validation and duplicate checks.
 All MCP requests require a bearer token. Job search and reads require \`jobs:read\`; job submission requires
 \`jobs:write\`; authorized job updates require \`jobs:edit\`; tracker reads require
 \`tracker:read\`; tracker mutations require \`tracker:write\`. Tracker tools are always restricted to
-the user represented by the bearer token.
+the user represented by the bearer token. Trackers are separated by season; \`list_tracker\` accepts
+an optional canonical four-digit \`seasonSlug\`, while omitting it retains compatibility access across seasons.
 
 Application statuses: ${applicationStatuses.join(", ")}.
 Application priorities: ${applicationPriorities.join(", ")}.

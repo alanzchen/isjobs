@@ -383,6 +383,27 @@ describe("form validation", () => {
     expect(trackerApplicationCreateSchema.safeParse({ jobId }).success).toBe(true);
     expect(trackerApplicationCreateSchema.safeParse({ externalTitle: "External role" }).success).toBe(true);
     expect(
+      trackerApplicationCreateSchema.safeParse({
+        externalTitle: "External role",
+        seasonSlug: "2026",
+      }).success,
+    ).toBe(true);
+    expect(
+      trackerApplicationCreateSchema.safeParse({
+        externalTitle: "External role",
+        seasonSlug: "2026-27",
+      }).success,
+    ).toBe(false);
+    expect(
+      trackerApplicationCreateSchema.safeParse({ jobId, seasonSlug: "2026" }).success,
+    ).toBe(false);
+    expect(
+      trackerApplicationCreateSchema.safeParse({
+        externalTitle: "External role",
+        seasonId: "550e8400-e29b-41d4-a716-446655440100",
+      }).success,
+    ).toBe(false);
+    expect(
       trackerApplicationCreateSchema.safeParse({ jobId, externalTitle: "Private title" }).success,
     ).toBe(false);
     expect(trackerApplicationCreateSchema.safeParse({}).success).toBe(false);
@@ -390,6 +411,7 @@ describe("form validation", () => {
 
   it("requires enough application tracker detail to be useful", () => {
     const result = applicationSchema.safeParse({
+      seasonId: "550e8400-e29b-41d4-a716-446655440100",
       jobId: "550e8400-e29b-41d4-a716-446655440000",
       status: "applied",
       priority: "high",
@@ -398,5 +420,8 @@ describe("form validation", () => {
     });
 
     expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.seasonId).toBe("550e8400-e29b-41d4-a716-446655440100");
+    }
   });
 });

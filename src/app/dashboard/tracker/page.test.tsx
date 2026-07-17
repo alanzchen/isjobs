@@ -10,11 +10,25 @@ import { requirePageUser } from "@/lib/auth";
 import {
   getTrackerTitlePreferenceForUser,
   listApplicationsForUser,
+  listSeasons,
 } from "@/lib/db/queries";
+import type { SeasonRecord } from "@/lib/db/types";
 
-const trackerView = vi.hoisted(() => ({ render: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+  redirect: vi.fn((destination: string) => {
+    throw new Error(`NEXT_REDIRECT:${destination}`);
+  }),
+  seasonSwitcher: vi.fn(),
+  trackerView: vi.fn(),
+}));
 
-vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  notFound: mocks.notFound,
+  redirect: mocks.redirect,
+}));
 vi.mock("@/app/actions/applications", () => ({
   moveApplicationStatusAction: vi.fn(),
   updateTrackerTitlePreferenceAction: vi.fn(),
@@ -23,18 +37,54 @@ vi.mock("@/lib/auth", () => ({ requirePageUser: vi.fn() }));
 vi.mock("@/lib/db/queries", () => ({
   getTrackerTitlePreferenceForUser: vi.fn(),
   listApplicationsForUser: vi.fn(),
+  listSeasons: vi.fn(),
+}));
+vi.mock("@/components/tracker-season-switcher", () => ({
+  TrackerSeasonSwitcher: (props: unknown) => {
+    mocks.seasonSwitcher(props);
+    return <div data-testid="season-switcher" />;
+  },
 }));
 vi.mock("@/components/tracker-view", () => ({
   TrackerView: (props: {
     applications: unknown[];
     initialTitlePreference: string;
+    seasonLabel: string;
+    seasonSlug: string;
     onMoveStatus: unknown;
     onTitlePreferenceChange: unknown;
   }) => {
-    trackerView.render(props);
+    mocks.trackerView(props);
     return <div data-testid="tracker-view">{props.initialTitlePreference}</div>;
   },
 }));
+
+const seasons: SeasonRecord[] = [
+  {
+    id: "season_2026",
+    slug: "2026",
+    name: "2026-27 Job Market",
+    startsOn: "2026-06-01",
+    endsOn: "2027-05-31",
+    description: "",
+    archiveNote: "",
+    maintainers: [],
+    createdAt: "2026-05-01T00:00:00.000Z",
+    updatedAt: "2026-05-01T00:00:00.000Z",
+  },
+  {
+    id: "season_2025",
+    slug: "2025",
+    name: "2025-26 Job Market",
+    startsOn: "2025-06-01",
+    endsOn: "2026-05-31",
+    description: "",
+    archiveNote: "",
+    maintainers: [],
+    createdAt: "2025-05-01T00:00:00.000Z",
+    updatedAt: "2025-05-01T00:00:00.000Z",
+  },
+];
 
 describe("TrackerPage", () => {
   beforeEach(() => {
@@ -47,24 +97,72 @@ describe("TrackerPage", () => {
       updatedAt: "2026-07-15T12:00:00.000Z",
     });
     vi.mocked(listApplicationsForUser).mockResolvedValue([]);
+    vi.mocked(listSeasons).mockResolvedValue(seasons);
     vi.mocked(getTrackerTitlePreferenceForUser).mockResolvedValue("university");
   });
 
-  it("hydrates the tracker with the authenticated user's private UI preference", async () => {
-    render(await TrackerPage({ searchParams: Promise.resolve({}) }));
+  it("loads the selected season and its private UI preference", async () => {
+    render(await TrackerPage({ searchParams: Promise.resolve({ season: "2025" }) }));
 
     expect(screen.getByTestId("tracker-view")).toHaveTextContent("university");
+    expect(screen.getByRole("heading", { name: "2025-26 Tracker" })).toBeInTheDocument();
     expect(getTrackerTitlePreferenceForUser).toHaveBeenCalledWith("user_1");
     expect(listApplicationsForUser).toHaveBeenCalledWith("user_1", {
+      seasonSlug: "2025",
       notesPreviewLength: 500,
       limit: 51,
       offset: 0,
     });
-    expect(trackerView.render).toHaveBeenCalledWith({
+    expect(mocks.trackerView).toHaveBeenCalledWith({
       applications: [],
       initialTitlePreference: "university",
+      seasonLabel: "2025-26",
+      seasonSlug: "2025",
       onMoveStatus: moveApplicationStatusAction,
       onTitlePreferenceChange: updateTrackerTitlePreferenceAction,
     });
+    expect(mocks.seasonSwitcher).toHaveBeenCalledWith({
+      seasons: [{ slug: "2026" }, { slug: "2025" }],
+      selectedSeasonSlug: "2025",
+      currentSeasonSlug: "2026",
+    });
+    expect(screen.getByRole("link", { name: "Track public job" })).toHaveAttribute(
+      "href",
+      "/seasons/2025",
+    );
+    expect(screen.getByRole("link", { name: "Add private job" })).toHaveAttribute(
+      "href",
+      "/dashboard/jobs/new?private=true&season=2025",
+    );
+  });
+
+  it("redirects the bare tracker route to the explicit current season", async () => {
+    await expect(TrackerPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
+      "NEXT_REDIRECT:/dashboard/tracker?season=2026",
+    );
+
+    expect(mocks.redirect).toHaveBeenCalledWith("/dashboard/tracker?season=2026");
+    expect(listApplicationsForUser).not.toHaveBeenCalled();
+  });
+
+  it("returns not found for an unknown tracker season", async () => {
+    await expect(
+      TrackerPage({ searchParams: Promise.resolve({ season: "2035" }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+
+    expect(listApplicationsForUser).not.toHaveBeenCalled();
+  });
+
+  it("preserves the selected season through pagination", async () => {
+    vi.mocked(listApplicationsForUser).mockResolvedValue(
+      Array.from({ length: 51 }, (_, index) => ({ id: `app_${index}` }) as never),
+    );
+
+    render(await TrackerPage({ searchParams: Promise.resolve({ season: "2025" }) }));
+
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
+      "href",
+      "/dashboard/tracker?season=2025&page=2",
+    );
   });
 });

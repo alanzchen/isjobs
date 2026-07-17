@@ -43,10 +43,14 @@ const TRACKER_CARD_DND_TYPE = "tracker-card";
 export function TrackerBoard({
   applications: initialApplications,
   onMoveStatus,
+  seasonLabel,
+  seasonSlug,
   titlePreference,
 }: {
   applications: ApplicationRecord[];
   onMoveStatus: MoveApplicationStatus;
+  seasonLabel: string;
+  seasonSlug: string;
   titlePreference: TrackerTitlePreference;
 }) {
   const [applications, setApplications] = useState(initialApplications);
@@ -240,13 +244,13 @@ export function TrackerBoard({
 
       {applications.length === 0 ? (
         <div className="rounded-md border bg-card p-6 text-center text-sm text-muted-foreground">
-          No tracked opportunities yet.
+          No opportunities in your {seasonLabel} tracker yet.
         </div>
       ) : null}
 
       <DragDropProvider onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
         <div
-          aria-label="Application tracker board"
+          aria-label={`${seasonLabel} application tracker board`}
           className="overflow-x-auto overscroll-x-contain rounded-md pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           role="region"
           tabIndex={0}
@@ -265,6 +269,7 @@ export function TrackerBoard({
                 laneApplications={applicationsByLane[lane.id]}
                 onMoveStatus={(applicationId, status) => void commitMove(applicationId, status)}
                 pendingApplicationIds={pendingApplicationIds}
+                seasonSlug={seasonSlug}
                 titlePreference={titlePreference}
               />
             ))}
@@ -276,6 +281,7 @@ export function TrackerBoard({
             <TrackerCard
               application={activeApplication}
               isDragging
+              seasonSlug={seasonSlug}
               titlePreference={titlePreference}
             />
           ) : null}
@@ -293,6 +299,7 @@ function TrackerLaneColumn({
   laneApplications,
   onMoveStatus,
   pendingApplicationIds,
+  seasonSlug,
   titlePreference,
 }: {
   activeApplication: ApplicationRecord | null;
@@ -302,6 +309,7 @@ function TrackerLaneColumn({
   laneApplications: ApplicationRecord[];
   onMoveStatus: (applicationId: string, status: ApplicationStatus) => void;
   pendingApplicationIds: Set<string>;
+  seasonSlug: string;
   titlePreference: TrackerTitlePreference;
 }) {
   const { isDropTarget, ref } = useDroppable({
@@ -350,6 +358,7 @@ function TrackerLaneColumn({
             application={application}
             onMoveStatus={onMoveStatus}
             statusDisabled={pendingApplicationIds.has(application.id)}
+            seasonSlug={seasonSlug}
             titlePreference={titlePreference}
           />
         ))}
@@ -368,12 +377,14 @@ function DraggableTrackerCard({
   application,
   onMoveStatus,
   statusDisabled,
+  seasonSlug,
   titlePreference,
 }: {
   activeApplicationId: string | null;
   application: ApplicationRecord;
   onMoveStatus: (applicationId: string, status: ApplicationStatus) => void;
   statusDisabled: boolean;
+  seasonSlug: string;
   titlePreference: TrackerTitlePreference;
 }) {
   const { handleRef, isDragSource, ref } = useDraggable({
@@ -389,6 +400,7 @@ function DraggableTrackerCard({
       isDragging={isDragSource || activeApplicationId === application.id}
       onStatusChange={(status) => onMoveStatus(application.id, status)}
       statusDisabled={statusDisabled}
+      seasonSlug={seasonSlug}
       titlePreference={titlePreference}
     />
   );

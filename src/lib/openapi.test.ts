@@ -44,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.5.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.6.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -275,6 +275,57 @@ describe("OpenAPI document", () => {
         expect.objectContaining({ limit: expect.any(Object), offset: expect.any(Object) }),
       );
     }
+  });
+
+  it("documents canonical per-season tracker reads, creates, and responses", () => {
+    const document = getOpenApiDocument();
+    const collection = document.paths["/api/v1/tracker/applications"];
+    const seasonParameter = collection.get.parameters.find(
+      (parameter) => parameter.name === "season",
+    );
+    const application = document.components.schemas.Application as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const createRequest = document.components.schemas.ApplicationCreateRequest as unknown as {
+      oneOf: Array<Record<string, unknown>>;
+      properties: Record<string, unknown>;
+    };
+
+    expect(seasonParameter).toMatchObject({
+      in: "query",
+      required: false,
+      schema: {
+        type: "string",
+        minLength: 4,
+        maxLength: 4,
+        pattern: "^\\d{4}$",
+      },
+    });
+    expect(collection.get.parameters).not.toContainEqual(
+      expect.objectContaining({ name: "seasonSlug" }),
+    );
+    expect(collection.get.description).toContain("per-season tracker");
+    expect(collection.post.description).toContain("default to the current season");
+    expect(application.required).toEqual(
+      expect.arrayContaining(["seasonSlug", "seasonName"]),
+    );
+    expect(application.properties.seasonSlug).toMatchObject({
+      type: "string",
+      pattern: "^\\d{4}$",
+    });
+    expect(application.properties.seasonName).toMatchObject({ type: "string" });
+    expect(createRequest.properties.seasonSlug).toMatchObject({
+      type: "string",
+      pattern: "^\\d{4}$",
+      description: expect.stringContaining("external"),
+    });
+    expect(createRequest.oneOf[0]).toMatchObject({
+      required: ["jobId"],
+      not: {
+        anyOf: expect.arrayContaining([{ required: ["seasonSlug"] }]),
+      },
+    });
   });
 
   it("documents stable authentication, authorization, ownership, and validation errors", () => {

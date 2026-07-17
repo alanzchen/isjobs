@@ -185,6 +185,8 @@ export type ApplicationRecord = {
   id: string;
   userId: string;
   jobId: string | null;
+  seasonSlug: string;
+  seasonName: string;
   externalTitle: string;
   externalOrganization: string;
   externalUrl: string;

@@ -123,7 +123,7 @@ describe("JobTable", () => {
     expect(within(firstCard).getByRole("cell", { name: "Track:Tenure Track" })).toBeInTheDocument();
     expect(within(firstCard).getByRole("link", { name: "Added" })).toHaveAttribute(
       "href",
-      "/dashboard/tracker/application_1",
+      "/dashboard/tracker/application_1?season=2026",
     );
 
     const secondCard = screen.getByTestId("job-row-job_2");

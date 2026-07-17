@@ -6,6 +6,8 @@ const queries = vi.hoisted(() => ({
   deleteApplicationForUser: vi.fn(),
   ensureApplicationForPublicJob: vi.fn(),
   getApplicationForUser: vi.fn(),
+  getCurrentSeason: vi.fn(),
+  getSeasonBySlug: vi.fn(),
   insertApplication: vi.fn(),
   insertApplicationEventForUser: vi.fn(),
   listOwnedApplicationEvents: vi.fn(),
@@ -35,6 +37,9 @@ describe("tracker service creation boundaries", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://isjobs.example");
+    queries.getCurrentSeason.mockResolvedValue(makeSeason());
+    queries.getSeasonBySlug.mockResolvedValue(makeSeason());
+    queries.insertApplication.mockResolvedValue(makeApplication());
   });
 
   afterEach(() => {
@@ -62,6 +67,81 @@ describe("tracker service creation boundaries", () => {
       { rejectExisting: true },
     );
     expect(queries.getApplicationForUser).not.toHaveBeenCalled();
+  });
+
+  it("returns a deliberate validation error when a public job has no tracker season", async () => {
+    queries.ensureApplicationForPublicJob.mockRejectedValueOnce(
+      new Error("Public job has no season"),
+    );
+
+    await expect(createTrackerApplication(actor, { jobId })).rejects.toMatchObject({
+      status: 422,
+      code: "validation_error",
+      message: "The public job is not assigned to a tracker season.",
+    });
+    expect(queries.getApplicationForUser).not.toHaveBeenCalled();
+  });
+
+  it("resolves an external application's explicit season slug to an internal identifier", async () => {
+    await createTrackerApplication(actor, {
+      externalTitle: "External role",
+      seasonSlug: "2025",
+    });
+
+    expect(queries.getSeasonBySlug).toHaveBeenCalledWith("2025");
+    expect(queries.getCurrentSeason).not.toHaveBeenCalled();
+    expect(queries.insertApplication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: actor.id,
+        externalTitle: "External role",
+        seasonId: "550e8400-e29b-41d4-a716-446655440005",
+      }),
+    );
+  });
+
+  it("assigns an external application to the current season when omitted", async () => {
+    await createTrackerApplication(actor, { externalTitle: "External role" });
+
+    expect(queries.getCurrentSeason).toHaveBeenCalledOnce();
+    expect(queries.getSeasonBySlug).not.toHaveBeenCalled();
+    expect(queries.insertApplication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seasonId: "550e8400-e29b-41d4-a716-446655440005",
+      }),
+    );
+  });
+
+  it.each([
+    ["requested", "2025"],
+    ["current", undefined],
+  ] as const)("rejects an external application when its %s season is unavailable", async (_kind, seasonSlug) => {
+    if (seasonSlug) {
+      queries.getSeasonBySlug.mockResolvedValueOnce(undefined);
+    } else {
+      queries.getCurrentSeason.mockResolvedValueOnce(undefined);
+    }
+
+    await expect(
+      createTrackerApplication(actor, {
+        externalTitle: "External role",
+        ...(seasonSlug ? { seasonSlug } : {}),
+      }),
+    ).rejects.toMatchObject({ status: 422, code: "validation_error" });
+    expect(queries.insertApplication).not.toHaveBeenCalled();
+  });
+
+  it("keeps a public job's season repository-derived", async () => {
+    queries.ensureApplicationForPublicJob.mockResolvedValueOnce(makeApplication({ jobId }));
+    queries.getApplicationForUser.mockResolvedValueOnce(makeApplication({ jobId }));
+
+    await createTrackerApplication(actor, { jobId });
+
+    expect(queries.getCurrentSeason).not.toHaveBeenCalled();
+    expect(queries.getSeasonBySlug).not.toHaveBeenCalled();
+    expect(queries.ensureApplicationForPublicJob).toHaveBeenCalledWith(
+      expect.not.objectContaining({ seasonId: expect.anything() }),
+      { rejectExisting: true },
+    );
   });
 
   it("decorates owner-scoped applications with private and public-job permalinks", async () => {
@@ -198,9 +278,26 @@ function makeApplication(overrides: Partial<ApplicationRecord> = {}): Applicatio
     priority: "medium",
     deadline: "",
     notes: "",
+    seasonSlug: "2026",
+    seasonName: "2026-27 Job Market",
     createdAt: "2026-07-01T00:00:00.000Z",
     updatedAt: "2026-07-01T00:00:00.000Z",
     ...overrides,
+  };
+}
+
+function makeSeason() {
+  return {
+    id: "550e8400-e29b-41d4-a716-446655440005",
+    slug: "2026",
+    name: "2026-27 Job Market",
+    startsOn: "2026-06-01",
+    endsOn: "2027-05-31",
+    description: "",
+    archiveNote: "",
+    maintainers: [],
+    createdAt: "2026-06-01T00:00:00.000Z",
+    updatedAt: "2026-06-01T00:00:00.000Z",
   };
 }
 

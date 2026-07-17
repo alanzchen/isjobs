@@ -1,7 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { generateMetadata, JobDetailPageContent } from "@/app/jobs/[slug]/page";
+import {
+  generateMetadata,
+  JobDetailPageContent,
+  JobTrackerButton,
+} from "@/app/jobs/[slug]/page";
 import { PersonalizedJobEditButton } from "@/components/job-edit-button";
 import { getPublicPublishedJobBySlug } from "@/lib/public-data";
 import type { PublicJobDetailRecord } from "@/lib/public-records";
@@ -196,6 +200,23 @@ describe("JobDetailPage", () => {
       title: "Assistant Professor in Information Systems",
       description: expect.stringContaining("University of Minnesota"),
     });
+  });
+
+  it("opens an existing tracker entry in the public job's season", () => {
+    render(
+      <JobTrackerButton
+        jobId="job_1"
+        jobSlug={job.slug}
+        seasonSlug="2026"
+        trackedApplicationId="application_1"
+        signedIn
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: /Open tracker/i })).toHaveAttribute(
+      "href",
+      "/dashboard/tracker/application_1?season=2026",
+    );
   });
 
   it("returns not found from blocking metadata for an unknown job", async () => {

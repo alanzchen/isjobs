@@ -79,6 +79,9 @@ export function createApplicationDraft({
   if (!parsed.jobId && !parsed.externalTitle?.trim()) {
     throw new Error("Track either a public job or an external opportunity title");
   }
+  if (!parsed.jobId && !parsed.seasonId) {
+    throw new Error("A tracker season is required for an external opportunity");
+  }
 
   return {
     ...parsed,
@@ -100,6 +103,7 @@ export function createPrivateJobApplicationDraft({
   return createApplicationDraft({
     actor,
     input: {
+      seasonId: parsed.seasonId || undefined,
       externalTitle: parsed.positionName,
       externalOrganization: parsed.university,
       externalUrl: parsed.applicationUrl || parsed.url,

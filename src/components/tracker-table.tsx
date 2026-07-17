@@ -16,15 +16,19 @@ import { formatDate, titleize } from "@/lib/utils";
 
 export function TrackerTable({
   applications,
+  seasonLabel,
+  seasonSlug,
   titlePreference,
 }: {
   applications: ApplicationRecord[];
+  seasonLabel: string;
+  seasonSlug: string;
   titlePreference: TrackerTitlePreference;
 }) {
   return (
     <div className="overflow-hidden rounded-md border bg-card">
       <Table data-testid="tracker-table" className="block sm:table">
-        <caption className="sr-only">Tracked opportunities</caption>
+        <caption className="sr-only">{seasonLabel} tracked opportunities</caption>
         <TableHeader className="hidden sm:table-header-group">
           <TableRow>
             <TableHead>Opportunity</TableHead>
@@ -49,7 +53,7 @@ export function TrackerTable({
                 <TableCell className="block p-0 sm:table-cell sm:px-3 sm:py-2">
                   <div className="font-medium">
                     <Link
-                      href={`/dashboard/tracker/${application.id}`}
+                      href={`/dashboard/tracker/${application.id}?season=${encodeURIComponent(application.seasonSlug || seasonSlug)}`}
                       className="line-clamp-2 text-sm font-semibold leading-5 hover:underline sm:font-medium"
                     >
                       {primaryTitle}
@@ -86,7 +90,7 @@ export function TrackerTable({
           {applications.length === 0 ? (
             <TableRow className="block sm:table-row">
               <TableCell colSpan={5} className="block py-10 text-center text-muted-foreground sm:table-cell">
-                No tracked opportunities yet.
+                No opportunities in your {seasonLabel} tracker yet.
               </TableCell>
             </TableRow>
           ) : null}

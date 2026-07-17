@@ -99,6 +99,7 @@ export const jobEditPatchSchema = z
 export type JobEditPatch = z.infer<typeof jobEditPatchSchema>;
 
 export const applicationSchema = z.object({
+  seasonId: uuidSchema.optional(),
   jobId: uuidSchema.optional(),
   externalTitle: z.string().trim().max(200).optional(),
   externalOrganization: z.string().trim().max(200).optional(),
@@ -110,23 +111,41 @@ export const applicationSchema = z.object({
 });
 export type ApplicationInput = z.infer<typeof applicationSchema>;
 
-export const trackerApplicationCreateSchema = applicationSchema.strict().superRefine((input, context) => {
-  const externalFields = [input.externalTitle, input.externalOrganization, input.externalUrl];
-  if (input.jobId && externalFields.some((value) => value !== undefined)) {
-    context.addIssue({
-      code: "custom",
-      message: "Public jobs cannot include external opportunity fields",
-      path: ["jobId"],
-    });
-  }
-  if (!input.jobId && !input.externalTitle?.trim()) {
-    context.addIssue({
-      code: "custom",
-      message: "An external opportunity title is required when jobId is omitted",
-      path: ["externalTitle"],
-    });
-  }
-});
+export const trackerApplicationCreateSchema = applicationSchema
+  .omit({ seasonId: true })
+  .extend({
+    seasonSlug: z
+      .string()
+      .trim()
+      .length(4, "Season must be a four-digit starting year")
+      .regex(seasonSlugPattern, "Season must be a four-digit starting year")
+      .optional(),
+  })
+  .strict()
+  .superRefine((input, context) => {
+    const externalFields = [input.externalTitle, input.externalOrganization, input.externalUrl];
+    if (input.jobId && externalFields.some((value) => value !== undefined)) {
+      context.addIssue({
+        code: "custom",
+        message: "Public jobs cannot include external opportunity fields",
+        path: ["jobId"],
+      });
+    }
+    if (input.jobId && input.seasonSlug !== undefined) {
+      context.addIssue({
+        code: "custom",
+        message: "A public job determines its tracker season",
+        path: ["seasonSlug"],
+      });
+    }
+    if (!input.jobId && !input.externalTitle?.trim()) {
+      context.addIssue({
+        code: "custom",
+        message: "An external opportunity title is required when jobId is omitted",
+        path: ["externalTitle"],
+      });
+    }
+  });
 
 export const trackerApplicationPatchSchema = z
   .object({

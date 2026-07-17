@@ -15,6 +15,7 @@ import { getCurrentUser, requireModerator, requireUser } from "@/lib/auth";
 import {
   findUniversityByNameOrAlias,
   getCurrentSeason,
+  getSeasonBySlug,
   insertApplication,
   insertJobSubmission,
   moderateJob,
@@ -33,6 +34,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/db/queries", () => ({
   findUniversityByNameOrAlias: vi.fn(),
   getCurrentSeason: vi.fn(),
+  getSeasonBySlug: vi.fn(),
   insertApplication: vi.fn(),
   insertJobSubmission: vi.fn(),
   moderateJob: vi.fn(),
@@ -207,6 +209,21 @@ describe("submitJobAction", () => {
     expect(redirect).toHaveBeenCalledWith(expect.stringMatching(/^\/jobs\//));
   });
 
+  it("ignores a forged tracker season for a public submission", async () => {
+    vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
+    const formData = publicJobFormData();
+    formData.set("trackerSeasonSlug", "2025");
+
+    await submitJobAction(initialJobSubmissionActionState, formData);
+
+    expect(getSeasonBySlug).not.toHaveBeenCalled();
+    expect(insertJobSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seasonId: "550e8400-e29b-41d4-a716-446655440020",
+      }),
+    );
+  });
+
   it("rejects a forged guest private-tracker submission", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(undefined);
     const formData = publicJobFormData();
@@ -223,7 +240,10 @@ describe("submitJobAction", () => {
   });
 
   it("creates only a tracker entry for a signed-in private submission", async () => {
-    vi.mocked(insertApplication).mockResolvedValue({ id: "application_private" } as never);
+    vi.mocked(insertApplication).mockResolvedValue({
+      id: "application_private",
+      seasonSlug: "2026",
+    } as never);
     const formData = publicJobFormData();
     formData.set("keepPrivate", "true");
 
@@ -238,7 +258,57 @@ describe("submitJobAction", () => {
       }),
     );
     expect(insertJobSubmission).not.toHaveBeenCalled();
-    expect(redirect).toHaveBeenCalledWith("/dashboard/tracker/application_private");
+    expect(redirect).toHaveBeenCalledWith(
+      "/dashboard/tracker/application_private?season=2026",
+    );
+  });
+
+  it("saves a private job to the explicitly selected tracker season", async () => {
+    vi.mocked(getSeasonBySlug).mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440030",
+      slug: "2025",
+      name: "2025-26 Job Market",
+      startsOn: "2025-06-01",
+      endsOn: "2026-05-31",
+      description: "",
+      archiveNote: "",
+      maintainers: [],
+      createdAt: "2025-05-01T00:00:00.000Z",
+      updatedAt: "2025-05-01T00:00:00.000Z",
+    });
+    vi.mocked(insertApplication).mockResolvedValue({
+      id: "application_private",
+      seasonSlug: "2025",
+    } as never);
+    const formData = publicJobFormData();
+    formData.set("keepPrivate", "true");
+    formData.set("trackerSeasonSlug", "2025");
+
+    await submitJobAction(initialJobSubmissionActionState, formData);
+
+    expect(getSeasonBySlug).toHaveBeenCalledWith("2025");
+    expect(insertApplication).toHaveBeenCalledWith(
+      expect.objectContaining({ seasonId: "550e8400-e29b-41d4-a716-446655440030" }),
+    );
+    expect(redirect).toHaveBeenCalledWith(
+      "/dashboard/tracker/application_private?season=2025",
+    );
+  });
+
+  it("rejects an unknown private tracker season before persistence", async () => {
+    vi.mocked(getSeasonBySlug).mockResolvedValue(undefined);
+    const formData = publicJobFormData();
+    formData.set("keepPrivate", "true");
+    formData.set("trackerSeasonSlug", "2035");
+
+    const state = await submitJobAction(initialJobSubmissionActionState, formData);
+
+    expect(state).toMatchObject({
+      status: "error",
+      message: "Select a valid tracker season and try again.",
+    });
+    expect(insertApplication).not.toHaveBeenCalled();
+    expect(insertJobSubmission).not.toHaveBeenCalled();
   });
 
   it("does not convert Next's redirect signal into a persistence error", async () => {

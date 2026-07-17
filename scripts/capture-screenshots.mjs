@@ -18,7 +18,7 @@ await mkdir(screenshotDir, { recursive: true });
 
 const sql = postgres(databaseUrl, { max: 1, prepare: false });
 const [jobRow] = await sql`
-  select id, slug
+  select id, slug, season_id
   from jobs
   where status = 'published'
   order by created_at asc
@@ -62,6 +62,7 @@ try {
     insert into applications (
       user_id,
       job_id,
+      season_id,
       status,
       priority,
       deadline,
@@ -70,6 +71,7 @@ try {
     values (
       ${member.id},
       ${jobRow.id},
+      ${jobRow.season_id},
       'interview',
       'high',
       '2026-10-01',

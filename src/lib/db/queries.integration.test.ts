@@ -7,6 +7,7 @@ import {
   consumeWebAuthnChallenge,
   createSession,
   deleteApplicationForUser,
+  ensureApplicationForPublicJob,
   exchangeOAuthAuthorizationCode,
   findApiTokenByHash,
   findPasskeyCredential,
@@ -24,6 +25,7 @@ import {
   insertOAuthAuthorizationCode,
   insertOAuthClient,
   listApplicationEvents,
+  listApplicationsForUser,
   listPasskeyCredentialsForUser,
   listPublishedJobsForSeason,
   moderateJob,
@@ -57,6 +59,11 @@ const historySeasonSlug = String(historySeasonYear);
 const editedHistorySeasonSlug = String(historySeasonYear + 1);
 const historySeasonStartsOn = `${historySeasonSlug}-06-01`;
 const historySeasonEndsOn = `${historySeasonYear + 1}-05-31`;
+const fallbackSeasonYear =
+  1000 + ((firstIntegrationSeasonYear - 1000 + 2000) % 8998);
+const fallbackSeasonSlug = String(fallbackSeasonYear);
+const fallbackSeasonStartsOn = `${fallbackSeasonSlug}-07-01`;
+const fallbackSeasonEndsOn = `${fallbackSeasonYear + 1}-05-31`;
 const actorId = randomUUID();
 const adminId = randomUUID();
 const suspendedUserId = randomUUID();
@@ -64,6 +71,7 @@ const passkeyOnlyUserId = randomUUID();
 const matchingSeasonId = randomUUID();
 const otherSeasonId = randomUUID();
 const historySeasonId = randomUUID();
+const fallbackSeasonId = randomUUID();
 const historyUniversityId = randomUUID();
 const historyUniversityName = `Integration History University ${runId.slice(0, 8)}`;
 const editedHistoryUniversityName = `Edited ${historyUniversityName}`;
@@ -160,7 +168,8 @@ integrationDescribe("database authorization and transaction integration", () => 
         values
           (${matchingSeasonId}, ${matchingSeasonSlug}, 'Integration A', ${matchingSeasonStartsOn}, ${matchingSeasonEndsOn}),
           (${otherSeasonId}, ${otherSeasonSlug}, 'Integration B', ${otherSeasonStartsOn}, ${otherSeasonEndsOn}),
-          (${historySeasonId}, ${historySeasonSlug}, 'Integration History', ${historySeasonStartsOn}, ${historySeasonEndsOn})
+          (${historySeasonId}, ${historySeasonSlug}, 'Integration History', ${historySeasonStartsOn}, ${historySeasonEndsOn}),
+          (${fallbackSeasonId}, ${fallbackSeasonSlug}, 'Integration Fallback', ${fallbackSeasonStartsOn}, ${fallbackSeasonEndsOn})
       `;
       await transaction`
         insert into universities (id, name, slug, city, country, region)
@@ -257,9 +266,9 @@ integrationDescribe("database authorization and transaction integration", () => 
       `;
       await transaction`
         insert into applications (
-          id, user_id, external_title, external_organization, status, priority
+          id, user_id, season_id, external_title, external_organization, status, priority
         )
-        values (${applicationId}, ${actorId}, 'Integration application', 'Integration University', 'saved', 'medium')
+        values (${applicationId}, ${actorId}, ${matchingSeasonId}, 'Integration application', 'Integration University', 'saved', 'medium')
       `;
     });
   });
@@ -300,7 +309,10 @@ integrationDescribe("database authorization and transaction integration", () => 
           )
       `;
       await transaction`delete from universities where id = ${historyUniversityId}`;
-      await transaction`delete from seasons where id in (${matchingSeasonId}, ${otherSeasonId}, ${historySeasonId})`;
+      await transaction`
+        delete from seasons
+        where id in (${matchingSeasonId}, ${otherSeasonId}, ${historySeasonId}, ${fallbackSeasonId})
+      `;
       await transaction`
         delete from users
         where id in (${actorId}, ${adminId}, ${suspendedUserId}, ${passkeyOnlyUserId})
@@ -1157,6 +1169,7 @@ integrationDescribe("database authorization and transaction integration", () => 
     const created = await insertApplication({
       id: `app_${runId.slice(0, 8)}`,
       userId: actorId,
+      seasonId: matchingSeasonId,
       externalTitle: "External integration role",
       externalOrganization: "Integration Organization",
       externalUrl: "https://example.test/integration-role",
@@ -1166,6 +1179,31 @@ integrationDescribe("database authorization and transaction integration", () => 
       notes: "Initial note",
       auditAction: "application.created",
     });
+    expect(created).toMatchObject({
+      seasonSlug: matchingSeasonSlug,
+      seasonName: `${matchingSeasonSlug}-${String(firstIntegrationSeasonYear + 1).slice(-2)} Job Market`,
+    });
+
+    const otherSeasonApplication = await insertApplication({
+      id: `app_other_${runId.slice(0, 8)}`,
+      userId: actorId,
+      seasonId: otherSeasonId,
+      externalTitle: "Other season integration role",
+      externalOrganization: "Integration Organization",
+      externalUrl: "https://example.test/other-season-integration-role",
+      status: "saved",
+      priority: "medium",
+      deadline: "",
+      notes: "",
+      auditAction: "application.created",
+    });
+    const matchingSeasonApplications = await listApplicationsForUser(actorId, {
+      seasonSlug: matchingSeasonSlug,
+    });
+    expect(matchingSeasonApplications.map((application) => application.id)).toContain(created.id);
+    expect(matchingSeasonApplications.map((application) => application.id)).not.toContain(
+      otherSeasonApplication.id,
+    );
 
     await expect(
       updateApplicationForUser({
@@ -1187,10 +1225,138 @@ integrationDescribe("database authorization and transaction integration", () => 
     await expect(deleteApplicationForUser(created.id, actorId)).resolves.toMatchObject({
       id: created.id,
     });
+    await expect(
+      deleteApplicationForUser(otherSeasonApplication.id, actorId),
+    ).resolves.toMatchObject({ id: otherSeasonApplication.id });
     const [remaining] = await sql`
       select count(*)::integer as count from applications where id = ${created.id}
     `;
     expect(remaining.count).toBe(0);
+  });
+
+  it("derives seasons for legacy application inserts that omit season_id", async () => {
+    const legacyPublicApplicationId = randomUUID();
+    const legacyExternalApplicationId = randomUUID();
+    const legacyFallbackApplicationId = randomUUID();
+    const explicitSeasonApplicationId = randomUUID();
+    const [publicApplication] = await sql`
+      insert into applications (id, user_id, job_id, status, priority)
+      values (${legacyPublicApplicationId}, ${actorId}, ${matchingJobId}, 'saved', 'medium')
+      returning season_id
+    `;
+    const [externalApplication] = await sql`
+      insert into applications (
+        id,
+        user_id,
+        external_title,
+        external_organization,
+        status,
+        priority,
+        created_at
+      )
+      values (
+        ${legacyExternalApplicationId},
+        ${actorId},
+        'Legacy external role',
+        'Legacy Integration University',
+        'saved',
+        'medium',
+        ${`${matchingSeasonStartsOn}T12:00:00.000Z`}
+      )
+      returning season_id
+    `;
+    const [fallbackApplication] = await sql`
+      insert into applications (
+        id,
+        user_id,
+        external_title,
+        external_organization,
+        status,
+        priority,
+        created_at
+      )
+      values (
+        ${legacyFallbackApplicationId},
+        ${actorId},
+        'Legacy fallback role',
+        'Legacy Integration University',
+        'saved',
+        'medium',
+        ${`${fallbackSeasonSlug}-06-15T12:00:00.000Z`}
+      )
+      returning season_id
+    `;
+    const [explicitSeasonApplication] = await sql`
+      insert into applications (
+        id,
+        user_id,
+        season_id,
+        external_title,
+        external_organization,
+        status,
+        priority,
+        created_at
+      )
+      values (
+        ${explicitSeasonApplicationId},
+        ${actorId},
+        ${otherSeasonId},
+        'Explicit season role',
+        'Legacy Integration University',
+        'saved',
+        'medium',
+        ${`${matchingSeasonStartsOn}T12:00:00.000Z`}
+      )
+      returning season_id
+    `;
+
+    expect(String(publicApplication.season_id)).toBe(matchingSeasonId);
+    expect(String(externalApplication.season_id)).toBe(matchingSeasonId);
+    expect(String(fallbackApplication.season_id)).toBe(fallbackSeasonId);
+    expect(String(explicitSeasonApplication.season_id)).toBe(otherSeasonId);
+
+    await sql`
+      delete from applications
+      where id in (
+        ${legacyPublicApplicationId},
+        ${legacyExternalApplicationId},
+        ${legacyFallbackApplicationId},
+        ${explicitSeasonApplicationId}
+      )
+    `;
+  });
+
+  it("derives a public application season while holding the job row stable", async () => {
+    const created = await ensureApplicationForPublicJob({
+      id: `app_public_${runId.slice(0, 8)}`,
+      userId: actorId,
+      jobId: historyJobId,
+      externalTitle: "",
+      externalOrganization: "",
+      externalUrl: "",
+      status: "saved",
+      priority: "medium",
+      deadline: "",
+      notes: "",
+      auditAction: "application.created",
+    });
+
+    expect(created).toMatchObject({
+      jobId: historyJobId,
+      seasonSlug: editedHistorySeasonSlug,
+    });
+    const [stored] = await sql`
+      select applications.season_id, jobs.season_id as job_season_id
+      from applications
+      join jobs on jobs.id = applications.job_id
+      where applications.id = ${created.id}
+    `;
+    expect(String(stored.season_id)).toBe(historySeasonId);
+    expect(String(stored.job_season_id)).toBe(historySeasonId);
+
+    await expect(deleteApplicationForUser(created.id, actorId)).resolves.toMatchObject({
+      id: created.id,
+    });
   });
 
   it("atomically exchanges, rotates, and replay-revokes an OAuth token family", async () => {

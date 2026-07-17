@@ -93,6 +93,7 @@ import type { ApplicationDraft, JobSubmissionResult } from "@/lib/workflows";
 
 export type JobFilters = PublicJobFilters & { limit?: number; offset?: number };
 export type ApplicationListOptions = {
+  seasonSlug?: string;
   statuses?: readonly ApplicationStatus[];
   notesPreviewLength?: number;
   limit?: number;
@@ -2710,29 +2711,36 @@ export async function insertApplication(application: ApplicationDraft): Promise<
   const sql = getSql();
   return sql.begin(async (transaction) => {
     const rows = await transaction`
-      insert into applications (
-        user_id,
-        job_id,
-        external_title,
-        external_organization,
-        external_url,
-        status,
-        priority,
-        deadline,
-        notes
+      with inserted_application as (
+        insert into applications (
+          user_id,
+          job_id,
+          season_id,
+          external_title,
+          external_organization,
+          external_url,
+          status,
+          priority,
+          deadline,
+          notes
+        )
+        values (
+          ${application.userId},
+          ${application.jobId || null},
+          ${application.seasonId || null},
+          ${application.externalTitle || ""},
+          ${application.externalOrganization || ""},
+          ${application.externalUrl || ""},
+          ${application.status},
+          ${application.priority},
+          ${application.deadline || null},
+          ${application.notes}
+        )
+        returning *
       )
-      values (
-        ${application.userId},
-        ${application.jobId || null},
-        ${application.externalTitle || ""},
-        ${application.externalOrganization || ""},
-        ${application.externalUrl || ""},
-        ${application.status},
-        ${application.priority},
-        ${application.deadline || null},
-        ${application.notes}
-      )
-      returning *
+      select inserted_application.*, seasons.slug as season_slug
+      from inserted_application
+      join seasons on seasons.id = inserted_application.season_id
     `;
     await addApplicationEventWith(transaction, rows[0].id, application.userId, "created", application.notes);
     await addAuditLogWith(
@@ -2767,41 +2775,52 @@ export async function ensureApplicationForPublicJob(
     }
 
     const jobRows = await transaction`
-      select id, deadline
+      select id, deadline, season_id
       from jobs
       where id = ${jobId}
         and status = 'published'
       limit 1
+      for share
     `;
     if (!jobRows[0]) {
       throw new Error("Public job not found");
     }
+    if (!jobRows[0].season_id) {
+      throw new Error("Public job has no season");
+    }
 
     const rows = await transaction`
-      insert into applications (
-        user_id,
-        job_id,
-        external_title,
-        external_organization,
-        external_url,
-        status,
-        priority,
-        deadline,
-        notes
+      with inserted_application as (
+        insert into applications (
+          user_id,
+          job_id,
+          season_id,
+          external_title,
+          external_organization,
+          external_url,
+          status,
+          priority,
+          deadline,
+          notes
+        )
+        values (
+          ${application.userId},
+          ${jobId},
+          ${jobRows[0].season_id},
+          '',
+          '',
+          '',
+          ${application.status},
+          ${application.priority},
+          ${application.deadline || jobRows[0].deadline || null},
+          ${application.notes}
+        )
+        on conflict (user_id, job_id) where job_id is not null do nothing
+        returning *
       )
-      values (
-        ${application.userId},
-        ${jobId},
-        '',
-        '',
-        '',
-        ${application.status},
-        ${application.priority},
-        ${application.deadline || jobRows[0].deadline || null},
-        ${application.notes}
-      )
-      on conflict (user_id, job_id) where job_id is not null do nothing
-      returning *
+      select inserted_application.*, seasons.slug as season_slug
+      from inserted_application
+      join seasons on seasons.id = inserted_application.season_id
     `;
 
     if (!rows[0]) {
@@ -2853,9 +2872,11 @@ async function getApplicationForPublicJobWith(
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
       coalesce(universities.region, jobs.region) as job_region,
-      jobs.status as job_status
+      jobs.status as job_status,
+      seasons.slug as season_slug
     from applications
     join jobs on jobs.id = applications.job_id
+    join seasons on seasons.id = applications.season_id
     left join universities on universities.id = jobs.university_id
     where applications.user_id = ${userId}
       and applications.job_id = ${jobId}
@@ -2964,6 +2985,7 @@ export async function listApplicationsForUser(
   }
 
   const sql = getSql();
+  const seasonSlug = options.seasonSlug?.trim() || null;
   const statuses = options.statuses ?? [];
   const notesPreviewLength = clampApplicationNotesPreviewLength(options.notesPreviewLength);
   const limit = clampPrivateListLimit(options.limit);
@@ -2989,11 +3011,14 @@ export async function listApplicationsForUser(
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
       coalesce(universities.region, jobs.region) as job_region,
-      jobs.status as job_status
+      jobs.status as job_status,
+      seasons.slug as season_slug
     from applications
+    join seasons on seasons.id = applications.season_id
     left join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
     where applications.user_id = ${userId}
+      and (${seasonSlug}::text is null or seasons.slug = ${seasonSlug})
       and (${statuses.length} = 0 or applications.status = any(${[...statuses]}::text[]))
     order by applications.created_at desc, applications.id desc
     limit ${limit}
@@ -3033,8 +3058,10 @@ export async function getApplicationForUser(
       jobs.position_name as job_position_name,
       coalesce(universities.name, jobs.university) as job_university,
       coalesce(universities.region, jobs.region) as job_region,
-      jobs.status as job_status
+      jobs.status as job_status,
+      seasons.slug as season_slug
     from applications
+    join seasons on seasons.id = applications.season_id
     left join jobs on jobs.id = applications.job_id
     left join universities on universities.id = jobs.university_id
     where applications.id = ${applicationId}
@@ -3116,11 +3143,12 @@ export async function updateApplicationForUser({
 }): Promise<ApplicationRecord | undefined> {
   return getSql().begin(async (transaction) => {
     const existingRows = await transaction`
-      select *
+      select applications.*, seasons.slug as season_slug
       from applications
-      where id = ${applicationId}
-        and user_id = ${userId}
-      for update
+      join seasons on seasons.id = applications.season_id
+      where applications.id = ${applicationId}
+        and applications.user_id = ${userId}
+      for update of applications
     `;
     if (!existingRows[0]) {
       return undefined;
@@ -3168,8 +3196,10 @@ export async function updateApplicationForUser({
         jobs.position_name as job_position_name,
         coalesce(universities.name, jobs.university) as job_university,
         coalesce(universities.region, jobs.region) as job_region,
-        jobs.status as job_status
+        jobs.status as job_status,
+        seasons.slug as season_slug
       from updated_application
+      join seasons on seasons.id = updated_application.season_id
       left join jobs on jobs.id = updated_application.job_id
       left join universities on universities.id = jobs.university_id
     `;
@@ -3196,10 +3226,15 @@ export async function deleteApplicationForUser(
 ): Promise<ApplicationRecord | undefined> {
   return getSql().begin(async (transaction) => {
     const rows = await transaction`
-      delete from applications
-      where id = ${applicationId}
-        and user_id = ${userId}
-      returning *
+      with deleted_application as (
+        delete from applications
+        where id = ${applicationId}
+          and user_id = ${userId}
+        returning *
+      )
+      select deleted_application.*, seasons.slug as season_slug
+      from deleted_application
+      join seasons on seasons.id = deleted_application.season_id
     `;
     if (!rows[0]) {
       return undefined;
@@ -3306,11 +3341,12 @@ async function changeApplicationStatus({
   const sql = getSql();
   await sql.begin(async (transaction) => {
     const applicationRows = await transaction`
-      select *
+      select applications.*, seasons.slug as season_slug
       from applications
-      where id = ${applicationId}
-        and user_id = ${userId}
-      for update
+      join seasons on seasons.id = applications.season_id
+      where applications.id = ${applicationId}
+        and applications.user_id = ${userId}
+      for update of applications
     `;
     if (!applicationRows[0]) {
       throw new Error("Application not found");
@@ -3712,10 +3748,13 @@ function mapJob(row: Record<string, unknown>): JobRecord {
 }
 
 function mapApplication(row: Record<string, unknown>): ApplicationRecord {
+  const seasonSlug = String(row.season_slug ?? "");
   return {
     id: String(row.id),
     userId: String(row.user_id),
     jobId: row.job_id ? String(row.job_id) : null,
+    seasonSlug,
+    seasonName: formatSeasonName(seasonSlug),
     externalTitle: String(row.external_title ?? ""),
     externalOrganization: String(row.external_organization ?? ""),
     externalUrl: String(row.external_url ?? ""),

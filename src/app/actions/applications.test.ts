@@ -54,6 +54,8 @@ describe("trackPublicJobFromListingAction", () => {
       id: applicationId,
       userId: "user_1",
       jobId,
+      seasonSlug: "2026",
+      seasonName: "2026-27 Job Market",
       externalTitle: "",
       externalOrganization: "",
       externalUrl: "",
@@ -88,7 +90,9 @@ describe("trackPublicJobFromListingAction", () => {
     await trackPublicJobAction(formData);
 
     expect(revalidatePath).toHaveBeenCalledWith("/dashboard/tracker");
-    expect(redirect).toHaveBeenCalledWith(`/dashboard/tracker/${applicationId}`);
+    expect(redirect).toHaveBeenCalledWith(
+      `/dashboard/tracker/${applicationId}?season=2026`,
+    );
   });
 
   it("does not revalidate an untrusted listing path", async () => {

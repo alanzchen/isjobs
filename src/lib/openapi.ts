@@ -15,8 +15,8 @@ export const apiScopes = {
   "jobs:read": "Search and read published jobs through authenticated MCP tools.",
   "jobs:write": "Submit jobs to the IS Jobs database.",
   "jobs:edit": "Edit submitted jobs or correct published jobs with job-management permission.",
-  "tracker:read": "Read the authenticated user's private application tracker.",
-  "tracker:write": "Create, update, and delete entries in the authenticated user's private application tracker.",
+  "tracker:read": "Read the authenticated user's private per-season application trackers.",
+  "tracker:write": "Create, update, and delete entries in the authenticated user's private per-season application trackers.",
 } as const;
 
 const jobResponseRequired = [
@@ -98,14 +98,14 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.5.0",
+      version: "1.6.0",
       description:
-        "Search and read the published Information Systems jobs database, submit and correct jobs, and manage a private job-market application tracker. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
+        "Search and read the published Information Systems jobs database, submit and correct jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
     servers: [{ url: getAppUrl(), description: "IS Jobs" }],
     tags: [
       { name: "Jobs", description: "Public job discovery, submission, and authorized correction." },
-      { name: "Tracker", description: "Private application tracker management." },
+      { name: "Tracker", description: "Private per-season application tracker management." },
       { name: "Tokens", description: "Personal API token and OAuth-connection management." },
       { name: "OAuth", description: "OAuth client registration and token lifecycle." },
       { name: "MCP", description: "Model Context Protocol Streamable HTTP transport." },
@@ -207,13 +207,19 @@ export function getOpenApiDocument() {
           operationId: "listTrackerApplications",
           summary: "List tracker applications",
           description:
-            "Lists application tracker entries owned by the authenticated user. Omit limit and offset for the complete collection; supplying either parameter opts into bounded pagination.",
+            "Lists application tracker entries owned by the authenticated user. Filter by season to select one per-season tracker, or omit it for compatibility access across all seasons. Omit limit and offset for the complete collection; supplying either parameter opts into bounded pagination.",
           tags: ["Tracker"],
           security: bearerSecurity(["tracker:read"]),
           parameters: [
             queryParameter("status", "Application statuses to include. Repeat the parameter for multiple values.", {
               type: "array",
               items: schemaRef("ApplicationStatus"),
+            }),
+            queryParameter("season", "Canonical four-digit tracker season starting year, such as 2026.", {
+              type: "string",
+              minLength: 4,
+              maxLength: 4,
+              pattern: "^\\d{4}$",
             }),
             queryParameter("limit", "Maximum number of applications to return when pagination is requested. Defaults to 100 when only offset is supplied.", {
               type: "integer",
@@ -234,7 +240,8 @@ export function getOpenApiDocument() {
         post: {
           operationId: "createTrackerApplication",
           summary: "Create a tracker application",
-          description: "Tracks either an existing public job or an external opportunity.",
+          description:
+            "Tracks either an existing public job in its listing season or an external opportunity in the requested season. External opportunities default to the current season when seasonSlug is omitted.",
           tags: ["Tracker"],
           security: bearerSecurity(["tracker:write"]),
           requestBody: jsonRequest(schemaRef("ApplicationCreateRequest")),
@@ -814,6 +821,8 @@ export function getOpenApiDocument() {
             "priority",
             "deadline",
             "notes",
+            "seasonSlug",
+            "seasonName",
             "permalink",
             "jobPermalink",
             "createdAt",
@@ -830,6 +839,14 @@ export function getOpenApiDocument() {
             priority: schemaRef("ApplicationPriority"),
             deadline: optionalDateResponse(),
             notes: { type: "string", maxLength: 5000 },
+            seasonSlug: {
+              type: "string",
+              minLength: 4,
+              maxLength: 4,
+              pattern: "^\\d{4}$",
+              description: "Canonical starting year for this application's private season tracker.",
+            },
+            seasonName: { type: "string" },
             permalink: {
               type: "string",
               format: "uri",
@@ -856,6 +873,7 @@ export function getOpenApiDocument() {
                   { required: ["externalTitle"] },
                   { required: ["externalOrganization"] },
                   { required: ["externalUrl"] },
+                  { required: ["seasonSlug"] },
                 ],
               },
             },
@@ -866,6 +884,14 @@ export function getOpenApiDocument() {
             externalTitle: { type: "string", minLength: 1, maxLength: 200 },
             externalOrganization: { type: "string", maxLength: 200 },
             externalUrl: optionalUriInput(),
+            seasonSlug: {
+              type: "string",
+              minLength: 4,
+              maxLength: 4,
+              pattern: "^\\d{4}$",
+              description:
+                "Tracker season for an external opportunity. Omit to use the current season; public jobs derive their season from the listing.",
+            },
             status: { ...schemaRef("ApplicationStatus"), default: "saved" },
             priority: { ...schemaRef("ApplicationPriority"), default: "medium" },
             deadline: optionalDateInput(),
