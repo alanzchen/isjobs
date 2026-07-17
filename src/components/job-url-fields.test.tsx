@@ -5,7 +5,7 @@ import { JobUrlFields } from "@/components/job-url-fields";
 
 describe("JobUrlFields", () => {
   it("renders accessible original and optional application URL validation", () => {
-    render(
+    const { container } = render(
       <JobUrlFields
         defaultOriginalUrl="https://example.edu/posting"
         defaultApplicationUrl="not-a-url"
@@ -15,12 +15,15 @@ describe("JobUrlFields", () => {
       />,
     );
 
-    const originalUrl = screen.getByRole("textbox", { name: /Original post URL/ });
+    const originalUrl = screen.getByRole("textbox", { name: "Original post URL" });
     const applicationUrl = screen.getByRole("textbox", { name: "Application URL (optional)" });
 
     expect(originalUrl).toBeRequired();
     expect(originalUrl).toHaveAttribute("aria-invalid", "true");
     expect(originalUrl).toHaveAccessibleDescription("A valid original URL is required");
+    const requiredMarker = container.querySelector("label[for='url'] span[aria-hidden='true']");
+    expect(requiredMarker).toHaveTextContent("*");
+    expect(requiredMarker).toHaveClass("text-destructive");
     expect(applicationUrl).not.toBeRequired();
     expect(applicationUrl).toHaveAttribute("aria-invalid", "true");
     expect(applicationUrl).toHaveAccessibleDescription(
@@ -39,7 +42,7 @@ describe("JobUrlFields", () => {
       />,
     );
 
-    const originalUrl = screen.getByRole("textbox", { name: /Original post URL/ });
+    const originalUrl = screen.getByRole("textbox", { name: "Original post URL" });
     const applicationUrl = screen.getByRole("textbox", { name: "Application URL (optional)" });
     const sameAsOriginal = screen.getByRole("checkbox", {
       name: "Application URL is the same as the original post URL",
@@ -89,7 +92,7 @@ describe("JobUrlFields", () => {
       }),
     ).toBeChecked();
     expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).toBeDisabled();
-    expect(screen.getByRole("textbox", { name: /Original post URL/ })).toHaveAttribute(
+    expect(screen.getByRole("textbox", { name: "Original post URL" })).toHaveAttribute(
       "id",
       "edit-url",
     );

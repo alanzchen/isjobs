@@ -41,7 +41,7 @@ export function JobUrlFields({
 
       <div className="grid gap-2">
         <Label htmlFor={originalUrlId}>
-          Original post URL <span className="text-destructive">*</span>
+          Original post URL <span aria-hidden="true" className="text-destructive">*</span>
         </Label>
         <Input
           id={originalUrlId}

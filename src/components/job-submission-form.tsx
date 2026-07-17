@@ -368,7 +368,12 @@ function Field({
   return (
     <div className="grid gap-2">
       <Label htmlFor={htmlFor}>
-        {label} {required ? <span className="text-destructive">*</span> : null}
+        {label}{" "}
+        {required ? (
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        ) : null}
       </Label>
       {children}
       <FieldError id={`${htmlFor}-error`} message={error} />
