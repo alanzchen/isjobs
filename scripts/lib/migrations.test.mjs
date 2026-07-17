@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0020"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0021"');
   });
 
   it("adds an RLS-protected public-field job edit history", async () => {
@@ -367,6 +367,23 @@ describe("migration manifest", () => {
     expect(sql.match(/'updated', public_changes/g)).toHaveLength(1);
     expect(sql).toContain("revoke all on function public.record_job_edit_history() from public");
     expect(sql).not.toContain("security definer");
+  });
+
+  it("adds tenure-track arrays to saved job filters after the application URL migration", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0021_saved_job_filter_tenure_tracks.sql"),
+      "utf8",
+    );
+
+    expect(sql).toContain("set local lock_timeout = '2s'");
+    expect(sql).toContain("set local statement_timeout = '30s'");
+    expect(sql.replace(/\s+/g, " ")).toContain(
+      "alter table public.saved_job_filters add column tenure_tracks text[] not null default '{}'",
+    );
   });
 
   it("adds a dedicated job-edit API scope without changing existing grants", async () => {
