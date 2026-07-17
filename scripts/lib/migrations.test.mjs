@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0023"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0024"');
   });
 
   it("assigns every private application to a season with linked-job consistency", async () => {
@@ -291,6 +291,36 @@ describe("migration manifest", () => {
 
     expect(sql.replace(/\s+/g, " ")).toContain(
       "create index applications_job_season_idx on public.applications (job_id, season_id)",
+    );
+  });
+
+  it("keeps legacy application inserts compatible with season trackers", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(
+        migrationsDirectory,
+        "0024_application_season_insert_compatibility.sql",
+      ),
+      "utf8",
+    );
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    expect(normalizedSql).toContain(
+      "create function public.assign_application_season() returns trigger language plpgsql security invoker",
+    );
+    expect(sql).toContain("set search_path = pg_catalog, public");
+    expect(sql).toContain("where jobs.id = new.job_id");
+    expect(sql).toContain("for share");
+    expect(sql).toContain("coalesce(new.created_at, now()) at time zone 'UTC'");
+    expect(sql).toContain("Unable to assign application to a season");
+    expect(normalizedSql).toContain(
+      "create trigger applications_assign_season_before_insert before insert on public.applications for each row when (new.season_id is null) execute function public.assign_application_season()",
+    );
+    expect(sql).toContain(
+      "revoke all on function public.assign_application_season() from public",
     );
   });
 

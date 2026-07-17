@@ -7,7 +7,7 @@ import postgres from "postgres";
 import { createMigrationManifest, verifyAppliedMigrations } from "./lib/migrations.mjs";
 
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const migrationCompatibilityFrontier = "0023";
+const migrationCompatibilityFrontier = "0024";
 const baselinePath = path.join(projectRoot, "src", "lib", "db", "schema.sql");
 const migrationsDirectory = path.join(projectRoot, "src", "lib", "db", "migrations");
 // Two changes briefly shipped with the 0020 filename. The production ledger records
