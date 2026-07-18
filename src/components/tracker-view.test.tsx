@@ -126,6 +126,10 @@ describe("TrackerView", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute("aria-pressed", "false");
+    const viewGroup = screen.getByRole("group", { name: "Tracker view" });
+    expect(viewGroup.parentElement).toHaveClass("flex", "items-stretch", "sm:items-start");
+    const displayDetails = screen.getByText("Display").closest("details");
+    expect(displayDetails?.querySelector("summary")).toHaveClass("h-full", "min-h-11");
     expect(screen.getByText("Display")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Main title" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Job title" })).toHaveAttribute(

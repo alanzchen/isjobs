@@ -109,6 +109,13 @@ describe("TrackerPage", () => {
 
     expect(screen.getByTestId("tracker-view")).toHaveTextContent("university");
     expect(screen.getByRole("heading", { name: "2025-26 Tracker" })).toBeInTheDocument();
+    const trackerHeader = screen.getByRole("heading", { name: "2025-26 Tracker" })
+      .parentElement?.parentElement;
+    expect(trackerHeader).toHaveClass(
+      "grid",
+      "items-center",
+      "sm:items-end",
+    );
     expect(getTrackerTitlePreferenceForUser).toHaveBeenCalledWith("user_1");
     expect(listApplicationsForUser).toHaveBeenCalledWith("user_1", {
       seasonSlug: "2025",

@@ -66,7 +66,7 @@ export default async function TrackerPage({
 
   return (
     <div className="grid gap-4 sm:gap-5">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-4 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 sm:items-end lg:grid-cols-[minmax(0,1fr)_auto_auto]">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold sm:text-3xl">
             <span className="hidden sm:inline">{seasonLabel}</span>{" "}

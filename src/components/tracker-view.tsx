@@ -124,7 +124,7 @@ export function TrackerView({
 
   return (
     <div className="grid gap-4">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-stretch justify-between gap-3 sm:items-start">
         <div
           role="group"
           aria-label="Tracker view"
@@ -165,7 +165,7 @@ export function TrackerView({
         </div>
 
         <details className="group relative shrink-0 sm:hidden">
-          <summary className="flex h-11 cursor-pointer list-none items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <summary className="flex h-full min-h-11 cursor-pointer list-none items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             Display
             <ChevronDown
