@@ -10,16 +10,13 @@ import { requirePageUser } from "@/lib/auth";
 import {
   getTrackerTitlePreferenceForUser,
   listApplicationsForUser,
-  listSeasons,
 } from "@/lib/db/queries";
 import type { SeasonRecord } from "@/lib/db/types";
+import { listPublicSeasons } from "@/lib/public-data";
 
 const mocks = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
-  }),
-  redirect: vi.fn((destination: string) => {
-    throw new Error(`NEXT_REDIRECT:${destination}`);
   }),
   seasonSwitcher: vi.fn(),
   trackerView: vi.fn(),
@@ -27,8 +24,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   notFound: mocks.notFound,
-  redirect: mocks.redirect,
 }));
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 vi.mock("@/app/actions/applications", () => ({
   moveApplicationStatusAction: vi.fn(),
   updateTrackerTitlePreferenceAction: vi.fn(),
@@ -37,7 +34,9 @@ vi.mock("@/lib/auth", () => ({ requirePageUser: vi.fn() }));
 vi.mock("@/lib/db/queries", () => ({
   getTrackerTitlePreferenceForUser: vi.fn(),
   listApplicationsForUser: vi.fn(),
-  listSeasons: vi.fn(),
+}));
+vi.mock("@/lib/public-data", () => ({
+  listPublicSeasons: vi.fn(),
 }));
 vi.mock("@/components/tracker-season-switcher", () => ({
   TrackerSeasonSwitcher: (props: unknown) => {
@@ -97,7 +96,7 @@ describe("TrackerPage", () => {
       updatedAt: "2026-07-15T12:00:00.000Z",
     });
     vi.mocked(listApplicationsForUser).mockResolvedValue([]);
-    vi.mocked(listSeasons).mockResolvedValue(seasons);
+    vi.mocked(listPublicSeasons).mockResolvedValue(seasons);
     vi.mocked(getTrackerTitlePreferenceForUser).mockResolvedValue("university");
   });
 
@@ -156,13 +155,22 @@ describe("TrackerPage", () => {
     );
   });
 
-  it("redirects the bare tracker route to the explicit current season", async () => {
-    await expect(TrackerPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
-      "NEXT_REDIRECT:/dashboard/tracker?season=2026",
-    );
+  it("renders the current season on the bare tracker route without a second request", async () => {
+    render(await TrackerPage({ searchParams: Promise.resolve({}) }));
 
-    expect(mocks.redirect).toHaveBeenCalledWith("/dashboard/tracker?season=2026");
-    expect(listApplicationsForUser).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "2026-27 Tracker" })).toBeInTheDocument();
+    expect(listApplicationsForUser).toHaveBeenCalledWith("user_1", {
+      seasonSlug: "2026",
+      notesPreviewLength: 500,
+      limit: 51,
+      offset: 0,
+    });
+    expect(mocks.seasonSwitcher).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selectedSeasonSlug: "2026",
+        currentSeasonSlug: "2026",
+      }),
+    );
   });
 
   it("returns not found for an unknown tracker season", async () => {

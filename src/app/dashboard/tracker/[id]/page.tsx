@@ -37,9 +37,14 @@ export default async function TrackerDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<Record<string, SearchParamValue>>;
 }) {
-  const { id } = await params;
-  const user = await requirePageUser(`/dashboard/tracker/${id}`);
-  const rawSearchParams = searchParams ? await searchParams : {};
+  const userPromise = params.then(({ id }) =>
+    requirePageUser(`/dashboard/tracker/${id}`),
+  );
+  const [{ id }, user, rawSearchParams] = await Promise.all([
+    params,
+    userPromise,
+    searchParams ?? Promise.resolve<Record<string, SearchParamValue>>({}),
+  ]);
   const page = normalizeJobPage(rawSearchParams.page);
   if (page > maximumCollectionPage) notFound();
   const hasPreviousTimelineOverlap = page > 1;

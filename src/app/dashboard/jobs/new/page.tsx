@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 
 import { JobSubmissionForm } from "@/components/job-submission-form";
-import { listSeasons, listUniversityOptions } from "@/lib/db/queries";
+import { listPublicSeasons, listPublicUniversityOptions } from "@/lib/public-data";
 import { resolveCurrentSeason } from "@/lib/seasons";
 
 export const metadata: Metadata = {
@@ -15,13 +16,15 @@ export default async function NewJobPage({
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = searchParams ? await searchParams : {};
+  await connection();
+  const [params, universities, seasons] = await Promise.all([
+    searchParams
+      ?? Promise.resolve<Record<string, string | string[] | undefined>>({}),
+    listPublicUniversityOptions(),
+    listPublicSeasons(),
+  ]);
   const defaultPrivate = params.private === "true";
   const requestedSeasonSlug = Array.isArray(params.season) ? undefined : params.season;
-  const [universities, seasons] = await Promise.all([
-    listUniversityOptions(),
-    listSeasons(),
-  ]);
   const currentSeason = resolveCurrentSeason(seasons);
   const trackerSeason = requestedSeasonSlug
     ? seasons.find((season) => season.slug === requestedSeasonSlug)

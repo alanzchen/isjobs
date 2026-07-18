@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { CollectionPagination } from "@/components/collection-pagination";
@@ -66,8 +67,11 @@ export async function ModerationJobsContent({
 }: {
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
-  const user = await requirePageModerator(moderationPath);
-  const params = await searchParams;
+  await connection();
+  const [user, params] = await Promise.all([
+    requirePageModerator(moderationPath),
+    searchParams,
+  ]);
   const filters = normalizeModerationFilters(params);
   const page = normalizeJobPage(params.page);
   const sort = normalizeJobSort(params, privateJobsDefaultSort);

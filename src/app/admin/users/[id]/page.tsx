@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 
 import {
   AdminSeasonModeratorControls,
@@ -17,8 +18,12 @@ import { titleize } from "@/lib/utils";
 export const metadata: Metadata = { title: "Manage user account" };
 
 export default async function AdminUserPage({ params }: { params: Promise<{ id: string }> }) {
-  const actor = await requirePageAdmin("/admin/users");
-  const parsedId = uuidSchema.safeParse((await params).id);
+  await connection();
+  const [actor, { id }] = await Promise.all([
+    requirePageAdmin("/admin/users"),
+    params,
+  ]);
+  const parsedId = uuidSchema.safeParse(id);
   if (!parsedId.success) notFound();
   const [user, seasons] = await Promise.all([
     getAdminUserById(parsedId.data),

@@ -55,7 +55,7 @@ export async function getPublicCurrentSeason(
   "use cache";
   cacheLife(publicReferenceCacheLife);
   cacheTag(publicSeasonsCacheTag);
-  return resolveCurrentSeason(await listSeasons(), date ?? new Date());
+  return resolveCurrentSeason(await listPublicSeasons(), date ?? new Date());
 }
 
 export async function getPublicSeasonBySlug(

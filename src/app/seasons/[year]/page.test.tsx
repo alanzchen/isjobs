@@ -19,6 +19,7 @@ vi.mock("@/components/job-table", () => ({
     jobs: visibleJobs,
     caption,
     emptyState,
+    personalizeActions,
     sort,
     sortLinks,
   }: {
@@ -28,6 +29,7 @@ vi.mock("@/components/job-table", () => ({
       title: string;
       action?: { label: string; href: string };
     };
+    personalizeActions?: boolean;
     sort?: JobSort;
     sortLinks?: Record<JobSortKey, string>;
   }) => (
@@ -37,6 +39,7 @@ vi.mock("@/components/job-table", () => ({
       data-caption={caption}
       data-empty-title={emptyState?.title}
       data-empty-action-href={emptyState?.action?.href}
+      data-personalize-actions={String(personalizeActions)}
       data-sort={JSON.stringify(sort)}
       data-sort-links={JSON.stringify(sortLinks)}
     />
@@ -172,6 +175,10 @@ describe("SeasonPage", () => {
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
     expect(screen.getByRole("status")).toHaveAttribute("aria-atomic", "true");
     expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "50");
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-personalize-actions",
+      "true",
+    );
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-caption",
       "2026 Job Market openings, sorted by Deadline (soonest first)",

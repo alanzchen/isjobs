@@ -7,8 +7,11 @@ import NotFound from "@/app/not-found";
 
 describe("route feedback", () => {
   it("owns loading and not-found experiences", () => {
-    const { unmount } = render(<Loading />);
+    const { container, unmount } = render(<Loading />);
     expect(screen.getByRole("status")).toHaveTextContent("Loading IS Jobs");
+    expect(container.querySelector("main")).toHaveClass(
+      "min-h-[calc(100dvh-3.75rem)]",
+    );
     unmount();
 
     render(<NotFound />);

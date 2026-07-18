@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { AccountProfileForm } from "@/components/account-profile-form";
-import type { DisplayNameActionState } from "@/lib/auth-validation";
+import type { DisplayNameActionState } from "@/lib/auth-action-state";
 
 describe("AccountProfileForm", () => {
   it("shows the current display name and explains where it is public", () => {

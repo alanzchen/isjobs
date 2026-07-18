@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CheckCircle2, ListPlus, LogIn } from "lucide-react";
+import { cache, Suspense } from "react";
 
 import { trackPublicJobFromListingAction } from "@/app/actions/applications";
 import {
@@ -8,6 +9,11 @@ import {
 } from "@/components/job-date-sort-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getCurrentUser } from "@/lib/auth";
+import {
+  listPublicJobEditAccessForUser,
+  listTrackedPublicApplicationsForUser,
+} from "@/lib/db/queries";
 import {
   Table,
   TableBody,
@@ -41,6 +47,7 @@ type JobTableProps = {
   editAccess?: readonly JobEditAccess[];
   trackedApplications?: Array<{ jobId: string; applicationId: string }>;
   showTrackerAction?: boolean;
+  personalizeActions?: boolean;
   caption?: string;
   emptyState?: JobTableEmptyState;
   listingPath?: string;
@@ -54,6 +61,7 @@ export function JobTable({
   editAccess = [],
   trackedApplications = [],
   showTrackerAction = true,
+  personalizeActions = false,
   caption = "Job openings",
   emptyState = { title: "No jobs available." },
   listingPath = "/",
@@ -67,7 +75,8 @@ export function JobTable({
     editAccess.map((access) => [access.jobId, access]),
   );
   const hasEditActions = editAccess.length > 0;
-  const showActionColumn = showTrackerAction || hasEditActions;
+  const reservesEditActions = hasEditActions || personalizeActions;
+  const showActionColumn = showTrackerAction || hasEditActions || personalizeActions;
 
   if (jobs.length === 0) {
     return (
@@ -100,10 +109,10 @@ export function JobTable({
           <caption className="sr-only">{caption}</caption>
           <colgroup className="hidden xl:table-column-group">
             <col
-              className={hasEditActions ? "w-[15%]" : showActionColumn ? "w-[16%]" : "w-[21%]"}
+              className={reservesEditActions ? "w-[15%]" : showActionColumn ? "w-[16%]" : "w-[21%]"}
             />
             <col
-              className={hasEditActions ? "w-[17%]" : showActionColumn ? "w-[18%]" : "w-[24%]"}
+              className={reservesEditActions ? "w-[17%]" : showActionColumn ? "w-[18%]" : "w-[24%]"}
             />
             <col className={showActionColumn ? "w-[9%]" : "w-[9%]"} />
             <col className={showActionColumn ? "w-[14%]" : "w-[13%]"} />
@@ -111,7 +120,7 @@ export function JobTable({
             <col className={showActionColumn ? "w-[12%]" : "w-[11%]"} />
             <col className={showActionColumn ? "w-[10%]" : "w-[11%]"} />
             {showActionColumn ? (
-              <col className={hasEditActions ? "w-[11%]" : "w-[9%]"} />
+              <col className={reservesEditActions ? "w-[11%]" : "w-[9%]"} />
             ) : null}
           </colgroup>
           <TableHeader className="hidden xl:table-header-group">
@@ -142,7 +151,7 @@ export function JobTable({
               />
               {showActionColumn ? (
                 <TableHead className="whitespace-nowrap text-right">
-                  {hasEditActions ? "Actions" : "Tracker"}
+                  {reservesEditActions ? "Actions" : "Tracker"}
                 </TableHead>
               ) : null}
             </TableRow>
@@ -200,33 +209,29 @@ export function JobTable({
                   </ResponsiveTableCell>
                   {showActionColumn ? (
                     <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2 xl:text-right">
-                      <div className={cn(
-                        "grid gap-2 xl:flex xl:flex-wrap xl:justify-end",
-                        jobEditAccess && showTrackerAction ? "grid-cols-2" : "grid-cols-1",
-                      )}>
-                        {jobEditAccess ? (
-                          <Button asChild variant="outline" size="sm" className="w-full xl:w-auto">
-                            <Link
-                              href={getJobEditHref(jobEditAccess)}
-                              aria-label={`Edit ${job.positionName}`}
-                            >
-                              Edit
-                            </Link>
-                          </Button>
-                        ) : null}
-                        {showTrackerAction ? (
-                          <TrackerAction
-                            currentUser={currentUser}
-                            jobId={job.id}
+                      {personalizeActions ? (
+                        <Suspense
+                          fallback={(
+                            <JobActionsLoading positionName={job.positionName} />
+                          )}
+                        >
+                          <PersonalizedJobActions
+                            job={job}
+                            jobs={jobs}
                             listingPath={listingPath}
-                            returnTo={`/jobs/${job.slug}`}
-                            seasonSlug={job.seasonSlug}
-                            trackedApplicationId={trackedApplicationId}
-                            className="w-full xl:inline-flex xl:w-auto"
-                            buttonClassName="w-full xl:w-auto"
+                            showTrackerAction={showTrackerAction}
                           />
-                        ) : null}
-                      </div>
+                        </Suspense>
+                      ) : (
+                        <JobActions
+                          currentUser={currentUser}
+                          job={job}
+                          jobEditAccess={jobEditAccess}
+                          listingPath={listingPath}
+                          showTrackerAction={showTrackerAction}
+                          trackedApplicationId={trackedApplicationId}
+                        />
+                      )}
                     </TableCell>
                   ) : null}
                 </TableRow>
@@ -235,6 +240,117 @@ export function JobTable({
           </TableBody>
         </Table>
       </div>
+    </div>
+  );
+}
+
+function JobActionsLoading({ positionName }: { positionName: string }) {
+  return (
+    <div className="grid gap-2 xl:flex xl:justify-end">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-full xl:w-auto"
+        aria-label={`Loading actions for ${positionName}`}
+        disabled
+      >
+        Loading…
+      </Button>
+    </div>
+  );
+}
+
+const loadJobTablePersonalization = cache(async (jobs: PublicJobRecord[]) => {
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
+    return {
+      currentUser: undefined,
+      editAccessByJobId: new Map<string, JobEditAccess>(),
+      trackedApplicationByJobId: new Map<string, string>(),
+    };
+  }
+
+  const jobIds = jobs.map((job) => job.id);
+  const [trackedApplications, editAccess] = await Promise.all([
+    listTrackedPublicApplicationsForUser(currentUser.id, jobIds),
+    listPublicJobEditAccessForUser(currentUser.id, jobIds),
+  ]);
+  return {
+    currentUser,
+    editAccessByJobId: new Map(editAccess.map((access) => [access.jobId, access])),
+    trackedApplicationByJobId: new Map(
+      trackedApplications.map((application) => [application.jobId, application.applicationId]),
+    ),
+  };
+});
+
+async function PersonalizedJobActions({
+  job,
+  jobs,
+  listingPath,
+  showTrackerAction,
+}: {
+  job: PublicJobRecord;
+  jobs: PublicJobRecord[];
+  listingPath: string;
+  showTrackerAction: boolean;
+}) {
+  const { currentUser, editAccessByJobId, trackedApplicationByJobId } =
+    await loadJobTablePersonalization(jobs);
+  return (
+    <JobActions
+      currentUser={currentUser}
+      job={job}
+      jobEditAccess={editAccessByJobId.get(job.id)}
+      listingPath={listingPath}
+      showTrackerAction={showTrackerAction}
+      trackedApplicationId={trackedApplicationByJobId.get(job.id)}
+    />
+  );
+}
+
+function JobActions({
+  currentUser,
+  job,
+  jobEditAccess,
+  listingPath,
+  showTrackerAction,
+  trackedApplicationId,
+}: {
+  currentUser?: PublicUser;
+  job: PublicJobRecord;
+  jobEditAccess?: JobEditAccess;
+  listingPath: string;
+  showTrackerAction: boolean;
+  trackedApplicationId?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid gap-2 xl:flex xl:flex-wrap xl:justify-end",
+        jobEditAccess && showTrackerAction ? "grid-cols-2" : "grid-cols-1",
+      )}
+    >
+      {jobEditAccess ? (
+        <Button asChild variant="outline" size="sm" className="w-full xl:w-auto">
+          <Link href={getJobEditHref(jobEditAccess)} aria-label={`Edit ${job.positionName}`}>
+            Edit
+          </Link>
+        </Button>
+      ) : null}
+      {showTrackerAction ? (
+        <TrackerAction
+          currentUser={currentUser}
+          jobId={job.id}
+          listingPath={listingPath}
+          returnTo={`/jobs/${job.slug}`}
+          seasonSlug={job.seasonSlug}
+          trackedApplicationId={trackedApplicationId}
+          className="w-full xl:inline-flex xl:w-auto"
+          buttonClassName="w-full xl:w-auto"
+        />
+      ) : null}
     </div>
   );
 }

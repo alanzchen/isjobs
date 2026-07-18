@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
 import { Download, FileJson } from "lucide-react";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { JobFilters } from "@/components/job-filters";
 import { JobPagination } from "@/components/job-pagination";
-import { JobTable, type JobTableEmptyState } from "@/components/job-table";
+import { JobTable } from "@/components/job-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  listPublicJobEditAccessForUser,
   listSavedJobFiltersForUser,
-  listTrackedPublicApplicationsForUser,
   publicJobsPageSize,
 } from "@/lib/db/queries";
 import {
@@ -29,13 +26,11 @@ import {
   describeJobSort,
   normalizeJobSort,
   type JobSort,
-  type JobSortKey,
 } from "@/lib/job-sort";
 import {
   getPublicSeasonBySlug,
   listPublicJobsPageForSeason,
 } from "@/lib/public-data";
-import type { PublicJobRecord } from "@/lib/public-records";
 import { getPublicSeasonArchiveNote } from "@/lib/seasons";
 
 export async function generateMetadata({
@@ -54,16 +49,13 @@ export async function generateMetadata({
   };
 }
 
-export default async function SeasonPage({
+export default function SeasonPage({
   params,
   searchParams,
 }: {
   params: Promise<{ year: string }>;
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
-  // Keep request-only filters out of the static shell. Missing seasons are
-  // rejected from blocking metadata before content streaming begins.
-  await connection();
   return SeasonPageContent({ params, searchParams });
 }
 
@@ -186,27 +178,15 @@ export async function SeasonPageContent({
         <PersonalizedJobFilters filters={filters} basePath={basePath} sort={sort} />
       </Suspense>
       <div className="mt-4">
-        <Suspense
-          fallback={(
-            <JobTable
-              jobs={jobs}
-              caption={`${season.name} openings, sorted by ${sortDescription}`}
-              emptyState={emptyState}
-              listingPath={basePath}
-              sort={sort}
-              sortLinks={sortLinks}
-            />
-          )}
-        >
-          <PersonalizedJobTable
-            jobs={jobs}
-            caption={`${season.name} openings, sorted by ${sortDescription}`}
-            emptyState={emptyState}
-            listingPath={basePath}
-            sort={sort}
-            sortLinks={sortLinks}
-          />
-        </Suspense>
+        <JobTable
+          jobs={jobs}
+          caption={`${season.name} openings, sorted by ${sortDescription}`}
+          emptyState={emptyState}
+          listingPath={basePath}
+          personalizeActions
+          sort={sort}
+          sortLinks={sortLinks}
+        />
         <JobPagination
           basePath={basePath}
           filters={filters}
@@ -243,49 +223,6 @@ async function PersonalizedJobFilters({
       canSave={Boolean(currentUser)}
       basePath={basePath}
       sort={sort}
-    />
-  );
-}
-
-async function PersonalizedJobTable({
-  jobs,
-  caption,
-  emptyState,
-  listingPath,
-  sort,
-  sortLinks,
-}: {
-  jobs: PublicJobRecord[];
-  caption: string;
-  emptyState: JobTableEmptyState;
-  listingPath: string;
-  sort: JobSort;
-  sortLinks: Record<JobSortKey, string>;
-}) {
-  const currentUser = await getCurrentUser();
-  const [trackedApplications, editAccess] = currentUser
-    ? await Promise.all([
-        listTrackedPublicApplicationsForUser(
-          currentUser.id,
-          jobs.map((job) => job.id),
-        ),
-        listPublicJobEditAccessForUser(
-          currentUser.id,
-          jobs.map((job) => job.id),
-        ),
-      ])
-    : [[], []];
-  return (
-    <JobTable
-      jobs={jobs}
-      currentUser={currentUser}
-      editAccess={editAccess}
-      trackedApplications={trackedApplications}
-      caption={caption}
-      emptyState={emptyState}
-      listingPath={listingPath}
-      sort={sort}
-      sortLinks={sortLinks}
     />
   );
 }

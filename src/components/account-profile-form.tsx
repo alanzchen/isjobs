@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import {
   initialDisplayNameActionState,
   type DisplayNameActionState,
-} from "@/lib/auth-validation";
+} from "@/lib/auth-action-state";
 
 type DisplayNameAction = (
   state: DisplayNameActionState,

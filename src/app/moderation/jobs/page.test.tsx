@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({
   requirePageModerator: mocks.requirePageModerator,
 }));
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 vi.mock("@/lib/db/queries", () => ({
   listModerationJobs: mocks.listModerationJobs,
   listSeasons: mocks.listSeasons,

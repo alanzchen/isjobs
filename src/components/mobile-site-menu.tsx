@@ -1,25 +1,57 @@
 "use client";
 
 import { Menu } from "lucide-react";
-import { lazy, Suspense, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Button } from "@/components/ui/button";
+import { useSiteHeaderState } from "@/components/site-header-state";
 import type { PublicUser } from "@/lib/db/types";
 
 let mobileSiteMenuDialogPromise:
   | Promise<typeof import("@/components/mobile-site-menu-dialog")>
   | undefined;
+let MobileSiteMenuDialogComponent:
+  | typeof import("@/components/mobile-site-menu-dialog").MobileSiteMenuDialog
+  | undefined;
+let mobileSiteMenuDialogLoaded = false;
+const mobileSiteMenuDialogListeners = new Set<() => void>();
 
 function loadMobileSiteMenuDialog() {
-  mobileSiteMenuDialogPromise ??= import("@/components/mobile-site-menu-dialog");
+  if (!mobileSiteMenuDialogPromise) {
+    mobileSiteMenuDialogPromise = import("@/components/mobile-site-menu-dialog").then(
+      (module) => {
+        MobileSiteMenuDialogComponent = module.MobileSiteMenuDialog;
+        mobileSiteMenuDialogLoaded = true;
+        for (const listener of mobileSiteMenuDialogListeners) listener();
+        return module;
+      },
+      (error: unknown) => {
+        mobileSiteMenuDialogPromise = undefined;
+        throw error;
+      },
+    );
+  }
   return mobileSiteMenuDialogPromise;
 }
 
-const LazyMobileSiteMenuDialog = lazy(() =>
-  loadMobileSiteMenuDialog().then((module) => ({
-    default: module.MobileSiteMenuDialog,
-  })),
-);
+function preloadMobileSiteMenuDialog() {
+  void loadMobileSiteMenuDialog().catch(() => undefined);
+}
+
+const mobileViewportQuery = "(max-width: 639px)";
+const mobileMenuPreloadTimeoutMs = 1_000;
+const subscribeToMobileSiteMenuDialog = (listener: () => void) => {
+  mobileSiteMenuDialogListeners.add(listener);
+  return () => mobileSiteMenuDialogListeners.delete(listener);
+};
+const getMobileSiteMenuDialogSnapshot = () => mobileSiteMenuDialogLoaded;
+const getServerMobileSiteMenuDialogSnapshot = () => false;
 
 export type MobileSiteMenuProps = {
   currentJobsHref: string;
@@ -28,15 +60,46 @@ export type MobileSiteMenuProps = {
   user?: PublicUser;
 };
 
-export function MobileSiteMenu(props: MobileSiteMenuProps) {
+export function MobileSiteMenu() {
+  const props = useSiteHeaderState();
+  const dialogReady = useSyncExternalStore(
+    subscribeToMobileSiteMenuDialog,
+    getMobileSiteMenuDialogSnapshot,
+    getServerMobileSiteMenuDialogSnapshot,
+  );
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const isMobileViewport =
+      typeof window.matchMedia !== "function" || window.matchMedia(mobileViewportQuery).matches;
+
+    if (!isMobileViewport) {
+      return;
+    }
+
+    if (typeof window.requestIdleCallback === "function") {
+      const idleCallbackId = window.requestIdleCallback(
+        preloadMobileSiteMenuDialog,
+        { timeout: mobileMenuPreloadTimeoutMs },
+      );
+
+      return () => window.cancelIdleCallback?.(idleCallbackId);
+    }
+
+    const timeoutId = window.setTimeout(preloadMobileSiteMenuDialog, 0);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
     if (!nextOpen) {
       queueMicrotask(() => triggerRef.current?.focus());
     }
+  }
+
+  if (!dialogReady) {
+    return <MobileSiteMenuFallback onOpenChange={setOpen} />;
   }
 
   return (
@@ -53,30 +116,49 @@ export function MobileSiteMenu(props: MobileSiteMenuProps) {
         aria-controls={open ? "mobile-site-menu" : undefined}
         disabled={open}
         onClick={() => setOpen(true)}
-        onFocus={() => void loadMobileSiteMenuDialog()}
-        onPointerEnter={() => void loadMobileSiteMenuDialog()}
+        onFocus={preloadMobileSiteMenuDialog}
+        onPointerDown={preloadMobileSiteMenuDialog}
+        onPointerEnter={preloadMobileSiteMenuDialog}
       >
         <Menu aria-hidden="true" className="h-4 w-4" />
         Menu
       </Button>
 
-      {open ? (
-        <Suspense fallback={<MobileSiteMenuLoading />}>
-          <LazyMobileSiteMenuDialog {...props} open onOpenChange={handleOpenChange} />
-        </Suspense>
+      {open && MobileSiteMenuDialogComponent ? (
+        <MobileSiteMenuDialogComponent {...props} open onOpenChange={handleOpenChange} />
       ) : null}
     </>
   );
 }
 
-function MobileSiteMenuLoading() {
+function MobileSiteMenuFallback({
+  onOpenChange,
+}: {
+  onOpenChange: (open: boolean) => void;
+}) {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed right-4 top-16 z-50 rounded-md border bg-background px-3 py-2 text-sm shadow-md sm:hidden"
+    <details
+      className="relative sm:hidden"
+      onToggle={(event) => onOpenChange(event.currentTarget.open)}
     >
-      Opening menu…
-    </div>
+      <summary
+        className="flex h-11 cursor-pointer list-none items-center gap-2 rounded-md border px-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+        onFocus={preloadMobileSiteMenuDialog}
+        onPointerDown={preloadMobileSiteMenuDialog}
+        onPointerEnter={preloadMobileSiteMenuDialog}
+      >
+        <Menu aria-hidden="true" className="h-4 w-4" />
+        Menu
+      </summary>
+      <nav
+        aria-label="Mobile public navigation"
+        className="absolute right-0 top-12 z-50 grid min-w-40 gap-1 rounded-md border bg-background p-2 text-sm shadow-lg"
+      >
+        <Link href="/jobs" className="rounded-sm px-3 py-2 hover:bg-accent">Jobs</Link>
+        <Link href="/seasons" className="rounded-sm px-3 py-2 hover:bg-accent">Seasons</Link>
+        <Link href="/docs" className="rounded-sm px-3 py-2 hover:bg-accent">Docs</Link>
+        <Link href="/sign-in" className="rounded-sm px-3 py-2 hover:bg-accent">Sign in</Link>
+      </nav>
+    </details>
   );
 }

@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import {
   initialPasswordAuthActionState,
   type PasswordAuthActionState,
-} from "@/lib/auth-validation";
+} from "@/lib/auth-action-state";
 import type { PasskeyCredentialSummary } from "@/lib/db/types";
 
 type PasswordResetAction = (

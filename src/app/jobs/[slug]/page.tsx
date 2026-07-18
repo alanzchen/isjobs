@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, ExternalLink, History, ListPlus, LogIn } from "lucide-react";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { trackPublicJobAction } from "@/app/actions/applications";
@@ -49,10 +48,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function JobDetailPage({ params }: { params: Promise<{ slug: string }> }) {
-  // Keep the request-only page body out of the static shell. Missing jobs are
-  // rejected from blocking metadata before content streaming begins.
-  await connection();
+export default function JobDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   return JobDetailPageContent({ params });
 }
 

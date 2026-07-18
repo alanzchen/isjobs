@@ -46,8 +46,10 @@ export default async function SubmissionsPage({
 }: {
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
-  const user = await requirePageUser(submissionsPath);
-  const parameters = await searchParams;
+  const [user, parameters] = await Promise.all([
+    requirePageUser(submissionsPath),
+    searchParams,
+  ]);
   const page = normalizeJobPage(parameters.page);
   const sort = normalizeJobSort(parameters, privateJobsDefaultSort);
   const sortLinks = buildJobSortLinks(

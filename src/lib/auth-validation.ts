@@ -3,8 +3,22 @@ import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { z } from "zod";
 
+import type {
+  PasswordAuthActionState,
+  PasswordAuthFieldErrors,
+} from "@/lib/auth-action-state";
 import { safeReturnTo } from "@/lib/domain";
 import type { WebAuthnCeremony } from "@/lib/db/types";
+
+export {
+  initialDisplayNameActionState,
+  initialPasswordAuthActionState,
+} from "@/lib/auth-action-state";
+export type {
+  DisplayNameActionState,
+  PasswordAuthActionState,
+  PasswordAuthFieldErrors,
+} from "@/lib/auth-action-state";
 
 export const displayNameSchema = z
   .string()
@@ -20,20 +34,6 @@ export const passkeyNameSchema = z
     (value) => [...value].length <= 80,
     "Passkey name must be at most 80 characters",
   );
-
-export type DisplayNameActionState = {
-  status: "idle" | "error";
-  message: string;
-  fieldError: string;
-  value: string;
-};
-
-export const initialDisplayNameActionState: DisplayNameActionState = {
-  status: "idle",
-  message: "",
-  fieldError: "",
-  value: "",
-};
 
 const returnToSchema = z
   .string()
@@ -168,24 +168,6 @@ export const passwordSignUpFormSchema = z
       });
     }
   });
-
-export type PasswordAuthFieldErrors = Partial<
-  Record<"confirmPassword" | "currentPassword" | "name" | "password" | "username", string>
->;
-
-export type PasswordAuthActionState = {
-  status: "idle" | "error";
-  message: string;
-  fieldErrors: PasswordAuthFieldErrors;
-  values: { name?: string; username?: string };
-};
-
-export const initialPasswordAuthActionState: PasswordAuthActionState = {
-  status: "idle",
-  message: "",
-  fieldErrors: {},
-  values: {},
-};
 
 export function authRateLimitKey(
   ceremony: WebAuthnCeremony,

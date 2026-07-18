@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SiteHeader } from "@/components/site-header";
+import { SiteHeader, SiteHeaderRequestContent } from "@/components/site-header";
 import type { PublicUser } from "@/lib/db/types";
 
 const navigationState = vi.hoisted(() => ({
@@ -24,21 +25,62 @@ const user: PublicUser = {
   updatedAt: "2026-05-01T00:00:00.000Z",
 };
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("SiteHeader", () => {
-  it("keeps desktop navigation hidden on mobile and opens a focus-managed sidebar menu", async () => {
+  it("keeps public mobile navigation usable before hydration", () => {
+    const markup = renderToStaticMarkup(<SiteHeader />);
+
+    expect(markup).toContain("<details");
+    expect(markup).toContain('href="/jobs"');
+    expect(markup).toContain('href="/seasons"');
+    expect(markup).toContain('href="/sign-in"');
+  });
+
+  it("keeps a cold native menu open while the enhanced drawer loads", async () => {
+    let idleCallback: IdleRequestCallback | undefined;
+    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
+      idleCallback = callback;
+      return 1;
+    });
+    const cancelIdleCallback = vi.fn();
+    const matchMedia = vi.fn().mockReturnValue({ matches: true });
+    vi.stubGlobal("matchMedia", matchMedia);
+    vi.stubGlobal("requestIdleCallback", requestIdleCallback);
+    vi.stubGlobal("cancelIdleCallback", cancelIdleCallback);
+
     navigationState.pathname = "/";
-    render(<SiteHeader currentSeasonSlug="2025" />);
+    const { unmount } = render(<SiteHeader currentSeasonSlug="2025" />);
 
     expect(screen.getByRole("navigation", { name: "Desktop" })).toHaveClass("hidden", "sm:flex");
-    expect(screen.getByRole("button", { name: "Open menu" })).toHaveClass("h-11", "sm:hidden");
+    expect(screen.getByText("Menu", { selector: "summary" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Site menu" })).not.toBeInTheDocument();
+    expect(matchMedia).toHaveBeenCalledWith("(max-width: 639px)");
+    expect(requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: 1_000 });
 
-    const trigger = screen.getByRole("button", { name: "Open menu" });
-    fireEvent.click(trigger);
+    const summary = screen.getByText("Menu", { selector: "summary" });
+    const details = summary.closest("details");
+    expect(details).not.toBeNull();
 
-    expect(screen.getByRole("status")).toHaveTextContent("Opening menu…");
+    fireEvent.pointerDown(summary);
+    if (details) {
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
+    }
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+
     const menu = await screen.findByRole("dialog", { name: "Site menu" });
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="Open menu"]');
+    expect(trigger).not.toBeNull();
+    if (!trigger) throw new Error("Expected the enhanced mobile-menu trigger");
+    expect(trigger).toHaveClass("h-11", "sm:hidden");
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(trigger).toHaveAttribute("aria-controls", "mobile-site-menu");
     expect(menu).toHaveClass("sm:hidden");
     expect(within(menu).getByRole("link", { name: "2025 Jobs" })).toHaveAttribute(
       "href",
@@ -68,6 +110,10 @@ describe("SiteHeader", () => {
 
     expect(screen.queryByRole("dialog", { name: "Site menu" })).not.toBeInTheDocument();
     await waitFor(() => expect(trigger).toHaveFocus());
+
+    unmount();
+    expect(cancelIdleCallback).toHaveBeenCalledWith(1);
+    expect(idleCallback).toBeDefined();
   });
 
   it("links to past years from the top navigation", () => {
@@ -90,7 +136,8 @@ describe("SiteHeader", () => {
     navigationState.pathname = "/dashboard/tracker";
     render(<SiteHeader currentSeasonSlug="2025" showModeration user={user} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const trigger = screen.getByRole("button", { name: "Open menu" });
+    fireEvent.click(trigger);
 
     const menu = await screen.findByRole("dialog", { name: "Site menu" });
     expect(within(menu).getByText("ISJobs Demo")).toBeInTheDocument();
@@ -129,6 +176,34 @@ describe("SiteHeader", () => {
     );
     expect(within(menu).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
     expect(within(menu).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("keeps an open mobile menu mounted when request navigation arrives", async () => {
+    navigationState.pathname = "/dashboard";
+    const { rerender } = render(
+      <SiteHeader desktopNavigation={<span>Public navigation</span>} />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Open menu" });
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("dialog", { name: "Site menu" })).toBeInTheDocument();
+
+    rerender(
+      <SiteHeader
+        desktopNavigation={(
+          <SiteHeaderRequestContent
+            currentSeasonSlug="2025"
+            showModeration
+            user={user}
+          />
+        )}
+      />,
+    );
+
+    const menu = await screen.findByRole("dialog", { name: "Site menu" });
+    await waitFor(() => expect(within(menu).getByText("ISJobs Demo")).toBeInTheDocument());
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(within(menu).getByRole("navigation", { name: "Workspace" })).toBeInTheDocument();
   });
 
   it("keeps protected workspace destinations out of a member's mobile drawer", async () => {
