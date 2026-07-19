@@ -165,7 +165,7 @@ export default function DocsPage() {
               <StepRow
                 number="2"
                 title="Narrow the results"
-                description="Open Filters, search by position, university, or department, or choose a job type and region. Select Show results when you are ready. If you sign in, Save filter keeps that search for later; it does not send alerts."
+                description="Search by position, university, or department, or choose a job type, region, or tenure-track status. Results update automatically. If you sign in, Save filter keeps that search for later; it does not send alerts."
               />
               <StepRow
                 number="3"

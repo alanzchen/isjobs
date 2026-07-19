@@ -1,12 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { JobFilters } from "@/components/job-filters";
 
-const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: navigation.push }),
+  useRouter: () => ({ replace: navigation.replace }),
 }));
 
 vi.mock("@/app/actions/job-filters", () => ({
@@ -15,6 +15,14 @@ vi.mock("@/app/actions/job-filters", () => ({
 }));
 
 describe("JobFilters", () => {
+  beforeEach(() => {
+    navigation.replace.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("renders a compact filter toolbar with accessible dropdown controls", () => {
     const { container } = render(<JobFilters basePath="/seasons/2025" />);
 
@@ -26,6 +34,11 @@ describe("JobFilters", () => {
     fireEvent.click(screen.getByRole("button", { name: "Type" }));
     expect(screen.getByRole("button", { name: "Type" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("checkbox", { name: "Assistant Professor" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Save filter" })).toHaveAttribute(
+      "href",
+      "/sign-in?returnTo=%2Fseasons%2F2025",
+    );
+    expect(screen.queryByRole("button", { name: "Show results" })).not.toBeInTheDocument();
   });
 
   it("anchors the left-column tenure-track menu inside the mobile viewport", () => {
@@ -38,9 +51,10 @@ describe("JobFilters", () => {
     expect(panel).not.toHaveClass("right-0");
   });
 
-  it("stages search and checkbox filters in one GET form without navigating", () => {
+  it("applies checkbox filters immediately and keeps them ready to save", () => {
     render(
       <JobFilters
+        canSave
         basePath="/seasons/2025"
         q="systems"
         types={["Assistant Professor"]}
@@ -53,7 +67,10 @@ describe("JobFilters", () => {
     checkbox.focus();
     fireEvent.click(checkbox);
     expect(checkbox).toHaveFocus();
-    expect(navigation.push).not.toHaveBeenCalled();
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/seasons/2025?q=systems&type=Assistant+Professor&type=Associate+Professor&region=Europe&tenureTrack=tenure_track",
+      { scroll: false },
+    );
 
     const form = screen.getByRole("searchbox", { name: "Search jobs" }).closest("form");
     expect(form).toHaveAttribute("method", "get");
@@ -64,12 +81,43 @@ describe("JobFilters", () => {
     expect(data.getAll("type")).toEqual(["Assistant Professor", "Associate Professor"]);
     expect(data.getAll("region")).toEqual(["Europe"]);
     expect(data.getAll("tenureTrack")).toEqual(["tenure_track"]);
+    const saveForm = screen.getByRole("button", { name: "Save filter" }).closest("form");
+    expect(new FormData(saveForm!).getAll("type")).toEqual([
+      "Assistant Professor",
+      "Associate Professor",
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Tenure track, 1 selected" }));
     expect(screen.getByRole("checkbox", { name: "Tenure Track" })).toBeChecked();
-    expect(screen.getByRole("button", { name: "Show results" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show results" })).not.toBeInTheDocument();
   });
 
-  it("resets staged controls when applied URL filters change", () => {
+  it("debounces search input before applying it", () => {
+    vi.useFakeTimers();
+    render(
+      <JobFilters
+        basePath="/seasons/2025"
+        regions={["Europe"]}
+        sort={{ key: "posted", direction: "asc" }}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), {
+      target: { value: "systems" },
+    });
+    expect(navigation.replace).not.toHaveBeenCalled();
+
+    act(() => vi.advanceTimersByTime(299));
+    expect(navigation.replace).not.toHaveBeenCalled();
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/seasons/2025?q=systems&region=Europe&sort=posted&direction=asc",
+      { scroll: false },
+    );
+  });
+
+  it("resets draft controls when applied URL filters change", () => {
+    vi.useFakeTimers();
     const { rerender } = render(
       <JobFilters
         basePath="/seasons/2025"
@@ -82,15 +130,6 @@ describe("JobFilters", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), {
       target: { value: "stale draft" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Type, 1 selected" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Assistant Professor" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Associate Professor" }));
-    fireEvent.click(screen.getByRole("button", { name: "Region, 1 selected" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Europe" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Asia" }));
-    fireEvent.click(screen.getByRole("button", { name: "Tenure track, 1 selected" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Tenure Track" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Unsure" }));
 
     rerender(
       <JobFilters
@@ -109,6 +148,8 @@ describe("JobFilters", () => {
       ["region", "North America"],
       ["tenureTrack", "non_tenure_track"],
     ]);
+    act(() => vi.runAllTimers());
+    expect(navigation.replace).not.toHaveBeenCalled();
   });
 
   it("preserves the season base path in saved-filter mutations", () => {
