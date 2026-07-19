@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
 
 import {
   moveApplicationStatusAction,
@@ -14,10 +15,10 @@ import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
 import {
   getTrackerTitlePreferenceForUser,
-  listSeasons,
   listApplicationsForUser,
 } from "@/lib/db/queries";
 import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
+import { listPublicSeasons } from "@/lib/public-data";
 import { formatSeasonLabel, resolveCurrentSeason } from "@/lib/seasons";
 
 export const metadata: Metadata = {
@@ -33,19 +34,21 @@ export default async function TrackerPage({
 }: {
   searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
-  const user = await requirePageUser("/dashboard/tracker");
-  const rawSearchParams = await searchParams;
-  const seasons = await listSeasons();
+  await connection();
+  const [user, rawSearchParams, seasons] = await Promise.all([
+    requirePageUser("/dashboard/tracker"),
+    searchParams,
+    listPublicSeasons(),
+  ]);
   const currentSeason = resolveCurrentSeason(seasons);
   if (!currentSeason) notFound();
 
   const requestedSeason = Array.isArray(rawSearchParams.season)
     ? undefined
     : rawSearchParams.season;
-  if (!requestedSeason) {
-    redirect(`/dashboard/tracker?season=${currentSeason.slug}`);
-  }
-  const selectedSeason = seasons.find((season) => season.slug === requestedSeason);
+  const selectedSeason = requestedSeason
+    ? seasons.find((season) => season.slug === requestedSeason)
+    : currentSeason;
   if (!selectedSeason) notFound();
 
   const page = normalizeJobPage(rawSearchParams.page);

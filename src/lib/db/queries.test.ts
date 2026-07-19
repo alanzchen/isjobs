@@ -309,7 +309,7 @@ describe("db queries", () => {
   });
 
   it("pages a filtered season query and returns the total match count", async () => {
-    db.rowQueue = [[{ total_count: 620 }], [makeJobRow()]];
+    db.rowQueue = [[makeJobRow({ total_count: 620 })]];
     const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
 
     await expect(
@@ -325,13 +325,9 @@ describe("db queries", () => {
       ),
     ).resolves.toMatchObject({ totalCount: 620, jobs: [{ id: "job_1" }] });
 
-    expect(db.calls).toHaveLength(2);
-    const countCall = db.calls.find((call) => call.query.includes("select count(*)"));
-    const pageCall = db.calls.find((call) => call.query.includes("order by jobs.deadline"));
-    expect(countCall?.query).not.toContain("jobs.*");
-    expect(countCall?.query).not.toContain("count(*) over()");
-    expect(pageCall).toBeDefined();
-    const call = pageCall!;
+    expect(db.calls).toHaveLength(1);
+    const call = db.calls[0];
+    expect(call.query).toContain("count(*) over ()");
     for (let index = 1; index <= 6; index += 1) {
       expect(call.query).toContain(`coalesce(jobs.job_types[${index}], '')`);
     }
@@ -346,6 +342,22 @@ describe("db queries", () => {
     expect(call.query).not.toContain("jobs.*");
     expect(call.query).toContain("jobs.posted_on");
     expect(call.values.slice(-2)).toEqual([50, 50]);
+  });
+
+  it("preserves the total count when a requested season page is out of range", async () => {
+    db.rowQueue = [[], [{ total_count: 73 }]];
+    const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
+
+    await expect(
+      listPublishedJobsPageForSeason("2026", { regions: ["Europe"] }, 3),
+    ).resolves.toEqual({ totalCount: 73, jobs: [] });
+
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls[0].query).toContain("count(*) over ()");
+    expect(db.calls[1].query).toContain("select count(*)::integer as total_count");
+    expect(db.calls[1].query).not.toContain("left join users as submitters");
+    expect(db.calls[0].values).toContainEqual(["Europe"]);
+    expect(db.calls[1].values).toContainEqual(["Europe"]);
   });
 
   it("keeps the runtime full-text expression identical to the GIN index expression", async () => {
@@ -547,7 +559,7 @@ describe("db queries", () => {
       orderBy: "jobs.created_at desc, jobs.id desc",
     },
   ])("uses the allowlisted $sort SQL order across job collections", async ({ sort, orderBy }) => {
-    db.rowQueue = [[], [{ total_count: 0 }], [], [], []];
+    db.rowQueue = [[], [], [], []];
     const {
       listModerationJobs,
       listPublishedJobs,
@@ -560,8 +572,8 @@ describe("db queries", () => {
     await listModerationJobs(makeUser({ role: "moderator" }), { sort });
     await listSubmittedJobsForUser("user_1", { sort });
 
-    expect(db.calls).toHaveLength(5);
-    for (const callIndex of [0, 2, 3, 4]) {
+    expect(db.calls).toHaveLength(4);
+    for (const callIndex of [0, 1, 2, 3]) {
       expect(db.calls[callIndex].query).toContain(`order by ${orderBy}`);
       expect(db.calls[callIndex].values).not.toContain(sort.key);
       expect(db.calls[callIndex].values).not.toContain(sort.direction);

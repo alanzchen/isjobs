@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 
 import { AuthForm } from "@/components/auth-form";
-import type { PasswordAuthActionState } from "@/lib/auth-validation";
+import type { PasswordAuthActionState } from "@/lib/auth-action-state";
 
 vi.mock("@simplewebauthn/browser", () => ({
   startAuthentication: vi.fn(),

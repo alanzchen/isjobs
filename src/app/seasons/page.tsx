@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
 import { ArrowRight } from "lucide-react";
 import { Suspense } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
   deferPublicDataToRequestWhenDatabaseUnavailable,
+  getPublicCurrentSeason,
   listPublicSeasons,
 } from "@/lib/public-data";
-import { resolveCurrentSeason } from "@/lib/seasons";
 
 export const metadata: Metadata = {
   title: "Seasons",
@@ -26,9 +25,10 @@ export default function SeasonsPage() {
 
 export async function SeasonsPageContent() {
   await deferPublicDataToRequestWhenDatabaseUnavailable();
-  await connection();
-  const seasons = await listPublicSeasons();
-  const currentSeason = resolveCurrentSeason(seasons);
+  const [seasons, currentSeason] = await Promise.all([
+    listPublicSeasons(),
+    getPublicCurrentSeason(),
+  ]);
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
@@ -76,7 +76,11 @@ export async function SeasonsPageContent() {
 
 function SeasonsPageFallback() {
   return (
-    <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto min-h-[calc(100dvh-3.75rem)] max-w-5xl px-4 py-6 sm:px-6 sm:py-8"
+    >
       <div className="border-b pb-5">
         <h1 className="text-2xl font-semibold sm:text-3xl">Job market seasons</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">

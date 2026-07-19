@@ -18,7 +18,7 @@ import { Select } from "@/components/ui/select";
 import {
   initialAdminUserActionState,
   type AdminUserActionState,
-} from "@/lib/admin-user-management";
+} from "@/lib/admin-user-action-state";
 import type { AdminUserRecord, SeasonRecord } from "@/lib/db/types";
 import { userRoles } from "@/lib/domain-values";
 import { titleize } from "@/lib/utils";

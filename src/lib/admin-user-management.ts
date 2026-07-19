@@ -5,17 +5,8 @@ import { userRoles, type UserRole } from "@/lib/domain-values";
 import { uuidSchema } from "@/lib/domain";
 import type { SearchParamValue } from "@/lib/job-filter-utils";
 
-export type AdminUserActionState = {
-  status: "idle" | "error" | "success";
-  message: string;
-  fieldErrors: Partial<Record<"name" | "role", string>>;
-};
-
-export const initialAdminUserActionState: AdminUserActionState = {
-  status: "idle",
-  message: "",
-  fieldErrors: {},
-};
+export { initialAdminUserActionState } from "@/lib/admin-user-action-state";
+export type { AdminUserActionState } from "@/lib/admin-user-action-state";
 
 export const adminUserUpdateSchema = z.object({
   targetUserId: uuidSchema,

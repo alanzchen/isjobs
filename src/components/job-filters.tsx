@@ -154,7 +154,6 @@ export function JobFilters({
           title="Tenure track"
           count={filters.tenureTracks.length}
           open={openMenu === "tenureTrack"}
-          align="end"
           onToggle={() => setOpenMenu((current) => current === "tenureTrack" ? null : "tenureTrack")}
         >
           {tenureTracks.map((tenureTrack) => (

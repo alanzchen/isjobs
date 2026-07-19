@@ -301,8 +301,62 @@ export async function listPublishedJobsPageForSeason(
   const regions = filters.regions ?? [];
   const tenureTracks = filters.tenureTracks ?? [];
   const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
-  const [countRows, rows] = await Promise.all([
-    sql`
+  const rows = await sql`
+    select
+      jobs.id,
+      jobs.slug,
+      jobs.position_name,
+      jobs.university_id,
+      jobs.university,
+      jobs.school_department,
+      jobs.url,
+      jobs.application_url,
+      jobs.job_types,
+      jobs.tenure_track,
+      jobs.deadline,
+      jobs.posted_on,
+      jobs.region,
+      jobs.created_at,
+      jobs.updated_at,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region,
+      case when jobs.submitter_anonymous then null else submitters.name end as submitter_name,
+      count(*) over ()::integer as total_count
+    from jobs
+    join seasons on seasons.id = jobs.season_id
+    left join universities on universities.id = jobs.university_id
+    left join users as submitters on submitters.id = jobs.submitted_by
+    where jobs.status = 'published'
+      and seasons.slug = ${normalizedSeasonSlug}
+      and (
+        ${query}::text is null
+        or to_tsvector(
+          'english',
+          jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
+            || ' ' || coalesce(jobs.job_types[1], '')
+            || ' ' || coalesce(jobs.job_types[2], '')
+            || ' ' || coalesce(jobs.job_types[3], '')
+            || ' ' || coalesce(jobs.job_types[4], '')
+            || ' ' || coalesce(jobs.job_types[5], '')
+            || ' ' || coalesce(jobs.job_types[6], '')
+        ) @@ websearch_to_tsquery('english', ${query})
+      )
+      and (${types.length} = 0 or jobs.job_types && ${types}::text[])
+      and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
+      and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
+    order by ${orderBy}
+    limit ${publicJobsPageSize}
+    offset ${offset}
+  `;
+
+  let totalCount = Number(rows[0]?.total_count ?? 0);
+  // A window count has no row to carry the total when a stale or hand-written
+  // URL points beyond the last page. Preserve the repository contract in that
+  // uncommon case without paying for a second filtered scan on valid pages.
+  if (rows.length === 0 && offset > 0) {
+    const countRows = await sql`
       select count(*)::integer as total_count
       from jobs
       join seasons on seasons.id = jobs.season_id
@@ -325,59 +379,12 @@ export async function listPublishedJobsPageForSeason(
         and (${types.length} = 0 or jobs.job_types && ${types}::text[])
         and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
         and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
-    `,
-    sql`
-      select
-        jobs.id,
-        jobs.slug,
-        jobs.position_name,
-        jobs.university_id,
-        jobs.university,
-        jobs.school_department,
-        jobs.url,
-        jobs.application_url,
-        jobs.job_types,
-        jobs.tenure_track,
-        jobs.deadline,
-        jobs.posted_on,
-        jobs.region,
-        jobs.created_at,
-        jobs.updated_at,
-        seasons.slug as season_slug,
-        seasons.name as season_name,
-        universities.name as university_name,
-        universities.region as university_region,
-        case when jobs.submitter_anonymous then null else submitters.name end as submitter_name
-      from jobs
-      join seasons on seasons.id = jobs.season_id
-      left join universities on universities.id = jobs.university_id
-      left join users as submitters on submitters.id = jobs.submitted_by
-      where jobs.status = 'published'
-        and seasons.slug = ${normalizedSeasonSlug}
-        and (
-          ${query}::text is null
-          or to_tsvector(
-            'english',
-            jobs.position_name || ' ' || jobs.university || ' ' || jobs.school_department || ' ' || jobs.region
-              || ' ' || coalesce(jobs.job_types[1], '')
-              || ' ' || coalesce(jobs.job_types[2], '')
-              || ' ' || coalesce(jobs.job_types[3], '')
-              || ' ' || coalesce(jobs.job_types[4], '')
-              || ' ' || coalesce(jobs.job_types[5], '')
-              || ' ' || coalesce(jobs.job_types[6], '')
-          ) @@ websearch_to_tsquery('english', ${query})
-        )
-        and (${types.length} = 0 or jobs.job_types && ${types}::text[])
-        and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
-        and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
-      order by ${orderBy}
-      limit ${publicJobsPageSize}
-      offset ${offset}
-    `,
-  ]);
+    `;
+    totalCount = Number(countRows[0]?.total_count ?? 0);
+  }
   return {
     jobs: rows.map(mapPublicJob),
-    totalCount: Number(countRows[0]?.total_count ?? 0),
+    totalCount,
   };
 }
 
@@ -1449,7 +1456,7 @@ export async function findUserBySessionTokenHash(tokenHash: string): Promise<Pub
   return rows[0] ? mapUser(rows[0]) : undefined;
 }
 
-export async function userHasSeasonModeratorGrant(userId: string): Promise<boolean> {
+async function userHasSeasonModeratorGrantForRequest(userId: string): Promise<boolean> {
   if (!hasDatabaseUrl()) {
     shouldUseSampleData();
     return false;
@@ -1464,6 +1471,11 @@ export async function userHasSeasonModeratorGrant(userId: string): Promise<boole
   `;
   return Boolean(rows[0]);
 }
+
+// The root and authenticated dashboard layouts render in parallel and may ask
+// the same question. Keep the authorization result request-scoped so neither
+// layout opens a duplicate database query.
+export const userHasSeasonModeratorGrant = cache(userHasSeasonModeratorGrantForRequest);
 
 export async function createPasskeyUser({
   id,

@@ -3,7 +3,7 @@ import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SignInMethodsManager } from "@/components/sign-in-methods-manager";
-import type { PasswordAuthActionState } from "@/lib/auth-validation";
+import type { PasswordAuthActionState } from "@/lib/auth-action-state";
 import type { PasskeyCredentialSummary } from "@/lib/db/types";
 
 const navigation = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));

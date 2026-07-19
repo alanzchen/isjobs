@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import NewJobPage from "@/app/dashboard/jobs/new/page";
-import { listSeasons, listUniversityOptions } from "@/lib/db/queries";
 import type { SeasonRecord } from "@/lib/db/types";
+import { listPublicSeasons, listPublicUniversityOptions } from "@/lib/public-data";
 
 const form = vi.hoisted(() => ({ render: vi.fn() }));
 
@@ -12,9 +12,10 @@ vi.mock("next/navigation", () => ({
     throw new Error("NEXT_NOT_FOUND");
   }),
 }));
-vi.mock("@/lib/db/queries", () => ({
-  listSeasons: vi.fn(),
-  listUniversityOptions: vi.fn(),
+vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
+vi.mock("@/lib/public-data", () => ({
+  listPublicSeasons: vi.fn(),
+  listPublicUniversityOptions: vi.fn(),
 }));
 vi.mock("@/components/job-submission-form", () => ({
   JobSubmissionForm: (props: unknown) => {
@@ -53,8 +54,8 @@ const seasons: SeasonRecord[] = [
 describe("dashboard NewJobPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(listUniversityOptions).mockResolvedValue([]);
-    vi.mocked(listSeasons).mockResolvedValue(seasons);
+    vi.mocked(listPublicUniversityOptions).mockResolvedValue([]);
+    vi.mocked(listPublicSeasons).mockResolvedValue(seasons);
   });
 
   it("defaults general submissions to the current tracker season", async () => {

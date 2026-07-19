@@ -3,7 +3,7 @@ export default function Loading() {
     <main
       id="main-content"
       tabIndex={-1}
-      className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6"
+      className="mx-auto min-h-[calc(100dvh-3.75rem)] w-full max-w-7xl px-4 py-8 sm:px-6"
     >
       <div role="status" aria-live="polite" className="grid gap-4">
         <span className="text-sm font-medium text-muted-foreground">Loading IS Jobs…</span>

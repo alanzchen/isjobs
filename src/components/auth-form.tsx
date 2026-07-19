@@ -15,7 +15,10 @@ import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { PasswordAuthActionState } from "@/lib/auth-validation";
+import {
+  initialPasswordAuthActionState,
+  type PasswordAuthActionState,
+} from "@/lib/auth-action-state";
 
 type AuthMode = "sign-in" | "sign-up";
 type AuthMethod = "passkey" | "password";
@@ -23,12 +26,6 @@ type PasswordAuthAction = (
   state: PasswordAuthActionState,
   formData: FormData,
 ) => Promise<PasswordAuthActionState>;
-const initialPasswordAuthActionState: PasswordAuthActionState = {
-  status: "idle",
-  message: "",
-  fieldErrors: {},
-  values: {},
-};
 
 export function AuthForm({
   mode,

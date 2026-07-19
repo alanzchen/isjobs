@@ -1,24 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
 import { Archive, ArrowRight } from "lucide-react";
 import { Suspense } from "react";
 
 import { JobTable } from "@/components/job-table";
 import { Button } from "@/components/ui/button";
-import { getCurrentUser } from "@/lib/auth";
-import {
-  listPublicJobEditAccessForUser,
-  listTrackedPublicApplicationsForUser,
-} from "@/lib/db/queries";
 import {
   deferPublicDataToRequestWhenDatabaseUnavailable,
+  getPublicCurrentSeason,
   listPublicHomepageJobs,
   listPublicSeasons,
 } from "@/lib/public-data";
 import { privateJobsDefaultSort } from "@/lib/job-sort";
-import type { PublicJobRecord } from "@/lib/public-records";
-import { formatSeasonLabel, resolveCurrentSeason } from "@/lib/seasons";
+import { formatSeasonLabel } from "@/lib/seasons";
 
 export const metadata: Metadata = {
   title: { absolute: "IS Jobs" },
@@ -35,12 +29,11 @@ export default function HomePage() {
 
 export async function HomePageContent() {
   await deferPublicDataToRequestWhenDatabaseUnavailable();
-  await connection();
-  const [jobs, seasons] = await Promise.all([
+  const [jobs, seasons, currentSeason] = await Promise.all([
     listPublicHomepageJobs(),
     listPublicSeasons(),
+    getPublicCurrentSeason(),
   ]);
-  const currentSeason = resolveCurrentSeason(seasons);
   const currentSeasonPath = currentSeason ? `/seasons/${currentSeason.slug}` : "/seasons";
 
   return (
@@ -92,18 +85,13 @@ export async function HomePageContent() {
               <Link href={currentSeasonPath}>View all</Link>
             </Button>
           </div>
-          <Suspense
-            fallback={(
-              <JobTable
-                jobs={jobs}
-                caption="Recently added openings"
-                emptyState={{ title: "No current-season openings yet." }}
-                sort={privateJobsDefaultSort}
-              />
-            )}
-          >
-            <PersonalizedRecentJobs jobs={jobs} />
-          </Suspense>
+          <JobTable
+            jobs={jobs}
+            caption="Recently added openings"
+            emptyState={{ title: "No current-season openings yet." }}
+            personalizeActions
+            sort={privateJobsDefaultSort}
+          />
         </div>
         <aside className="border-t pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
           <h2 className="text-sm font-semibold uppercase text-muted-foreground">Seasons</h2>
@@ -136,7 +124,11 @@ export async function HomePageContent() {
 
 function HomePageFallback() {
   return (
-    <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto min-h-[calc(100dvh-3.75rem)] max-w-7xl px-4 py-6 sm:px-6 sm:py-8"
+    >
       <section className="border-b pb-6 sm:pb-7">
         <p className="text-sm font-medium text-primary">Information Systems job market</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-normal text-foreground sm:text-5xl">
@@ -156,32 +148,5 @@ function HomePageFallback() {
       </section>
       <p className="mt-6 text-sm text-muted-foreground">Loading recently added openings…</p>
     </main>
-  );
-}
-
-async function PersonalizedRecentJobs({ jobs }: { jobs: PublicJobRecord[] }) {
-  const currentUser = await getCurrentUser();
-  const [trackedApplications, editAccess] = currentUser
-    ? await Promise.all([
-        listTrackedPublicApplicationsForUser(
-          currentUser.id,
-          jobs.map((job) => job.id),
-        ),
-        listPublicJobEditAccessForUser(
-          currentUser.id,
-          jobs.map((job) => job.id),
-        ),
-      ])
-    : [[], []];
-  return (
-    <JobTable
-      jobs={jobs}
-      currentUser={currentUser}
-      editAccess={editAccess}
-      trackedApplications={trackedApplications}
-      caption="Recently added openings"
-      emptyState={{ title: "No current-season openings yet." }}
-      sort={privateJobsDefaultSort}
-    />
   );
 }

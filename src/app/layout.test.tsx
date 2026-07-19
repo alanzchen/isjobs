@@ -9,15 +9,27 @@ import { getPublicCurrentSeason } from "@/lib/public-data";
 
 vi.mock("@/components/site-header", () => ({
   SiteHeader: ({
+    desktopNavigation,
+  }: {
+    desktopNavigation?: React.ReactNode;
+  }) => (
+    <header>
+      Header
+      {desktopNavigation}
+      <button type="button">Open menu</button>
+    </header>
+  ),
+  PublicDesktopSiteHeaderNavigation: () => <span>Public navigation</span>,
+  SiteHeaderRequestContent: ({
     currentSeasonSlug,
     showModeration,
   }: {
     currentSeasonSlug?: string;
     showModeration?: boolean;
   }) => (
-    <header data-moderation={String(showModeration)} data-season={currentSeasonSlug}>
-      Header
-    </header>
+    <span data-moderation={String(showModeration)} data-season={currentSeasonSlug}>
+      Request navigation
+    </span>
   ),
 }));
 
@@ -66,6 +78,8 @@ describe("RootLayout", () => {
     expect(markup).toContain("Skip to main content");
     expect(markup).toContain("Private tracker data is visible only to your account");
     expect(markup).toContain('href="/seasons"');
+    expect(markup).toContain("<button");
+    expect(markup).toContain("Open menu</button>");
   });
 
   it("does not check moderation grants for a signed-out header", async () => {

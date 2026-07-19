@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 
 import { ModerationJobEditForm } from "@/components/moderation-job-edit-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { requirePageModerator } from "@/lib/auth";
-import { getModerationJobById, listSeasons, listUniversityOptions } from "@/lib/db/queries";
+import {
+  getModerationJobById,
+  listSeasons,
+  listUniversityOptions,
+} from "@/lib/db/queries";
 import { uuidSchema } from "@/lib/domain";
 
 export const metadata: Metadata = {
@@ -15,8 +20,12 @@ export const metadata: Metadata = {
 };
 
 export default async function ModerationJobEditPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requirePageModerator("/moderation/jobs");
-  const parsedId = uuidSchema.safeParse((await params).id);
+  await connection();
+  const [user, { id }] = await Promise.all([
+    requirePageModerator("/moderation/jobs"),
+    params,
+  ]);
+  const parsedId = uuidSchema.safeParse(id);
   if (!parsedId.success) notFound();
   const [job, seasons, universities] = await Promise.all([
     getModerationJobById(user, parsedId.data),

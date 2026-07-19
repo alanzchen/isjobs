@@ -11,16 +11,19 @@ vi.mock("@/components/job-table", () => ({
   JobTable: ({
     caption,
     emptyState,
+    personalizeActions,
     sort,
   }: {
     caption?: string;
     emptyState?: { title: string };
+    personalizeActions?: boolean;
     sort?: JobSort;
   }) => (
     <div
       data-testid="job-table"
       data-caption={caption}
       data-empty-title={emptyState?.title}
+      data-personalize-actions={String(personalizeActions)}
       data-sort={JSON.stringify(sort)}
     />
   ),
@@ -37,6 +40,7 @@ vi.mock("@/lib/db/queries", () => ({
 
 vi.mock("@/lib/public-data", () => ({
   deferPublicDataToRequestWhenDatabaseUnavailable: vi.fn(async () => undefined),
+  getPublicCurrentSeason: vi.fn(async () => season),
   listPublicHomepageJobs: vi.fn(async () => []),
   listPublicSeasons: vi.fn(async () => [season]),
 }));
@@ -78,6 +82,10 @@ describe("HomePage", () => {
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-empty-title",
       "No current-season openings yet.",
+    );
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-personalize-actions",
+      "true",
     );
     expect(screen.getByRole("link", { name: "Submit a job" })).toHaveAttribute(
       "href",
