@@ -28,6 +28,16 @@ describe("JobFilters", () => {
     expect(screen.getByRole("checkbox", { name: "Assistant Professor" })).toBeInTheDocument();
   });
 
+  it("anchors the left-column tenure-track menu inside the mobile viewport", () => {
+    render(<JobFilters basePath="/seasons/2025" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Tenure track" }));
+
+    const panel = screen.getByRole("group", { name: "Tenure track" });
+    expect(panel).toHaveClass("left-0");
+    expect(panel).not.toHaveClass("right-0");
+  });
+
   it("stages search and checkbox filters in one GET form without navigating", () => {
     render(
       <JobFilters

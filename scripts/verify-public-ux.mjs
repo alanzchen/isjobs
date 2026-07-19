@@ -180,6 +180,22 @@ async function verifyFilterStaging() {
   const seasonHref = await page.getByRole("link", { name: /Browse current season/i }).getAttribute("href");
   assert.ok(seasonHref);
   await visit(page, seasonHref);
+  await page.getByRole("button", { name: "Tenure track" }).click();
+  const tenureTrackPanel = page.locator("#job-filter-tenureTrack-panel");
+  await tenureTrackPanel.waitFor({ state: "visible" });
+  const tenureTrackPanelBounds = await tenureTrackPanel.evaluate((element) => {
+    const rectangle = element.getBoundingClientRect();
+    return {
+      left: rectangle.left,
+      right: rectangle.right,
+      viewportWidth: window.innerWidth,
+    };
+  });
+  assert.ok(
+    tenureTrackPanelBounds.left >= 0 &&
+      tenureTrackPanelBounds.right <= tenureTrackPanelBounds.viewportWidth,
+    `Mobile tenure-track menu must remain inside the viewport; received ${tenureTrackPanelBounds.left}..${tenureTrackPanelBounds.right} within ${tenureTrackPanelBounds.viewportWidth}`,
+  );
   await page.getByRole("button", { name: "Type" }).click();
   const checkbox = page.getByRole("checkbox", { name: "Assistant Professor" });
   await checkbox.focus();
