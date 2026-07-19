@@ -113,10 +113,16 @@ describe("DocsPage", () => {
   it("discloses privacy choices, owner access, and security limits", () => {
     render(<DocsPage />);
 
-    expect(screen.getByRole("link", { name: "Privacy & security" })).toHaveAttribute(
+    const navigation = screen.getByRole("navigation", { name: "What do you need help with?" });
+    const navigationLinks = within(navigation).getAllByRole("link");
+    expect(navigationLinks[navigationLinks.length - 1]).toHaveAttribute(
       "href",
       "#privacy-security",
     );
+    expect(navigationLinks[navigationLinks.length - 1]).toHaveTextContent("Privacy & security");
+
+    const sectionHeadings = screen.getAllByRole("heading", { level: 2 });
+    expect(sectionHeadings[sectionHeadings.length - 1]).toHaveTextContent("Privacy & security");
     expect(
       screen.getByRole("heading", { level: 2, name: "Privacy & security" }),
     ).toBeInTheDocument();
