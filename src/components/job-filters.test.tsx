@@ -1,9 +1,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import Link from "next/link";
-import type { AnchorHTMLAttributes } from "react";
+import type {
+  AnchorHTMLAttributes,
+  MouseEventHandler,
+  ReactNode,
+} from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { JobFilters } from "@/components/job-filters";
+import { JobResultsNavigationProvider } from "@/components/job-results-navigation";
 
 const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
 
@@ -13,13 +18,40 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("next/link", () => ({
   default: ({
+    children,
+    href,
+    onClick,
+    onNavigate,
     prefetch,
+    replace,
+    scroll,
     ...props
-  }: AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => (
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+    children?: ReactNode;
+    href: string;
+    onClick?: MouseEventHandler<HTMLAnchorElement>;
+    onNavigate?: (event: { preventDefault: () => void }) => void;
+    prefetch?: boolean;
+    replace?: boolean;
+    scroll?: boolean;
+  }) => (
     <a
       {...props}
+      href={href}
       data-prefetch={prefetch === false ? "false" : "default"}
-    />
+      data-replace={replace ? "true" : undefined}
+      data-scroll={scroll === false ? "false" : undefined}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || !onNavigate) {
+          return;
+        }
+        event.preventDefault();
+        onNavigate({ preventDefault: vi.fn() });
+      }}
+    >
+      {children}
+    </a>
   ),
 }));
 
@@ -125,11 +157,13 @@ describe("JobFilters", () => {
   it("debounces search input before applying it", () => {
     vi.useFakeTimers();
     render(
-      <JobFilters
-        basePath="/seasons/2025"
-        regions={["Europe"]}
-        sort={{ key: "posted", direction: "asc" }}
-      />,
+      <JobResultsNavigationProvider>
+        <JobFilters
+          basePath="/seasons/2025"
+          regions={["Europe"]}
+          sort={{ key: "posted", direction: "asc" }}
+        />
+      </JobResultsNavigationProvider>,
     );
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), {

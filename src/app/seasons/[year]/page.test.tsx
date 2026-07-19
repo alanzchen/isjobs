@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { generateMetadata, SeasonPageContent } from "@/app/seasons/[year]/page";
@@ -71,6 +72,15 @@ vi.mock("@/components/job-pagination", () => ({
       data-page-size={pageSize}
       data-sort={JSON.stringify(sort)}
     />
+  ),
+}));
+
+vi.mock("@/components/job-results-navigation", () => ({
+  JobResultsNavigationProvider: ({ children }: { children: ReactNode }) => (
+    <div data-testid="job-results-navigation">{children}</div>
+  ),
+  JobResultsPendingRegion: ({ children }: { children: ReactNode }) => (
+    <div data-testid="pending-job-results">{children}</div>
   ),
 }));
 
@@ -152,6 +162,22 @@ describe("SeasonPage", () => {
       "href",
       "/jobs/new",
     );
+  });
+
+  it("dims only the current table within the shared results navigation boundary", async () => {
+    render(
+      await SeasonPageContent({
+        params: Promise.resolve({ year: "2026" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const navigationBoundary = screen.getByTestId("job-results-navigation");
+    const pendingRegion = screen.getByTestId("pending-job-results");
+    expect(navigationBoundary).toContainElement(screen.getByTestId("job-filters"));
+    expect(navigationBoundary).toContainElement(screen.getByTestId("job-pagination"));
+    expect(pendingRegion).toContainElement(screen.getByTestId("job-table"));
+    expect(pendingRegion).not.toContainElement(screen.getByTestId("job-pagination"));
   });
 
   it("renders page 2 with its visible range, filters, and pagination props", async () => {

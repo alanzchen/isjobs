@@ -6,6 +6,10 @@ import { Suspense } from "react";
 
 import { JobFilters } from "@/components/job-filters";
 import { JobPagination } from "@/components/job-pagination";
+import {
+  JobResultsNavigationProvider,
+  JobResultsPendingRegion,
+} from "@/components/job-results-navigation";
 import { JobTable } from "@/components/job-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -163,39 +167,43 @@ export async function SeasonPageContent({
           </Button>
         </div>
       </div>
-      <Suspense
-        fallback={(
-          <JobFilters
-            q={filters.q}
-            types={filters.types}
-            regions={filters.regions}
-            tenureTracks={filters.tenureTracks}
+      <JobResultsNavigationProvider>
+        <Suspense
+          fallback={(
+            <JobFilters
+              q={filters.q}
+              types={filters.types}
+              regions={filters.regions}
+              tenureTracks={filters.tenureTracks}
+              basePath={basePath}
+              sort={sort}
+            />
+          )}
+        >
+          <PersonalizedJobFilters filters={filters} basePath={basePath} sort={sort} />
+        </Suspense>
+        <div className="mt-4">
+          <JobResultsPendingRegion>
+            <JobTable
+              jobs={jobs}
+              caption={`${season.name} openings, sorted by ${sortDescription}`}
+              emptyState={emptyState}
+              listingPath={basePath}
+              personalizeActions
+              sort={sort}
+              sortLinks={sortLinks}
+            />
+          </JobResultsPendingRegion>
+          <JobPagination
             basePath={basePath}
+            filters={filters}
             sort={sort}
+            currentPage={page}
+            totalCount={totalCount}
+            pageSize={publicJobsPageSize}
           />
-        )}
-      >
-        <PersonalizedJobFilters filters={filters} basePath={basePath} sort={sort} />
-      </Suspense>
-      <div className="mt-4">
-        <JobTable
-          jobs={jobs}
-          caption={`${season.name} openings, sorted by ${sortDescription}`}
-          emptyState={emptyState}
-          listingPath={basePath}
-          personalizeActions
-          sort={sort}
-          sortLinks={sortLinks}
-        />
-        <JobPagination
-          basePath={basePath}
-          filters={filters}
-          sort={sort}
-          currentPage={page}
-          totalCount={totalCount}
-          pageSize={publicJobsPageSize}
-        />
-      </div>
+        </div>
+      </JobResultsNavigationProvider>
     </main>
   );
 }

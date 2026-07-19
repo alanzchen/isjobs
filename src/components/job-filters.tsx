@@ -6,6 +6,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search, Trash2, X } from "lucide-react";
 
 import { deleteSavedJobFilterAction, saveJobFilterAction } from "@/app/actions/job-filters";
+import {
+  JobResultsLink,
+  useJobResultsNavigation,
+} from "@/components/job-results-navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -53,6 +57,7 @@ export function JobFilters({
   sort?: JobSort;
 }) {
   const router = useRouter();
+  const navigateJobResults = useJobResultsNavigation();
   const [openMenu, setOpenMenu] = useState<FilterMenuName | null>(null);
   const appliedFilters = useMemo<NormalizedJobFilters>(() => ({
     q: q ?? "",
@@ -176,6 +181,10 @@ export function JobFilters({
     const href = buildJobFilterHref(nextFilters, basePath, sort);
     requestedHrefsRef.current.add(href);
     latestRequestedHrefRef.current = href;
+    if (navigateJobResults) {
+      navigateJobResults(href, { replace: true, scroll: false });
+      return;
+    }
     router.replace(href, { scroll: false });
   }
 
@@ -473,7 +482,7 @@ function SavedFilters({
     <div className="flex flex-wrap gap-2 border-t px-3 py-2">
       {filters.map((filter) => (
         <div key={filter.id} className="inline-flex min-w-0 max-w-full overflow-hidden rounded-md border bg-background">
-          <Link
+          <JobResultsLink
             href={buildJobFilterHref(
               {
                 q: filter.q,
@@ -488,7 +497,7 @@ function SavedFilters({
             className="min-w-0 truncate px-3 py-1.5 text-sm hover:bg-accent"
           >
             {filter.name}
-          </Link>
+          </JobResultsLink>
           <form action={deleteSavedJobFilterAction} className="border-l">
             <input type="hidden" name="filterId" value={filter.id} />
             <input type="hidden" name="basePath" value={basePath} />
@@ -562,7 +571,7 @@ function ActivePreview({
   return (
     <div aria-label="Active filters" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
       {chips.map((chip) => (
-        <Link
+        <JobResultsLink
           key={chip.key}
           href={chip.href}
           prefetch={false}
@@ -571,10 +580,10 @@ function ActivePreview({
         >
           <span className="truncate">{chip.label}</span>
           <X aria-hidden="true" className="h-3 w-3 shrink-0" />
-        </Link>
+        </JobResultsLink>
       ))}
       <Button asChild variant="ghost" size="sm" className="h-7 px-2">
-        <Link
+        <JobResultsLink
           href={buildJobFilterHref(
             { q: "", types: [], regions: [], tenureTracks: [] },
             basePath,
@@ -583,7 +592,7 @@ function ActivePreview({
           prefetch={false}
         >
           Clear all
-        </Link>
+        </JobResultsLink>
       </Button>
     </div>
   );

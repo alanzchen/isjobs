@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { JobResultsLink } from "@/components/job-results-navigation";
 import { Button } from "@/components/ui/button";
 import { buildJobPageHref, type NormalizedJobFilters } from "@/lib/job-filter-utils";
 import { publicJobsDefaultSort, type JobSort } from "@/lib/job-sort";
@@ -32,9 +31,9 @@ export function JobPagination({
       <div>
         {currentPage > 1 ? (
           <Button asChild variant="outline" size="sm">
-            <Link href={previousHref} rel="prev">
+            <JobResultsLink href={previousHref} rel="prev">
               Previous
-            </Link>
+            </JobResultsLink>
           </Button>
         ) : null}
       </div>
@@ -44,9 +43,9 @@ export function JobPagination({
       <div>
         {currentPage < totalPages ? (
           <Button asChild variant="outline" size="sm">
-            <Link href={nextHref} rel="next">
+            <JobResultsLink href={nextHref} rel="next">
               Next
-            </Link>
+            </JobResultsLink>
           </Button>
         ) : null}
       </div>
