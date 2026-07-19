@@ -188,6 +188,12 @@ export function JobTable({
                     <div className="text-xs leading-5 text-muted-foreground xl:truncate">
                       {job.schoolDepartment || "Department not specified"}
                     </div>
+                    {job.submitterName ? (
+                      <div className="text-xs leading-5 text-muted-foreground xl:truncate">
+                        Contributed by{" "}
+                        <span className="font-medium text-foreground">{job.submitterName}</span>
+                      </div>
+                    ) : null}
                   </TableCell>
                   <ResponsiveTableCell label="Region">{job.region}</ResponsiveTableCell>
                   <ResponsiveTableCell label="Track">

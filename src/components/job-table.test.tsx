@@ -37,8 +37,9 @@ const jobs: JobRecord[] = [
     seasonId: "season_2026",
     seasonSlug: "2026",
     seasonName: "2026 Job Market",
-    submittedBy: null,
+    submittedBy: "submitter_1",
     submitterAnonymous: false,
+    submitterName: "Ada Lovelace",
     approvedBy: null,
     approvedAt: null,
     createdAt: "2026-05-01T00:00:00.000Z",
@@ -104,6 +105,7 @@ describe("JobTable", () => {
     );
     expect(within(firstCard).getByText("University of Minnesota")).toBeInTheDocument();
     expect(within(firstCard).getByText("Carlson School of Management")).toBeInTheDocument();
+    expect(firstCard).toHaveTextContent("Contributed by Ada Lovelace");
     expect(within(firstCard).getByText("North America")).toBeInTheDocument();
     expect(within(firstCard).getByText("Tenure Track")).toBeInTheDocument();
     expect(within(firstCard).getByText("Oct 1, 2026")).toBeInTheDocument();
@@ -128,6 +130,7 @@ describe("JobTable", () => {
 
     const secondCard = screen.getByTestId("job-row-job_2");
     expect(within(secondCard).getByText("Department not specified")).toBeInTheDocument();
+    expect(secondCard).not.toHaveTextContent("Contributed by");
     expect(within(secondCard).getByText("Rolling")).toBeInTheDocument();
     expect(within(secondCard).getByText("Not provided")).toBeInTheDocument();
     expect(within(secondCard).getByRole("cell", { name: "Deadline:Rolling" })).toBeInTheDocument();

@@ -121,16 +121,32 @@ describe("JobDetailPage", () => {
       "/seasons/2026#maintainers",
     );
     expect(
-      screen.getByText((_, element) => element?.textContent === "Contributed by Ada Lovelace"),
-    ).toBeInTheDocument();
+      screen.getByRole("heading", { level: 1, name: job.positionName }).parentElement,
+    ).toHaveTextContent("Contributed by Ada Lovelace");
     const history = screen.getByRole("region", { name: "Edit history" });
-    expect(within(history).getByText("Listing published")).toBeInTheDocument();
-    expect(within(history).getByText("Listing updated")).toBeInTheDocument();
+    const publishedEntry = within(history).getByText("Listing published").closest("li");
+    const updatedEntry = within(history).getByText("Listing updated").closest("li");
+    expect(publishedEntry).toHaveTextContent("Contributed by Ada Lovelace");
+    expect(updatedEntry).not.toHaveTextContent("Ada Lovelace");
     expect(within(history).getByText("Sep 15, 2026")).toBeInTheDocument();
     expect(within(history).getByText("Oct 1, 2026")).toBeInTheDocument();
     expect(within(history).getByText("Job posted")).toBeInTheDocument();
     expect(within(history).getByText("Jun 10, 2026")).toBeInTheDocument();
     expect(screen.queryByText("Moderator")).not.toBeInTheDocument();
+  });
+
+  it("omits contributor credit when the public record has no display name", async () => {
+    const uncreditedJob: PublicJobDetailRecord = { ...job };
+    delete uncreditedJob.submitterName;
+    vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce(uncreditedJob);
+
+    render(
+      await JobDetailPageContent({
+        params: Promise.resolve({ slug: job.slug }),
+      }),
+    );
+
+    expect(screen.queryByText(/Contributed by/)).not.toBeInTheDocument();
   });
 
   it("omits the application action when no direct application URL is available", async () => {
