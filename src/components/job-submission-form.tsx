@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { submitJobAction } from "@/app/actions/jobs";
@@ -46,6 +46,17 @@ export function JobSubmissionForm({
   const { values, fieldErrors } = state;
   const [keepPrivateSelected, setKeepPrivateSelected] = useState(values.keepPrivate);
   const [selectedRegion, setSelectedRegion] = useState(values.region);
+  const [isRegionLocked, setIsRegionLocked] = useState(false);
+  const regionLockTooltipId = useId();
+
+  function selectUniversity(university: UniversityOption) {
+    if (regions.includes(university.region)) {
+      setSelectedRegion(university.region);
+      setIsRegionLocked(true);
+      return;
+    }
+    setIsRegionLocked(false);
+  }
 
   return (
     <form action={formAction} className="grid gap-5 rounded-md border bg-card p-4 sm:p-5">
@@ -102,11 +113,8 @@ export function JobSubmissionForm({
             required
             aria-invalid={Boolean(fieldErrors.university)}
             aria-describedby={`university-guidance${fieldErrors.university ? " university-error" : ""}`}
-            onOptionSelect={(university) => {
-              if (regions.includes(university.region)) {
-                setSelectedRegion(university.region);
-              }
-            }}
+            onOptionSelect={selectUniversity}
+            onQueryChange={() => setIsRegionLocked(false)}
           />
           <p id="university-guidance" className="text-xs leading-5 text-muted-foreground">
             {publicSubmission
@@ -211,21 +219,50 @@ export function JobSubmissionForm({
         </Field>
 
         <Field label="Region" htmlFor="region" required error={fieldErrors.region}>
-          <Select
-            id="region"
-            name="region"
-            required
-            value={selectedRegion}
-            onChange={(event) => setSelectedRegion(event.target.value as Region)}
-            aria-invalid={Boolean(fieldErrors.region)}
-            aria-describedby={fieldErrors.region ? "region-error" : undefined}
-          >
-            {regions.map((region) => (
-              <option key={region} value={region}>
-                {region}
-              </option>
-            ))}
-          </Select>
+          <div className="relative">
+            <Select
+              id="region"
+              name="region"
+              required
+              disabled={isRegionLocked}
+              value={selectedRegion}
+              onChange={(event) => setSelectedRegion(event.target.value as Region)}
+              className={isRegionLocked ? "appearance-none pr-9 disabled:opacity-70" : undefined}
+              aria-invalid={Boolean(fieldErrors.region)}
+              aria-describedby={[
+                isRegionLocked ? regionLockTooltipId : "",
+                fieldErrors.region ? "region-error" : "",
+              ].filter(Boolean).join(" ") || undefined}
+            >
+              {regions.map((region) => (
+                <option key={region} value={region}>
+                  {region}
+                </option>
+              ))}
+            </Select>
+            {isRegionLocked ? (
+              <>
+                <input type="hidden" name="region" value={selectedRegion} />
+                <span className="group absolute inset-y-0 right-1 flex items-center">
+                  <button
+                    type="button"
+                    aria-label="Region locked"
+                    aria-describedby={regionLockTooltipId}
+                    className="flex h-7 w-7 items-center justify-center rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <LockKeyhole aria-hidden="true" className="h-3.5 w-3.5" />
+                  </button>
+                  <span
+                    id={regionLockTooltipId}
+                    role="tooltip"
+                    className="pointer-events-none invisible absolute bottom-full right-0 z-50 mb-1.5 w-max max-w-52 rounded-md bg-foreground px-2 py-1.5 text-xs leading-4 text-background opacity-0 shadow-md transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+                  >
+                    Set automatically from the university directory.
+                  </span>
+                </span>
+              </>
+            ) : null}
+          </div>
         </Field>
       </div>
 

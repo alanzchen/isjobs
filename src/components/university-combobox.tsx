@@ -13,6 +13,7 @@ type UniversityComboboxProps = Omit<
 > & {
   initialOptions?: UniversityOption[];
   onOptionSelect?: (option: UniversityOption) => void;
+  onQueryChange?: (query: string) => void;
 };
 
 const searchDelayMilliseconds = 250;
@@ -27,6 +28,7 @@ export function UniversityCombobox({
   onFocus,
   onKeyDown,
   onOptionSelect,
+  onQueryChange,
   ...inputProps
 }: UniversityComboboxProps) {
   const generatedId = React.useId();
@@ -103,6 +105,7 @@ export function UniversityCombobox({
     setIsLoading(nextQuery.trim().length >= minimumSearchLength);
     setSearchError(false);
     setActiveIndex(-1);
+    onQueryChange?.(nextQuery);
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
