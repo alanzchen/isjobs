@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { jobTypes, regions, tenureTracks } from "@/lib/domain-values";
+import { jobTypes, regions, tenureTracks, type Region } from "@/lib/domain-values";
 import {
   initialJobSubmissionActionState,
   type JobSubmissionActionState,
@@ -45,6 +45,7 @@ export function JobSubmissionForm({
   const [state, formAction] = useActionState(submitJobAction, startingState);
   const { values, fieldErrors } = state;
   const [keepPrivateSelected, setKeepPrivateSelected] = useState(values.keepPrivate);
+  const [selectedRegion, setSelectedRegion] = useState(values.region);
 
   return (
     <form action={formAction} className="grid gap-5 rounded-md border bg-card p-4 sm:p-5">
@@ -101,6 +102,7 @@ export function JobSubmissionForm({
             required
             aria-invalid={Boolean(fieldErrors.university)}
             aria-describedby={`university-guidance${fieldErrors.university ? " university-error" : ""}`}
+            onOptionSelect={(university) => setSelectedRegion(university.region)}
           />
           <p id="university-guidance" className="text-xs leading-5 text-muted-foreground">
             {publicSubmission
@@ -209,7 +211,8 @@ export function JobSubmissionForm({
             id="region"
             name="region"
             required
-            defaultValue={values.region}
+            value={selectedRegion}
+            onChange={(event) => setSelectedRegion(event.target.value as Region)}
             aria-invalid={Boolean(fieldErrors.region)}
             aria-describedby={fieldErrors.region ? "region-error" : undefined}
           >

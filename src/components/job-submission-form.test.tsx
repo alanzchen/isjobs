@@ -12,6 +12,13 @@ const universityOptions: UniversityOption[] = [{
   stateProvince: "Minnesota",
   country: "United States",
   region: "North America",
+}, {
+  id: "university_2",
+  name: "University of Oxford",
+  city: "Oxford",
+  stateProvince: "",
+  country: "United Kingdom",
+  region: "Europe",
 }];
 
 const errorState: JobSubmissionActionState = {
@@ -234,5 +241,19 @@ describe("JobSubmissionForm", () => {
     expect(university).toHaveAttribute("maxlength", "200");
     expect(university).toHaveAttribute("aria-describedby", "university-guidance");
     expect(container.querySelector("datalist")).not.toBeInTheDocument();
+  });
+
+  it("updates the region when an existing university is selected", () => {
+    render(<JobSubmissionForm universities={universityOptions} />);
+
+    const university = screen.getByRole("combobox", { name: /University/ });
+    const region = screen.getByRole("combobox", { name: "Region" });
+    expect(region).toHaveValue("North America");
+
+    fireEvent.focus(university);
+    fireEvent.pointerDown(screen.getByRole("option", { name: /University of Oxford/i }));
+
+    expect(university).toHaveValue("University of Oxford");
+    expect(region).toHaveValue("Europe");
   });
 });
