@@ -1,13 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search, Trash2, X } from "lucide-react";
 
 import { deleteSavedJobFilterAction, saveJobFilterAction } from "@/app/actions/job-filters";
+import {
+  JobResultsLink,
+  useJobResultsNavigation,
+} from "@/components/job-results-navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { jobTypes, regions, tenureTracks } from "@/lib/domain-values";
+import {
+  jobTypes,
+  regions,
+  tenureTracks,
+  type JobType,
+  type Region,
+  type TenureTrack,
+} from "@/lib/domain-values";
 import type { SavedJobFilterRecord } from "@/lib/db/types";
 import {
   buildJobFilterHref,
@@ -22,6 +34,8 @@ import {
 import { cn, titleize } from "@/lib/utils";
 
 type FilterMenuName = "type" | "region" | "tenureTrack";
+const searchDebounceMs = 300;
+const selectionDebounceMs = 150;
 
 export function JobFilters({
   q,
@@ -42,15 +56,97 @@ export function JobFilters({
   basePath?: string;
   sort?: JobSort;
 }) {
+  const router = useRouter();
+  const navigateJobResults = useJobResultsNavigation();
   const [openMenu, setOpenMenu] = useState<FilterMenuName | null>(null);
-  const filters = {
+  const appliedFilters = useMemo<NormalizedJobFilters>(() => ({
     q: q ?? "",
     types: types ?? [],
     regions: selectedRegions ?? [],
     tenureTracks: selectedTenureTracks ?? [],
-  };
-  const defaultName = generateJobFilterName(filters);
-  const appliedFilterHref = buildJobFilterHref(filters, basePath, sort);
+  }), [q, selectedRegions, selectedTenureTracks, types]);
+  const appliedFilterHref = buildJobFilterHref(appliedFilters, basePath, sort);
+  const appliedFiltersRef = useRef(appliedFilters);
+  const [draftFilters, setDraftFilters] = useState(appliedFilters);
+  const draftFiltersRef = useRef(draftFilters);
+  const navigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestedHrefsRef = useRef(new Set<string>());
+  const latestRequestedHrefRef = useRef<string | null>(null);
+  const draftFilterHref = buildJobFilterHref(draftFilters, basePath, sort);
+  const defaultName = generateJobFilterName(draftFilters);
+
+  const cancelPendingFilterNavigation = useCallback(() => {
+    if (navigationTimerRef.current !== null) {
+      clearTimeout(navigationTimerRef.current);
+      navigationTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    appliedFiltersRef.current = appliedFilters;
+  }, [appliedFilters]);
+
+  useEffect(() => {
+    const requestedHrefs = requestedHrefsRef.current;
+    if (requestedHrefs.has(appliedFilterHref)) {
+      if (latestRequestedHrefRef.current === appliedFilterHref) {
+        requestedHrefs.clear();
+        latestRequestedHrefRef.current = null;
+      } else {
+        requestedHrefs.delete(appliedFilterHref);
+      }
+      return;
+    }
+
+    requestedHrefs.clear();
+    latestRequestedHrefRef.current = null;
+    cancelPendingFilterNavigation();
+    const latestAppliedFilters = appliedFiltersRef.current;
+    draftFiltersRef.current = latestAppliedFilters;
+    setDraftFilters(latestAppliedFilters);
+  }, [appliedFilterHref, cancelPendingFilterNavigation]);
+
+  useEffect(() => () => {
+    cancelPendingFilterNavigation();
+  }, [cancelPendingFilterNavigation]);
+
+  useEffect(() => {
+    function cancelForSameWindowLink(event: MouseEvent) {
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        !(event.target instanceof Element)
+      ) {
+        return;
+      }
+
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (
+        !link ||
+        link.hasAttribute("download") ||
+        (link.target && link.target !== "_self")
+      ) {
+        return;
+      }
+      cancelPendingFilterNavigation();
+    }
+
+    function cancelForFormSubmission() {
+      cancelPendingFilterNavigation();
+    }
+
+    document.addEventListener("click", cancelForSameWindowLink, true);
+    document.addEventListener("submit", cancelForFormSubmission, true);
+    window.addEventListener("popstate", cancelPendingFilterNavigation);
+    return () => {
+      document.removeEventListener("click", cancelForSameWindowLink, true);
+      document.removeEventListener("submit", cancelForFormSubmission, true);
+      window.removeEventListener("popstate", cancelPendingFilterNavigation);
+    };
+  }, [cancelPendingFilterNavigation]);
 
   useEffect(() => {
     function closeMenusOnOutsidePointer(event: PointerEvent) {
@@ -81,10 +177,72 @@ export function JobFilters({
     trigger?.focus();
   }
 
+  function navigateToFilters(nextFilters: NormalizedJobFilters) {
+    const href = buildJobFilterHref(nextFilters, basePath, sort);
+    requestedHrefsRef.current.add(href);
+    latestRequestedHrefRef.current = href;
+    if (navigateJobResults) {
+      navigateJobResults(href, { replace: true, scroll: false });
+      return;
+    }
+    router.replace(href, { scroll: false });
+  }
+
+  function updateDraftFilters(nextFilters: NormalizedJobFilters, debounceMs: number) {
+    draftFiltersRef.current = nextFilters;
+    setDraftFilters(nextFilters);
+    cancelPendingFilterNavigation();
+    navigationTimerRef.current = setTimeout(() => {
+      navigationTimerRef.current = null;
+      navigateToFilters(nextFilters);
+    }, debounceMs);
+  }
+
+  function updateSearch(nextQuery: string) {
+    updateDraftFilters({ ...draftFiltersRef.current, q: nextQuery }, searchDebounceMs);
+  }
+
+  function toggleType(jobType: JobType, checked: boolean) {
+    const current = draftFiltersRef.current;
+    updateDraftFilters({
+      ...current,
+      types: checked
+        ? [...current.types, jobType]
+        : current.types.filter((candidate) => candidate !== jobType),
+    }, selectionDebounceMs);
+  }
+
+  function toggleRegion(jobRegion: Region, checked: boolean) {
+    const current = draftFiltersRef.current;
+    updateDraftFilters({
+      ...current,
+      regions: checked
+        ? [...current.regions, jobRegion]
+        : current.regions.filter((candidate) => candidate !== jobRegion),
+    }, selectionDebounceMs);
+  }
+
+  function toggleTenureTrack(tenureTrack: TenureTrack, checked: boolean) {
+    const current = draftFiltersRef.current;
+    updateDraftFilters({
+      ...current,
+      tenureTracks: checked
+        ? [...current.tenureTracks, tenureTrack]
+        : current.tenureTracks.filter((candidate) => candidate !== tenureTrack),
+    }, selectionDebounceMs);
+  }
+
+  function applyCurrentFilters(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    cancelPendingFilterNavigation();
+    navigateToFilters(draftFiltersRef.current);
+  }
+
   return (
     <section className="rounded-md border bg-card">
       <noscript>
         <style>{`
+          #job-filter-controls { display: block !important; }
           #job-filter-form { display: block !important; }
           #job-filter-form > * { margin-top: 0.5rem; }
           #job-filter-form [role="group"][hidden] {
@@ -95,107 +253,122 @@ export function JobFilters({
           }
         `}</style>
       </noscript>
-      <form
-        id="job-filter-form"
-        key={appliedFilterHref}
-        action={basePath}
-        method="get"
-        onKeyDown={closeMenuOnEscape}
+      <div
+        id="job-filter-controls"
         className="grid grid-cols-2 gap-2 p-3 lg:grid-cols-[minmax(18rem,1fr)_auto_auto_auto_auto]"
       >
-        <div className="relative col-span-2 lg:col-span-1">
-          <label htmlFor="job-search" className="sr-only">Search jobs</label>
-          <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            id="job-search"
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Search position, university, department..."
-            className="pl-8"
-          />
-        </div>
-        <FilterMenu
-          menuName="type"
-          title="Type"
-          count={filters.types.length}
-          open={openMenu === "type"}
-          onToggle={() => setOpenMenu((current) => current === "type" ? null : "type")}
+        <form
+          id="job-filter-form"
+          action={basePath}
+          method="get"
+          onSubmit={applyCurrentFilters}
+          onKeyDown={closeMenuOnEscape}
+          className="contents"
         >
-          {jobTypes.map((jobType) => (
-            <CheckboxOption
-              key={jobType}
-              name="type"
-              value={jobType}
-              defaultChecked={filters.types.includes(jobType)}
+          <div className="relative col-span-2 lg:col-span-1">
+            <label htmlFor="job-search" className="sr-only">Search jobs</label>
+            <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              id="job-search"
+              type="search"
+              name="q"
+              value={draftFilters.q}
+              onChange={(event) => updateSearch(event.currentTarget.value)}
+              placeholder="Search position, university, department..."
+              className="pl-8"
             />
-          ))}
-        </FilterMenu>
-        <FilterMenu
-          menuName="region"
-          title="Region"
-          count={filters.regions.length}
-          open={openMenu === "region"}
-          align="end"
-          columns={2}
-          onToggle={() => setOpenMenu((current) => current === "region" ? null : "region")}
-        >
-          {regions.map((jobRegion) => (
-            <CheckboxOption
-              key={jobRegion}
-              name="region"
-              value={jobRegion}
-              defaultChecked={filters.regions.includes(jobRegion)}
-            />
-          ))}
-        </FilterMenu>
-        <FilterMenu
-          menuName="tenureTrack"
-          title="Tenure track"
-          count={filters.tenureTracks.length}
-          open={openMenu === "tenureTrack"}
-          onToggle={() => setOpenMenu((current) => current === "tenureTrack" ? null : "tenureTrack")}
-        >
-          {tenureTracks.map((tenureTrack) => (
-            <CheckboxOption
-              key={tenureTrack}
-              name="tenureTrack"
-              value={tenureTrack}
-              label={titleize(tenureTrack)}
-              defaultChecked={filters.tenureTracks.includes(tenureTrack)}
-            />
-          ))}
-        </FilterMenu>
-        <Button id="job-filter-submit" type="submit" className="w-full">Show results</Button>
-        <JobSortInputs sort={sort} />
-      </form>
+          </div>
+          <FilterMenu
+            menuName="type"
+            title="Type"
+            count={draftFilters.types.length}
+            open={openMenu === "type"}
+            onToggle={() => setOpenMenu((current) => current === "type" ? null : "type")}
+          >
+            {jobTypes.map((jobType) => (
+              <CheckboxOption
+                key={jobType}
+                name="type"
+                value={jobType}
+                checked={draftFilters.types.includes(jobType)}
+                onChange={(checked) => toggleType(jobType, checked)}
+              />
+            ))}
+          </FilterMenu>
+          <FilterMenu
+            menuName="region"
+            title="Region"
+            count={draftFilters.regions.length}
+            open={openMenu === "region"}
+            align="end"
+            columns={2}
+            onToggle={() => setOpenMenu((current) => current === "region" ? null : "region")}
+          >
+            {regions.map((jobRegion) => (
+              <CheckboxOption
+                key={jobRegion}
+                name="region"
+                value={jobRegion}
+                checked={draftFilters.regions.includes(jobRegion)}
+                onChange={(checked) => toggleRegion(jobRegion, checked)}
+              />
+            ))}
+          </FilterMenu>
+          <FilterMenu
+            menuName="tenureTrack"
+            title="Tenure track"
+            count={draftFilters.tenureTracks.length}
+            open={openMenu === "tenureTrack"}
+            onToggle={() => setOpenMenu((current) => current === "tenureTrack" ? null : "tenureTrack")}
+          >
+            {tenureTracks.map((tenureTrack) => (
+              <CheckboxOption
+                key={tenureTrack}
+                name="tenureTrack"
+                value={tenureTrack}
+                label={titleize(tenureTrack)}
+                checked={draftFilters.tenureTracks.includes(tenureTrack)}
+                onChange={(checked) => toggleTenureTrack(tenureTrack, checked)}
+              />
+            ))}
+          </FilterMenu>
+          <JobSortInputs sort={sort} />
+          <noscript>
+            <Button type="submit" className="mt-2 w-full">Apply filters</Button>
+          </noscript>
+        </form>
 
-      <div className="flex flex-col gap-2 border-t px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-        <ActivePreview filters={filters} basePath={basePath} sort={sort} />
         {canSave ? (
-          <form action={saveJobFilterAction} className="shrink-0">
+          <form id="job-filter-save-form" action={saveJobFilterAction} className="contents">
             <input type="hidden" name="basePath" value={basePath} />
-            <input type="hidden" name="q" value={q ?? ""} />
-            {types?.map((jobType) => (
+            <input type="hidden" name="q" value={draftFilters.q} />
+            {draftFilters.types.map((jobType) => (
               <input key={jobType} type="hidden" name="type" value={jobType} />
             ))}
-            {selectedRegions?.map((jobRegion) => (
+            {draftFilters.regions.map((jobRegion) => (
               <input key={jobRegion} type="hidden" name="region" value={jobRegion} />
             ))}
-            {selectedTenureTracks?.map((tenureTrack) => (
+            {draftFilters.tenureTracks.map((tenureTrack) => (
               <input key={tenureTrack} type="hidden" name="tenureTrack" value={tenureTrack} />
             ))}
             <JobSortInputs sort={sort} />
             <input type="hidden" name="name" value={defaultName} />
-            <Button type="submit" variant="outline" className="w-full sm:w-auto">
-              Save filter
-            </Button>
+            <Button type="submit" className="w-full">Save filter</Button>
           </form>
         ) : (
-          <Button asChild variant="outline" size="sm" className="w-full shrink-0 sm:w-auto">
-            <Link href={`/sign-in?returnTo=${encodeURIComponent(appliedFilterHref)}`}>Sign in to save filters</Link>
+          <Button asChild className="w-full">
+            <Link
+              href={`/sign-in?returnTo=${encodeURIComponent(draftFilterHref)}`}
+              prefetch={false}
+            >
+              Save filter
+            </Link>
           </Button>
         )}
+      </div>
+
+      <div className="flex border-t px-3 py-2">
+        <ActivePreview filters={draftFilters} basePath={basePath} sort={sort} />
       </div>
 
       <SavedFilters filters={savedFilters} basePath={basePath} sort={sort} />
@@ -268,12 +441,14 @@ function CheckboxOption({
   name,
   value,
   label = value,
-  defaultChecked,
+  checked,
+  onChange,
 }: {
   name: "type" | "region" | "tenureTrack";
   value: string;
   label?: string;
-  defaultChecked: boolean;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
 }) {
   return (
     <label className="flex min-h-9 items-center gap-2 rounded px-2 text-sm hover:bg-accent">
@@ -281,7 +456,8 @@ function CheckboxOption({
         type="checkbox"
         name={name}
         value={value}
-        defaultChecked={defaultChecked}
+        checked={checked}
+        onChange={(event) => onChange(event.currentTarget.checked)}
         className="h-4 w-4 rounded border-input"
       />
       <span>{label}</span>
@@ -306,7 +482,7 @@ function SavedFilters({
     <div className="flex flex-wrap gap-2 border-t px-3 py-2">
       {filters.map((filter) => (
         <div key={filter.id} className="inline-flex min-w-0 max-w-full overflow-hidden rounded-md border bg-background">
-          <Link
+          <JobResultsLink
             href={buildJobFilterHref(
               {
                 q: filter.q,
@@ -317,10 +493,11 @@ function SavedFilters({
               basePath,
               sort,
             )}
+            prefetch={false}
             className="min-w-0 truncate px-3 py-1.5 text-sm hover:bg-accent"
           >
             {filter.name}
-          </Link>
+          </JobResultsLink>
           <form action={deleteSavedJobFilterAction} className="border-l">
             <input type="hidden" name="filterId" value={filter.id} />
             <input type="hidden" name="basePath" value={basePath} />
@@ -394,18 +571,28 @@ function ActivePreview({
   return (
     <div aria-label="Active filters" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
       {chips.map((chip) => (
-        <Link
+        <JobResultsLink
           key={chip.key}
           href={chip.href}
+          prefetch={false}
           aria-label={`Remove ${chip.label} filter`}
           className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border bg-background px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <span className="truncate">{chip.label}</span>
           <X aria-hidden="true" className="h-3 w-3 shrink-0" />
-        </Link>
+        </JobResultsLink>
       ))}
       <Button asChild variant="ghost" size="sm" className="h-7 px-2">
-        <Link href={buildJobFilterHref({ q: "", types: [], regions: [], tenureTracks: [] }, basePath, sort)}>Clear all</Link>
+        <JobResultsLink
+          href={buildJobFilterHref(
+            { q: "", types: [], regions: [], tenureTracks: [] },
+            basePath,
+            sort,
+          )}
+          prefetch={false}
+        >
+          Clear all
+        </JobResultsLink>
       </Button>
     </div>
   );

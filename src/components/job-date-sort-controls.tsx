@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
+import { JobResultsLink } from "@/components/job-results-navigation";
 import { TableHead } from "@/components/ui/table";
 import {
   nextJobSort,
@@ -33,7 +33,7 @@ export function JobDateSortControls({
           const active = sort.key === field;
           const nextSort = nextJobSort(sort, field);
           return (
-            <Link
+            <JobResultsLink
               key={field}
               href={links[field]}
               aria-label={sortLinkLabel(dateSortLabels[field], sort, nextSort, active)}
@@ -44,7 +44,7 @@ export function JobDateSortControls({
             >
               <span className="min-w-0 leading-4">{dateSortLabels[field]}</span>
               <SortIcon active={active} direction={sort.direction} />
-            </Link>
+            </JobResultsLink>
           );
         })}
       </div>
@@ -82,13 +82,13 @@ export function JobDateTableHead({
       className={cn("whitespace-nowrap", className)}
     >
       {href ? (
-        <Link
+        <JobResultsLink
           href={href}
           aria-label={sortLinkLabel(accessibleLabel, sort, nextSort, active)}
           className="inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {content}
-        </Link>
+        </JobResultsLink>
       ) : (
         <span className="inline-flex items-center gap-1">{content}</span>
       )}

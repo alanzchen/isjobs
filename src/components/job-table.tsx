@@ -7,6 +7,7 @@ import {
   JobDateSortControls,
   JobDateTableHead,
 } from "@/components/job-date-sort-controls";
+import { JobResultsLink } from "@/components/job-results-navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
@@ -91,7 +92,9 @@ export function JobTable({
           ) : null}
           {emptyState.action ? (
             <Button asChild variant="outline" size="sm" className="mt-4">
-              <Link href={emptyState.action.href}>{emptyState.action.label}</Link>
+              <JobResultsLink href={emptyState.action.href}>
+                {emptyState.action.label}
+              </JobResultsLink>
             </Button>
           ) : null}
         </div>

@@ -37,7 +37,7 @@ try {
   await verifyMobileNavigation();
   await verifyDesktopNavigationAndHistory();
   await verifyHashNavigation();
-  await verifyFilterStaging();
+  await verifyLiveFilters();
   await verifyNoJavaScriptFilters();
   console.log(`Public UX verification passed; screenshots saved in ${outputDir}`);
 } finally {
@@ -262,7 +262,7 @@ async function verifyHashNavigation() {
   await context.close();
 }
 
-async function verifyFilterStaging() {
+async function verifyLiveFilters() {
   const context = await browser.newContext({ viewport: { width: 430, height: 932 } });
   const { page, browserErrors } = await createVerifiedPage(context);
   await visit(page, "/");
@@ -290,16 +290,24 @@ async function verifyFilterStaging() {
   const checkbox = currentMain.getByRole("checkbox", { name: "Assistant Professor" });
   await checkbox.focus();
   const urlBefore = page.url();
-  await checkbox.click();
-  assert.equal(page.url(), urlBefore);
-  assert.equal(await checkbox.evaluate((element) => document.activeElement === element), true);
-  await currentMain.getByRole("button", { name: "Type" }).click();
+  await Promise.all([
+    page.waitForFunction(() =>
+      new URL(window.location.href).searchParams.getAll("type").includes("Assistant Professor"),
+    ),
+    checkbox.click(),
+  ]);
+  assert.notEqual(page.url(), urlBefore);
+  assert.equal(new URL(page.url()).searchParams.has("page"), false);
+  const typeTrigger = currentMain.getByRole("button", { name: /^Type/ });
+  if (await typeTrigger.getAttribute("aria-expanded") === "true") {
+    await typeTrigger.click();
+  }
+  assert.equal(await currentMain.getByRole("link", { name: "Save filter" }).isVisible(), true);
   await captureScreenshot(page, "mobile-filters.png", browserErrors);
   await currentMain.getByRole("searchbox", { name: "Search jobs" }).fill("zzzz-unmatched");
-  await Promise.all([
-    page.waitForFunction(() => new URL(window.location.href).searchParams.get("q") === "zzzz-unmatched"),
-    currentMain.getByRole("button", { name: "Show results" }).click(),
-  ]);
+  await page.waitForFunction(() =>
+    new URL(window.location.href).searchParams.get("q") === "zzzz-unmatched",
+  );
   assert.equal(new URL(page.url()).searchParams.has("page"), false);
   const status = page.getByRole("main").first().getByRole("status");
   await status.waitFor({ state: "visible" });
@@ -348,7 +356,7 @@ async function verifyNoJavaScriptFilters() {
   await search.fill("Minnesota");
   await Promise.all([
     page.waitForURL((url) => url.searchParams.get("q") === "Minnesota"),
-    page.getByRole("button", { name: "Show results" }).click(),
+    page.getByRole("button", { name: "Apply filters" }).click(),
   ]);
   const filteredUrl = new URL(page.url());
   assert.equal(filteredUrl.searchParams.get("q"), "Minnesota");
