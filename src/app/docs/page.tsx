@@ -10,6 +10,7 @@ import {
   LockKeyhole,
   Plug,
   Search,
+  ShieldAlert,
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
@@ -27,8 +28,9 @@ const pageSections = [
   { href: "#find-jobs", label: "Find a job" },
   { href: "#tracker", label: "Track applications" },
   { href: "#contribute", label: "Add or correct a listing" },
-  { href: "#permissions", label: "Sign in & privacy" },
+  { href: "#permissions", label: "Accounts & sign-in" },
   { href: "#mcp-api-setup", label: "Connect another tool (optional)" },
+  { href: "#privacy-security", label: "Privacy & security" },
 ] as const;
 
 const mcpServerUrl = "https://isjobs.xyz/mcp";
@@ -345,7 +347,7 @@ export default function DocsPage() {
           <section id="permissions" className="scroll-mt-6 py-10 sm:py-12">
             <SectionHeading
               icon={ShieldCheck}
-              eyebrow="Account & privacy"
+              eyebrow="Account access"
               title="Sign in for the parts that belong to you"
               description="The shared job list is open to everyone. An account is for saved searches, your private tracker, contribution history, and connecting an AI assistant through MCP."
             />
@@ -472,7 +474,7 @@ export default function DocsPage() {
             </div>
           </section>
 
-          <section id="mcp-api-setup" className="scroll-mt-6 pt-10 sm:pt-12">
+          <section id="mcp-api-setup" className="scroll-mt-6 py-10 sm:py-12">
             <SectionHeading
               icon={Plug}
               eyebrow="Optional"
@@ -593,6 +595,103 @@ export default function DocsPage() {
               <Button asChild variant="ghost" className="w-full sm:w-auto">
                 <Link href="/openapi.json">View the API reference</Link>
               </Button>
+            </div>
+          </section>
+
+          <section id="privacy-security" className="scroll-mt-6 pt-10 sm:pt-12">
+            <SectionHeading
+              icon={ShieldAlert}
+              eyebrow="Owner disclosure"
+              title="Privacy & security"
+              description="A candid explanation of who operates IS Jobs, who can access account data, and the security limits to consider before saving private information."
+            />
+
+            <div className="mt-6">
+              <h3 className="font-semibold">Who can access account information</h3>
+              <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
+                IS Jobs is currently owned and operated solely by me, Zenan Chen. Community
+                maintainers or moderators may help with different job-market seasons, but their
+                permissions are limited to moderating public job posts. IS Jobs does not give them
+                access to account information or private trackers.
+              </p>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Information you deliberately make public—such as a display name attached to an
+                attributed job submission—remains public as described above. Apart from those
+                choices, community maintainers and moderators cannot view account-level
+                information.
+              </p>
+            </div>
+
+            <div className="mt-8 rounded-md border border-primary/20 bg-primary/5 p-4 sm:p-5">
+              <div className="flex items-start gap-3">
+                <LockKeyhole
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h3 className="font-semibold">What owner access means</h3>
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                    There is no administrative interface for conveniently looking up a person and
+                    browsing their private tracker, and I do not intend to inspect individual
+                    tracker records. The information is nevertheless stored in the database. As
+                    the person who administers that database, I remain technically capable of
+                    accessing its contents; a database cannot meaningfully hide its data from its
+                    administrator.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-8">
+              <h3 className="font-semibold">Privacy-conscious ways to use IS Jobs</h3>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                If you are uncomfortable associating your identity with private tracker data, you
+                can choose how much information to keep on IS Jobs.
+              </p>
+              <div className="mt-3 divide-y rounded-md border bg-card">
+                <InfoRow
+                  title="Use a pseudonym"
+                  description="Your tracker account does not need a recognizable display name. Use a pseudonym if you do not want private tracker entries associated with your public identity."
+                />
+                <InfoRow
+                  title="Separate public and private use"
+                  description="Use one account under your public name for attributed job submissions and another account under a pseudonym for your private tracker. IS Jobs does not link the two accounts, so it does not identify them as belonging to the same person."
+                />
+                <InfoRow
+                  title="Keep your tracker elsewhere"
+                  description="Use the public API with a coding agent or your own software to build a private tracker that stores no tracker data on IS Jobs. If you open-source or share an IS Jobs-compatible tracker, I would be happy to feature it."
+                />
+              </div>
+              <Link
+                href="/openapi.json"
+                className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              >
+                Explore the public API <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="mt-8 rounded-md border bg-card p-4 sm:p-5">
+              <div className="flex items-start gap-3">
+                <ShieldAlert
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h3 className="font-semibold">No guarantee of perfect security</h3>
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                    A breach is unlikely, but it is possible. IS Jobs or the services it depends
+                    on—including Supabase for the database, Vercel for hosting, GitHub for source
+                    code and development infrastructure, and open-source packages—could be
+                    compromised. Supply-chain attacks and rapidly evolving threats, including
+                    AI-enabled attacks, add further uncertainty.
+                  </p>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    I do my best to secure the application, but neither I nor any vendor can
+                    guarantee that data will remain 100% secure. Please avoid storing information
+                    you would consider unacceptable to have exposed.
+                  </p>
+                </div>
+              </div>
             </div>
           </section>
         </div>

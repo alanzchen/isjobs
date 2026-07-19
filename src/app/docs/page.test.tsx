@@ -110,6 +110,48 @@ describe("DocsPage", () => {
     );
   });
 
+  it("discloses privacy choices, owner access, and security limits", () => {
+    render(<DocsPage />);
+
+    const navigation = screen.getByRole("navigation", { name: "What do you need help with?" });
+    const navigationLinks = within(navigation).getAllByRole("link");
+    expect(navigationLinks[navigationLinks.length - 1]).toHaveAttribute(
+      "href",
+      "#privacy-security",
+    );
+    expect(navigationLinks[navigationLinks.length - 1]).toHaveTextContent("Privacy & security");
+
+    const sectionHeadings = screen.getAllByRole("heading", { level: 2 });
+    expect(sectionHeadings[sectionHeadings.length - 1]).toHaveTextContent("Privacy & security");
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Privacy & security" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/owned and operated solely by me, Zenan Chen/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/does not give them access to account information or private trackers/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/no administrative interface for conveniently looking up/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/remain technically capable of accessing its contents/i),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("Use a pseudonym")).toBeInTheDocument();
+    expect(screen.getByText("Separate public and private use")).toBeInTheDocument();
+    expect(screen.getByText("Keep your tracker elsewhere")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Explore the public API/i })).toHaveAttribute(
+      "href",
+      "/openapi.json",
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: "No guarantee of perfect security" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Supabase for the database/i)).toBeInTheDocument();
+    expect(screen.getByText(/neither I nor any vendor can guarantee/i)).toBeInTheDocument();
+  });
+
   it("keeps MCP and API guidance optional and documents supported permissions", () => {
     render(<DocsPage />);
 
