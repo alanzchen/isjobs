@@ -105,32 +105,12 @@ export function JobTable({
         <JobDateSortControls sort={sort} links={sortLinks} className="xl:hidden" />
       ) : null}
       <div className="overflow-hidden rounded-md border bg-card">
-        <Table data-testid="job-list" className="min-w-[1200px] table-fixed">
+        <Table data-testid="job-list" className="min-w-[1200px] table-auto">
           <caption className="sr-only">{caption}</caption>
-          <colgroup>
-            <col
-              className={reservesEditActions ? "w-[11%]" : showActionColumn ? "w-[12%]" : "w-[16%]"}
-            />
-            <col
-              className={reservesEditActions ? "w-[13%]" : showActionColumn ? "w-[14%]" : "w-[19%]"}
-            />
-            <col
-              className={reservesEditActions ? "w-[9%]" : showActionColumn ? "w-[10%]" : "w-[12%]"}
-            />
-            <col className="w-[9%]" />
-            <col className="w-[12%]" />
-            <col className="w-[11%]" />
-            <col className="w-[11%]" />
-            <col className={showActionColumn ? "w-[9%]" : "w-[10%]"} />
-            {showActionColumn ? (
-              <col className={reservesEditActions ? "w-[15%]" : "w-[12%]"} />
-            ) : null}
-          </colgroup>
           <TableHeader>
             <TableRow>
-              <TableHead>Position</TableHead>
-              <TableHead>Institution</TableHead>
-              <TableHead>Contributor</TableHead>
+              <TableHead className="min-w-48">Position</TableHead>
+              <TableHead className="max-w-72">Institution</TableHead>
               <TableHead className="whitespace-nowrap">Region</TableHead>
               <TableHead className="whitespace-nowrap">Track</TableHead>
               <JobDateTableHead
@@ -153,6 +133,7 @@ export function JobTable({
                 sort={sort}
                 href={sortLinks?.added}
               />
+              <TableHead className="max-w-48 whitespace-nowrap">Contributor</TableHead>
               {showActionColumn ? (
                 <TableHead className="whitespace-nowrap text-right">
                   {reservesEditActions ? "Actions" : "Tracker"}
@@ -169,7 +150,7 @@ export function JobTable({
                   key={job.id}
                   data-testid={`job-row-${job.id}`}
                 >
-                  <TableCell>
+                  <TableCell className="min-w-48">
                     <h3>
                       <Link
                         href={`/jobs/${job.slug}`}
@@ -186,22 +167,11 @@ export function JobTable({
                       ))}
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-w-72">
                     <div className="font-medium">{job.university}</div>
                     <div className="truncate text-xs leading-5 text-muted-foreground">
                       {job.schoolDepartment || "Department not specified"}
                     </div>
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {job.submitterName ? (
-                      <span className="line-clamp-2" title={job.submitterName}>
-                        {job.submitterName}
-                      </span>
-                    ) : (
-                      <span aria-label="No contributor listed" className="text-muted-foreground">
-                        —
-                      </span>
-                    )}
                   </TableCell>
                   <JobTableCell>{job.region}</JobTableCell>
                   <JobTableCell>
@@ -221,8 +191,19 @@ export function JobTable({
                   <JobTableCell>
                     <JobDate value={job.createdAt} fallback="Not available" />
                   </JobTableCell>
+                  <TableCell className="max-w-48 text-sm">
+                    {job.submitterName ? (
+                      <span className="line-clamp-2" title={job.submitterName}>
+                        {job.submitterName}
+                      </span>
+                    ) : (
+                      <span aria-label="No contributor listed" className="text-muted-foreground">
+                        —
+                      </span>
+                    )}
+                  </TableCell>
                   {showActionColumn ? (
-                    <TableCell className="text-right">
+                    <TableCell className="whitespace-nowrap text-right">
                       {personalizeActions ? (
                         <Suspense
                           fallback={(

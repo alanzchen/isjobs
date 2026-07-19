@@ -82,6 +82,23 @@ async function verifyMobileJobTableScrolling(page) {
     1,
     "Mobile job table must expose its Contributor column",
   );
+  const headerLabels = await jobTable.locator("thead th").allTextContents();
+  const normalizedHeaderLabels = headerLabels.map((label) => label.trim());
+  assert.deepEqual(
+    normalizedHeaderLabels.slice(0, 3),
+    ["Position", "Institution", "Region"],
+    "Mobile job table must lead with the primary job details",
+  );
+  assert.equal(
+    normalizedHeaderLabels.at(-2),
+    "Contributor",
+    "Contributor must be the final data column before the table action",
+  );
+  assert.match(
+    normalizedHeaderLabels.at(-1) ?? "",
+    /^(Actions|Tracker)$/,
+    "The action column must remain last",
+  );
 
   const tableViewport = jobTable.locator("..");
   const dimensions = await tableViewport.evaluate((element) => ({

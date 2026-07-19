@@ -86,18 +86,33 @@ describe("JobTable", () => {
 
     expect(screen.getByRole("table", { name: "Job openings" })).toBeInTheDocument();
     const table = screen.getByTestId("job-list");
-    expect(table).toHaveClass("min-w-[1200px]", "table-fixed");
+    expect(table).toHaveClass("min-w-[1200px]", "table-auto");
+    expect(table).not.toHaveClass("table-fixed");
     expect(table).not.toHaveClass("block");
     expect(table.parentElement).toHaveClass("overflow-auto");
     expect(screen.getByRole("columnheader", { name: "Contributor" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Tracker" })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader")).toHaveLength(9);
+    expect(getColumnLabels(table)).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+      "Track",
+      "Deadline",
+      "Posted",
+      "Added",
+      "Contributor",
+      "Tracker",
+    ]);
     expect(
       screen.getAllByRole("link", { name: "Assistant Professor in Information Systems" }),
     ).toHaveLength(1);
 
     const firstRow = screen.getByTestId("job-row-job_1");
-    expect(within(firstRow).getAllByRole("cell")).toHaveLength(9);
+    const firstRowCells = within(firstRow).getAllByRole("cell");
+    expect(firstRowCells).toHaveLength(9);
+    expect(firstRowCells[7]).toHaveTextContent("Ada Lovelace");
+    expect(within(firstRowCells[8]).getByRole("link", { name: "Added" })).toBeInTheDocument();
     expect(
       within(firstRow).getByRole("heading", {
         level: 3,
@@ -135,7 +150,11 @@ describe("JobTable", () => {
     );
 
     const secondRow = screen.getByTestId("job-row-job_2");
-    expect(within(secondRow).getAllByRole("cell")).toHaveLength(9);
+    const secondRowCells = within(secondRow).getAllByRole("cell");
+    expect(secondRowCells).toHaveLength(9);
+    expect(within(secondRowCells[7]).getByLabelText("No contributor listed")).toHaveTextContent(
+      "—",
+    );
     expect(within(secondRow).getByText("Department not specified")).toBeInTheDocument();
     expect(
       within(secondRow).getByRole("cell", { name: "No contributor listed" }),
@@ -151,35 +170,15 @@ describe("JobTable", () => {
     });
   });
 
-  it("allocates readable columns within the minimum scroll width", () => {
+  it("uses content-aware column sizing without fixed percentage tracks", () => {
     render(<JobTable jobs={jobs} />);
 
     const table = screen.getByTestId("job-list");
-    const columnPercentages = Array.from(table.querySelectorAll("col"), (column) =>
-      Number(column.className.match(/w-\[(\d+)%\]/)?.[1]),
-    );
-
-    expect(table).toHaveClass("min-w-[1200px]", "table-fixed");
-    expect(Array.from(table.querySelectorAll("col"), (column) => column.className)).toEqual([
-      "w-[12%]",
-      "w-[14%]",
-      "w-[10%]",
-      "w-[9%]",
-      "w-[12%]",
-      "w-[11%]",
-      "w-[11%]",
-      "w-[9%]",
-      "w-[12%]",
-    ]);
-    expect(columnPercentages.reduce((total, width) => total + width, 0)).toBe(100);
-
-    const minimumTableWidth = 1200;
-    const horizontalCellPadding = 24;
-    const [deadlineWidth, postedWidth] = columnPercentages
-      .slice(5, 7)
-      .map((width) => (minimumTableWidth * width) / 100 - horizontalCellPadding);
-    expect(deadlineWidth).toBeGreaterThan(100);
-    expect(postedWidth).toBeGreaterThan(100);
+    expect(table).toHaveClass("min-w-[1200px]", "table-auto");
+    expect(table.querySelector("colgroup")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Position" })).toHaveClass("min-w-48");
+    expect(screen.getByRole("columnheader", { name: "Institution" })).toHaveClass("max-w-72");
+    expect(screen.getByRole("columnheader", { name: "Contributor" })).toHaveClass("max-w-48");
   });
 
   it("links editable public jobs to the role-appropriate editor", () => {
@@ -205,21 +204,16 @@ describe("JobTable", () => {
         name: "Edit Open Rank Faculty Position in Cybersecurity",
       }),
     ).toHaveAttribute("href", "/moderation/jobs/job_2/edit");
-    expect(
-      Array.from(
-        screen.getByTestId("job-list").querySelectorAll("col"),
-        (column) => column.className,
-      ),
-    ).toEqual([
-      "w-[11%]",
-      "w-[13%]",
-      "w-[9%]",
-      "w-[9%]",
-      "w-[12%]",
-      "w-[11%]",
-      "w-[11%]",
-      "w-[9%]",
-      "w-[15%]",
+    expect(getColumnLabels(screen.getByTestId("job-list"))).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+      "Track",
+      "Deadline",
+      "Posted",
+      "Added",
+      "Contributor",
+      "Actions",
     ]);
   });
 
@@ -243,20 +237,21 @@ describe("JobTable", () => {
     })).not.toBeInTheDocument();
   });
 
-  it("rebalances columns when tracker actions are hidden", () => {
+  it("keeps Contributor last when the action column is hidden", () => {
     render(<JobTable jobs={jobs} showTrackerAction={false} />);
 
     const table = screen.getByTestId("job-list");
-    expect(table).toHaveClass("min-w-[1200px]", "table-fixed");
-    expect(Array.from(table.querySelectorAll("col"), (column) => column.className)).toEqual([
-      "w-[16%]",
-      "w-[19%]",
-      "w-[12%]",
-      "w-[9%]",
-      "w-[12%]",
-      "w-[11%]",
-      "w-[11%]",
-      "w-[10%]",
+    expect(table).toHaveClass("min-w-[1200px]", "table-auto");
+    expect(table.querySelector("colgroup")).not.toBeInTheDocument();
+    expect(getColumnLabels(table)).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+      "Track",
+      "Deadline",
+      "Posted",
+      "Added",
+      "Contributor",
     ]);
     expect(within(screen.getByTestId("job-row-job_1")).getAllByRole("cell")).toHaveLength(8);
     expect(screen.queryByRole("columnheader", { name: "Tracker" })).not.toBeInTheDocument();
@@ -336,3 +331,9 @@ describe("JobTable", () => {
     );
   });
 });
+
+function getColumnLabels(table: HTMLElement): string[] {
+  return Array.from(table.querySelectorAll("thead th"), (header) =>
+    header.textContent?.trim() ?? "",
+  );
+}
