@@ -527,9 +527,9 @@ export default function DocsPage() {
                   </p>
                   <p className="mt-3">
                     The full list of routes, filters, request fields, and responses is in the{" "}
-                    <Link href="/openapi.json" className="font-medium text-primary hover:underline">
+                    <a href="/openapi.json" className="font-medium text-primary hover:underline">
                       OpenAPI 3.1 document
-                    </Link>
+                    </a>
                     .
                   </p>
                 </div>
@@ -593,7 +593,7 @@ export default function DocsPage() {
                 </Link>
               </Button>
               <Button asChild variant="ghost" className="w-full sm:w-auto">
-                <Link href="/openapi.json">View the API reference</Link>
+                <a href="/openapi.json">View the API reference</a>
               </Button>
             </div>
           </section>
@@ -662,12 +662,12 @@ export default function DocsPage() {
                   description="Use the public API with a coding agent or your own software to build a private tracker that stores no tracker data on IS Jobs. If you open-source or share an IS Jobs-compatible tracker, I would be happy to feature it."
                 />
               </div>
-              <Link
+              <a
                 href="/openapi.json"
                 className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
               >
                 Explore the public API <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              </a>
             </div>
 
             <div className="mt-8 rounded-md border bg-card p-4 sm:p-5">
