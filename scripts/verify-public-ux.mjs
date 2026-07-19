@@ -19,6 +19,18 @@ const allowedBrowserErrors = [
     message: "Failed to load resource: the server responded with a status of 404 (Not Found)",
     locationPathname: "/favicon.ico",
   },
+  {
+    source: "console",
+    messagePrefix:
+      "Loading the script 'https://va.vercel-scripts.com/v1/script.debug.js' violates the following Content Security Policy directive:",
+    locationPathPrefix: "/_next/static/chunks/",
+  },
+  {
+    source: "console",
+    messagePrefix:
+      "Loading the script 'https://va.vercel-scripts.com/v1/speed-insights/script.debug.js' violates the following Content Security Policy directive:",
+    locationPathPrefix: "/_next/static/chunks/",
+  },
 ];
 
 try {
@@ -51,14 +63,73 @@ async function verifyMobileNavigation() {
     false,
   );
   const header = await page.locator("header").boundingBox();
-  const main = await page.locator("main").boundingBox();
+  const main = await page.getByRole("main").first().boundingBox();
   assert.ok(header && Math.abs(header.y) < 1);
   assert.ok(
     main && Math.abs(main.y - (header.y + header.height)) <= 1,
     "Mobile main content must begin at the measured header bottom",
   );
+  await verifyMobileJobTableScrolling(page);
   await captureScreenshot(page, "mobile-season.png", browserErrors);
   await context.close();
+}
+
+async function verifyMobileJobTableScrolling(page) {
+  const jobTable = page.getByRole("main").first().getByTestId("job-list");
+  await jobTable.waitFor({ state: "visible" });
+  assert.equal(
+    await jobTable.getByRole("columnheader", { name: "Contributor" }).count(),
+    1,
+    "Mobile job table must expose its Contributor column",
+  );
+
+  const tableViewport = jobTable.locator("..");
+  const dimensions = await tableViewport.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  assert.ok(
+    dimensions.scrollWidth > dimensions.clientWidth,
+    "Mobile job table must overflow its horizontal scroll viewport",
+  );
+  const documentDimensions = await page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  assert.equal(
+    documentDimensions.scrollWidth,
+    documentDimensions.clientWidth,
+    "The table must not make the mobile document itself overflow",
+  );
+
+  await tableViewport.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  assert.ok(
+    await tableViewport.evaluate((element) => element.scrollLeft > 0),
+    "Mobile job table viewport must accept horizontal scrolling",
+  );
+
+  const trackerAction = jobTable.getByRole("link", { name: "Sign in to track", exact: true }).first();
+  await trackerAction.waitFor({ state: "visible" });
+  const [viewportRectangle, trackerRectangle] = await Promise.all([
+    tableViewport.evaluate((element) => {
+      const rectangle = element.getBoundingClientRect();
+      return { left: rectangle.left, right: rectangle.right };
+    }),
+    trackerAction.evaluate((element) => {
+      const rectangle = element.getBoundingClientRect();
+      return { left: rectangle.left, right: rectangle.right };
+    }),
+  ]);
+  assert.ok(
+    trackerRectangle.left >= viewportRectangle.left &&
+      trackerRectangle.right <= viewportRectangle.right,
+    "Horizontal scrolling must reveal the final tracker action",
+  );
+  await tableViewport.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
 }
 
 async function verifyDesktopNavigationAndHistory() {
@@ -93,8 +164,9 @@ async function verifyHashNavigation() {
   const seasonHref = await page.getByRole("link", { name: "View all" }).getAttribute("href");
   assert.ok(seasonHref);
   await visit(page, seasonHref);
-  const tableViewport = page.getByTestId("desktop-job-table");
-  const trackerActions = tableViewport.getByRole("link", { name: "Sign in to track", exact: true });
+  const jobTable = page.getByRole("main").first().getByTestId("job-list");
+  const tableViewport = jobTable.locator("..");
+  const trackerActions = jobTable.getByRole("link", { name: "Sign in to track", exact: true });
   await trackerActions.first().waitFor({ state: "visible" });
   const trackerActionCount = await trackerActions.count();
   assert.ok(trackerActionCount > 0, "Desktop season table must show tracker actions");
@@ -154,12 +226,12 @@ async function verifyHashNavigation() {
   console.log(
     `Desktop season capture verified: viewport ${desktopCaptureViewport?.width}x${desktopCaptureViewport?.height}; PNG ${desktopScreenshotDimensions.width}x${desktopScreenshotDimensions.height}`,
   );
-  const jobHref = await page.locator('main a[href^="/jobs/"]').first().getAttribute("href");
+  const jobHref = await jobTable.locator('a[href^="/jobs/"]').first().getAttribute("href");
   assert.ok(jobHref);
   await visit(page, jobHref);
   await Promise.all([
     page.waitForURL((url) => url.pathname === seasonHref && url.hash === "#maintainers"),
-    page.getByRole("link", { name: /season maintainers/i }).click(),
+    page.getByRole("main").first().getByRole("link", { name: /season maintainers/i }).click(),
   ]);
   await settle(page);
   const header = await page.locator("header").boundingBox();
@@ -180,7 +252,8 @@ async function verifyFilterStaging() {
   const seasonHref = await page.getByRole("link", { name: /Browse current season/i }).getAttribute("href");
   assert.ok(seasonHref);
   await visit(page, seasonHref);
-  await page.getByRole("button", { name: "Tenure track" }).click();
+  const currentMain = page.getByRole("main").first();
+  await currentMain.getByRole("button", { name: "Tenure track" }).click();
   const tenureTrackPanel = page.locator("#job-filter-tenureTrack-panel");
   await tenureTrackPanel.waitFor({ state: "visible" });
   const tenureTrackPanelBounds = await tenureTrackPanel.evaluate((element) => {
@@ -196,24 +269,31 @@ async function verifyFilterStaging() {
       tenureTrackPanelBounds.right <= tenureTrackPanelBounds.viewportWidth,
     `Mobile tenure-track menu must remain inside the viewport; received ${tenureTrackPanelBounds.left}..${tenureTrackPanelBounds.right} within ${tenureTrackPanelBounds.viewportWidth}`,
   );
-  await page.getByRole("button", { name: "Type" }).click();
-  const checkbox = page.getByRole("checkbox", { name: "Assistant Professor" });
+  await currentMain.getByRole("button", { name: "Type" }).click();
+  const checkbox = currentMain.getByRole("checkbox", { name: "Assistant Professor" });
   await checkbox.focus();
   const urlBefore = page.url();
   await checkbox.click();
   assert.equal(page.url(), urlBefore);
   assert.equal(await checkbox.evaluate((element) => document.activeElement === element), true);
+  await currentMain.getByRole("button", { name: "Type" }).click();
   await captureScreenshot(page, "mobile-filters.png", browserErrors);
-  await page.getByRole("searchbox", { name: "Search jobs" }).fill("zzzz-unmatched");
+  await currentMain.getByRole("searchbox", { name: "Search jobs" }).fill("zzzz-unmatched");
   await Promise.all([
-    page.waitForURL((url) => url.searchParams.get("q") === "zzzz-unmatched"),
-    page.getByRole("button", { name: "Show results" }).click(),
+    page.waitForFunction(() => new URL(window.location.href).searchParams.get("q") === "zzzz-unmatched"),
+    currentMain.getByRole("button", { name: "Show results" }).click(),
   ]);
   assert.equal(new URL(page.url()).searchParams.has("page"), false);
-  const status = page.getByRole("status");
+  const status = page.getByRole("main").first().getByRole("status");
   await status.waitFor({ state: "visible" });
-  assert.equal((await status.textContent())?.trim(), "No openings match your filters.");
-  const clearFilters = page.getByRole("link", { name: "Clear all" });
+  assert.equal(
+    (await status.textContent())?.trim(),
+    "No openings match your filters. Sorted by Deadline (soonest first).",
+  );
+  const clearFilters = page
+    .getByRole("main")
+    .first()
+    .getByRole("link", { name: "Clear all", exact: true });
   assert.equal(await clearFilters.getAttribute("href"), seasonHref);
   await captureScreenshot(page, "mobile-empty-results.png", browserErrors);
   await context.close();
@@ -256,7 +336,8 @@ async function verifyNoJavaScriptFilters() {
   const filteredUrl = new URL(page.url());
   assert.equal(filteredUrl.searchParams.get("q"), "Minnesota");
   assert.equal(filteredUrl.searchParams.has("page"), false);
-  const expectedStatus = "Showing 1–1 of 1 openings matching your filters.";
+  const expectedStatus =
+    "Showing 1–1 of 1 openings matching your filters. Sorted by Deadline (soonest first).";
   const status = page.getByRole("status").filter({ hasText: expectedStatus });
   await status.waitFor({ state: "visible" });
   assert.equal((await status.textContent())?.trim(), expectedStatus);
@@ -326,14 +407,20 @@ async function assertNoNextIssues(page, browserErrors) {
 
 function isAllowedBrowserError(error) {
   return allowedBrowserErrors.some((allowedError) => {
-    if (error.source !== allowedError.source || error.message !== allowedError.message) {
+    const messageMatches = allowedError.message
+      ? error.message === allowedError.message
+      : error.message.startsWith(allowedError.messagePrefix);
+    if (error.source !== allowedError.source || !messageMatches) {
       return false;
     }
     try {
       const location = new URL(error.locationUrl);
+      const pathnameMatches = allowedError.locationPathname
+        ? location.pathname === allowedError.locationPathname
+        : location.pathname.startsWith(allowedError.locationPathPrefix);
       return (
         location.origin === appUrl.origin &&
-        location.pathname === allowedError.locationPathname &&
+        pathnameMatches &&
         location.search === "" &&
         location.hash === ""
       );

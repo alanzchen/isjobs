@@ -61,7 +61,9 @@ describe("navigation and table semantics", () => {
       </Table>,
     );
 
+    const table = screen.getByRole("table");
     expect(screen.getByRole("columnheader", { name: "Position" })).toHaveAttribute("scope", "col");
+    expect(table.parentElement).toHaveClass("overflow-auto");
   });
 
   it("shows user administration only to admins", () => {

@@ -33,7 +33,7 @@ import {
   type JobEditAccess,
 } from "@/lib/job-edit-access";
 import type { PublicJobRecord } from "@/lib/public-records";
-import { cn, formatDate, titleize } from "@/lib/utils";
+import { formatDate, titleize } from "@/lib/utils";
 
 export type JobTableEmptyState = {
   title: string;
@@ -105,28 +105,32 @@ export function JobTable({
         <JobDateSortControls sort={sort} links={sortLinks} className="xl:hidden" />
       ) : null}
       <div className="overflow-hidden rounded-md border bg-card">
-        <Table data-testid="job-list" className="block xl:table xl:table-fixed">
+        <Table data-testid="job-list" className="min-w-[1200px] table-fixed">
           <caption className="sr-only">{caption}</caption>
-          <colgroup className="hidden xl:table-column-group">
+          <colgroup>
             <col
-              className={reservesEditActions ? "w-[15%]" : showActionColumn ? "w-[16%]" : "w-[21%]"}
+              className={reservesEditActions ? "w-[11%]" : showActionColumn ? "w-[12%]" : "w-[16%]"}
             />
             <col
-              className={reservesEditActions ? "w-[17%]" : showActionColumn ? "w-[18%]" : "w-[24%]"}
+              className={reservesEditActions ? "w-[13%]" : showActionColumn ? "w-[14%]" : "w-[19%]"}
             />
-            <col className={showActionColumn ? "w-[9%]" : "w-[9%]"} />
-            <col className={showActionColumn ? "w-[14%]" : "w-[13%]"} />
-            <col className={showActionColumn ? "w-[12%]" : "w-[11%]"} />
-            <col className={showActionColumn ? "w-[12%]" : "w-[11%]"} />
-            <col className={showActionColumn ? "w-[10%]" : "w-[11%]"} />
+            <col
+              className={reservesEditActions ? "w-[9%]" : showActionColumn ? "w-[10%]" : "w-[12%]"}
+            />
+            <col className="w-[9%]" />
+            <col className="w-[12%]" />
+            <col className="w-[11%]" />
+            <col className="w-[11%]" />
+            <col className={showActionColumn ? "w-[9%]" : "w-[10%]"} />
             {showActionColumn ? (
-              <col className={reservesEditActions ? "w-[11%]" : "w-[9%]"} />
+              <col className={reservesEditActions ? "w-[15%]" : "w-[12%]"} />
             ) : null}
           </colgroup>
-          <TableHeader className="hidden xl:table-header-group">
+          <TableHeader>
             <TableRow>
               <TableHead>Position</TableHead>
               <TableHead>Institution</TableHead>
+              <TableHead>Contributor</TableHead>
               <TableHead className="whitespace-nowrap">Region</TableHead>
               <TableHead className="whitespace-nowrap">Track</TableHead>
               <JobDateTableHead
@@ -156,7 +160,7 @@ export function JobTable({
               ) : null}
             </TableRow>
           </TableHeader>
-          <TableBody className="block divide-y xl:table-row-group xl:divide-y-0">
+          <TableBody>
             {jobs.map((job) => {
               const trackedApplicationId = trackedApplicationByJobId.get(job.id);
               const jobEditAccess = editAccessByJobId.get(job.id);
@@ -164,13 +168,12 @@ export function JobTable({
                 <TableRow
                   key={job.id}
                   data-testid={`job-row-${job.id}`}
-                  className="grid gap-3 p-3 xl:table-row xl:p-0"
                 >
-                  <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
+                  <TableCell>
                     <h3>
                       <Link
                         href={`/jobs/${job.slug}`}
-                        className="line-clamp-2 text-sm font-semibold leading-5 text-foreground hover:underline xl:font-medium"
+                        className="line-clamp-2 text-sm font-medium leading-5 text-foreground hover:underline"
                       >
                         {job.positionName}
                       </Link>
@@ -183,38 +186,43 @@ export function JobTable({
                       ))}
                     </div>
                   </TableCell>
-                  <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
+                  <TableCell>
                     <div className="font-medium">{job.university}</div>
-                    <div className="text-xs leading-5 text-muted-foreground xl:truncate">
+                    <div className="truncate text-xs leading-5 text-muted-foreground">
                       {job.schoolDepartment || "Department not specified"}
                     </div>
-                    {job.submitterName ? (
-                      <div className="text-xs leading-5 text-muted-foreground xl:truncate">
-                        Contributed by{" "}
-                        <span className="font-medium text-foreground">{job.submitterName}</span>
-                      </div>
-                    ) : null}
                   </TableCell>
-                  <ResponsiveTableCell label="Region">{job.region}</ResponsiveTableCell>
-                  <ResponsiveTableCell label="Track">
+                  <TableCell className="text-sm">
+                    {job.submitterName ? (
+                      <span className="line-clamp-2" title={job.submitterName}>
+                        {job.submitterName}
+                      </span>
+                    ) : (
+                      <span aria-label="No contributor listed" className="text-muted-foreground">
+                        —
+                      </span>
+                    )}
+                  </TableCell>
+                  <JobTableCell>{job.region}</JobTableCell>
+                  <JobTableCell>
                     <Badge
                       variant={job.tenureTrack === "tenure_track" ? "success" : "neutral"}
                       className="whitespace-nowrap"
                     >
                       {titleize(job.tenureTrack)}
                     </Badge>
-                  </ResponsiveTableCell>
-                  <ResponsiveTableCell label="Deadline">
+                  </JobTableCell>
+                  <JobTableCell>
                     <JobDate value={job.deadline} fallback="Rolling" />
-                  </ResponsiveTableCell>
-                  <ResponsiveTableCell label="Job posted">
+                  </JobTableCell>
+                  <JobTableCell>
                     <JobDate value={job.postedOn} fallback="Not provided" />
-                  </ResponsiveTableCell>
-                  <ResponsiveTableCell label="Added to IS Jobs">
+                  </JobTableCell>
+                  <JobTableCell>
                     <JobDate value={job.createdAt} fallback="Not available" />
-                  </ResponsiveTableCell>
+                  </JobTableCell>
                   {showActionColumn ? (
-                    <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2 xl:text-right">
+                    <TableCell className="text-right">
                       {personalizeActions ? (
                         <Suspense
                           fallback={(
@@ -252,12 +260,11 @@ export function JobTable({
 
 function JobActionsLoading({ positionName }: { positionName: string }) {
   return (
-    <div className="grid gap-2 xl:flex xl:justify-end">
+    <div className="flex justify-end">
       <Button
         type="button"
         variant="outline"
         size="sm"
-        className="w-full xl:w-auto"
         aria-label={`Loading actions for ${positionName}`}
         disabled
       >
@@ -332,14 +339,9 @@ function JobActions({
   trackedApplicationId?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "grid gap-2 xl:flex xl:flex-wrap xl:justify-end",
-        jobEditAccess && showTrackerAction ? "grid-cols-2" : "grid-cols-1",
-      )}
-    >
+    <div className="flex flex-wrap justify-end gap-2">
       {jobEditAccess ? (
-        <Button asChild variant="outline" size="sm" className="w-full xl:w-auto">
+        <Button asChild variant="outline" size="sm">
           <Link href={getJobEditHref(jobEditAccess)} aria-label={`Edit ${job.positionName}`}>
             Edit
           </Link>
@@ -353,8 +355,6 @@ function JobActions({
           returnTo={`/jobs/${job.slug}`}
           seasonSlug={job.seasonSlug}
           trackedApplicationId={trackedApplicationId}
-          className="w-full xl:inline-flex xl:w-auto"
-          buttonClassName="w-full xl:w-auto"
         />
       ) : null}
     </div>
@@ -369,19 +369,8 @@ function JobDate({ value, fallback }: { value: string; fallback: string }) {
   return <time dateTime={value}>{formatDate(value.slice(0, 10))}</time>;
 }
 
-function ResponsiveTableCell({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <TableCell className="flex items-center justify-between gap-3 p-0 text-xs xl:table-cell xl:px-3 xl:py-2 xl:text-sm">
-      <span className="font-semibold uppercase text-muted-foreground xl:hidden">{label}: </span>
-      <span className="xl:whitespace-nowrap">{children}</span>
-    </TableCell>
-  );
+function JobTableCell({ children }: { children: React.ReactNode }) {
+  return <TableCell className="whitespace-nowrap text-sm">{children}</TableCell>;
 }
 
 function TrackerAction({
@@ -391,8 +380,6 @@ function TrackerAction({
   returnTo,
   seasonSlug,
   trackedApplicationId,
-  className,
-  buttonClassName,
 }: {
   currentUser?: PublicUser;
   jobId: string;
@@ -400,12 +387,10 @@ function TrackerAction({
   returnTo: string;
   seasonSlug: string;
   trackedApplicationId?: string;
-  className?: string;
-  buttonClassName?: string;
 }) {
   if (trackedApplicationId) {
     return (
-      <Button asChild variant="secondary" size="sm" className={buttonClassName}>
+      <Button asChild variant="secondary" size="sm">
         <Link
           href={`/dashboard/tracker/${trackedApplicationId}?season=${encodeURIComponent(seasonSlug)}`}
           aria-label="Added"
@@ -420,7 +405,7 @@ function TrackerAction({
 
   if (!currentUser) {
     return (
-      <Button asChild variant="outline" size="sm" className={buttonClassName}>
+      <Button asChild variant="outline" size="sm">
         <Link
           href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}
           aria-label="Sign in to track"
@@ -434,14 +419,13 @@ function TrackerAction({
   }
 
   return (
-    <form action={trackPublicJobFromListingAction} className={cn("inline-flex", className)}>
+    <form action={trackPublicJobFromListingAction} className="inline-flex">
       <input type="hidden" name="jobId" value={jobId} />
       <input type="hidden" name="listingPath" value={listingPath} />
       <Button
         type="submit"
         variant="outline"
         size="sm"
-        className={buttonClassName}
         aria-label="Track"
         title="Track this job"
       >
