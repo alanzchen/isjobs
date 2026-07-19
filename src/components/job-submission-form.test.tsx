@@ -255,5 +255,23 @@ describe("JobSubmissionForm", () => {
 
     expect(university).toHaveValue("University of Oxford");
     expect(region).toHaveValue("Europe");
+
+    fireEvent.change(region, { target: { value: "Asia" } });
+
+    expect(region).toHaveValue("Asia");
+  });
+
+  it("ignores unsupported regions returned with university options", () => {
+    const invalidUniversity = {
+      ...universityOptions[1],
+      id: "university_invalid_region",
+      region: "Unknown",
+    } as unknown as UniversityOption;
+    render(<JobSubmissionForm universities={[invalidUniversity]} />);
+
+    fireEvent.focus(screen.getByRole("combobox", { name: /University/ }));
+    fireEvent.pointerDown(screen.getByRole("option", { name: /University of Oxford/i }));
+
+    expect(screen.getByRole("combobox", { name: "Region" })).toHaveValue("North America");
   });
 });

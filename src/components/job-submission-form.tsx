@@ -102,7 +102,11 @@ export function JobSubmissionForm({
             required
             aria-invalid={Boolean(fieldErrors.university)}
             aria-describedby={`university-guidance${fieldErrors.university ? " university-error" : ""}`}
-            onOptionSelect={(university) => setSelectedRegion(university.region)}
+            onOptionSelect={(university) => {
+              if (regions.includes(university.region)) {
+                setSelectedRegion(university.region);
+              }
+            }}
           />
           <p id="university-guidance" className="text-xs leading-5 text-muted-foreground">
             {publicSubmission
