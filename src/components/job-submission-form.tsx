@@ -305,18 +305,16 @@ function SubmissionButton() {
 
 function SubmissionOptionCard({
   children,
-  disabled = false,
   fullWidth = false,
 }: {
   children: React.ReactNode;
-  disabled?: boolean;
   fullWidth?: boolean;
 }) {
   return (
     <div
       className={`h-full min-w-0 rounded-md border bg-background px-3 py-3 ${
-        disabled ? "border-dashed bg-muted/30" : ""
-      } ${fullWidth ? "sm:col-span-2" : ""}`}
+        fullWidth ? "sm:col-span-2" : ""
+      }`}
     >
       {children}
     </div>
@@ -349,7 +347,7 @@ function OptionCheckbox({
         fullWidth ? "sm:col-span-2" : ""
       }`}
     >
-      <SubmissionOptionCard disabled={disabled}>
+      <SubmissionOptionCard>
         <span className="flex min-w-0 items-start gap-2">
           <input
             id={id}

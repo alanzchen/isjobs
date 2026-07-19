@@ -98,6 +98,20 @@ describe("JobSubmissionForm", () => {
     expect(screen.queryByText(/for moderation/i)).not.toBeInTheDocument();
   });
 
+  it("uses the same card surface for signed-out submission options", () => {
+    render(<JobSubmissionForm publicSubmission signedIn={false} />);
+
+    const recognitionCard = screen
+      .getByRole("heading", { name: "Get recognition" })
+      .closest(".rounded-md.border");
+    const privateCard = screen.getByLabelText(/Keep private/).closest("label")?.firstElementChild;
+
+    expect(recognitionCard).toHaveClass("bg-background");
+    expect(privateCard).toHaveClass("rounded-md", "border", "bg-background");
+    expect(privateCard).not.toHaveClass("border-dashed");
+    expect(privateCard).not.toHaveClass("bg-muted/30");
+  });
+
   it("enables recognition, anonymity, and private tracking for signed-in public users", () => {
     render(<JobSubmissionForm publicSubmission signedIn />);
 
