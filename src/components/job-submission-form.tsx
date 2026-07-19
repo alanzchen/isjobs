@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { LockKeyhole } from "lucide-react";
-import { useActionState, useState } from "react";
+import { ChevronDown, LockKeyhole } from "lucide-react";
+import { useActionState, useId, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { submitJobAction } from "@/app/actions/jobs";
@@ -223,36 +223,20 @@ export function JobSubmissionForm({
       </div>
 
       <div className="rounded-md border bg-muted/15">
-        <fieldset className="grid gap-3 p-3 sm:p-4">
-          <legend className="sr-only">Submission options</legend>
-          <div>
-            <h2 className="text-sm font-semibold">Submission options</h2>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              {publicSubmission
-                ? "Public submissions appear immediately unless you save one privately."
-                : "These choices change attribution and visibility independently."}
-            </p>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {publicSubmission && !signedIn ? (
-              <SubmissionOptionCard fullWidth>
-                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-medium leading-5">Get recognition</h3>
-                    <p className="text-xs leading-5 text-muted-foreground">
-                      Receive public credit and add this contribution to your submission history.
-                    </p>
-                  </div>
-                  <Link
-                    href="/sign-in?returnTo=%2Fjobs%2Fnew"
-                    className="shrink-0 self-start rounded-md border bg-background px-3 py-1.5 text-sm font-medium text-primary shadow-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:self-auto"
-                  >
-                    Sign in
-                  </Link>
-                </div>
-              </SubmissionOptionCard>
-            ) : null}
-            {!publicSubmission || signedIn ? (
+        {publicSubmission && !signedIn ? (
+          <SignedOutSubmissionOptions />
+        ) : (
+          <fieldset className="grid gap-3 p-3 sm:p-4">
+            <legend className="sr-only">Submission options</legend>
+            <div>
+              <h2 className="text-sm font-semibold">Submission options</h2>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {publicSubmission
+                  ? "Public submissions appear immediately unless you save one privately."
+                  : "These choices change attribution and visibility independently."}
+              </p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
               <OptionCheckbox
                 id="submitterAnonymous"
                 name="submitterAnonymous"
@@ -260,23 +244,22 @@ export function JobSubmissionForm({
                 description="Hide your name publicly while keeping this contribution in your submission history."
                 defaultChecked={values.submitterAnonymous}
               />
-            ) : null}
-            <OptionCheckbox
-              id="keepPrivate"
-              name="keepPrivate"
-              title="Keep private"
-              description={
-                signedIn
-                  ? "Save only to your tracker; skip the public listing."
-                  : "Sign in required to save only to your private tracker."
-              }
-              defaultChecked={values.keepPrivate}
-              disabled={!signedIn}
-              fullWidth={publicSubmission && !signedIn}
-              onCheckedChange={setKeepPrivateSelected}
-            />
-          </div>
-        </fieldset>
+              <OptionCheckbox
+                id="keepPrivate"
+                name="keepPrivate"
+                title="Keep private"
+                description={
+                  signedIn
+                    ? "Save only to your tracker; skip the public listing."
+                    : "Sign in required to save only to your private tracker."
+                }
+                defaultChecked={values.keepPrivate}
+                disabled={!signedIn}
+                onCheckedChange={setKeepPrivateSelected}
+              />
+            </div>
+          </fieldset>
+        )}
         <div
           className={`flex flex-col gap-3 border-t px-3 py-3 sm:flex-row sm:items-center sm:px-4 ${
             publicSubmission ? "sm:justify-end" : "sm:justify-between"
@@ -294,6 +277,67 @@ export function JobSubmissionForm({
   );
 }
 
+function SignedOutSubmissionOptions() {
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
+
+  return (
+    <>
+      <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:p-4">
+        <button
+          type="button"
+          aria-controls={panelId}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <span className="min-w-0 flex-1">
+            <span role="heading" aria-level={2} className="block text-sm font-semibold">
+              Submission options
+            </span>
+            <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+              Public submissions appear immediately. Sign in to get recognition or save one privately.
+            </span>
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+              expanded ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+        <Link
+          href="/sign-in?returnTo=%2Fjobs%2Fnew"
+          className="shrink-0 self-start rounded-md border bg-background px-3 py-1.5 text-sm font-medium text-primary shadow-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:self-auto"
+        >
+          Sign in
+        </Link>
+      </div>
+      <fieldset id={panelId} hidden={!expanded} className="border-t p-3 sm:p-4">
+        <legend className="sr-only">Submission options</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <OptionCheckbox
+            id="getRecognition"
+            name="getRecognition"
+            title="Get recognition"
+            description="Receive public credit and add this contribution to your submission history."
+            disabled
+            fullWidth
+          />
+          <OptionCheckbox
+            id="keepPrivate"
+            name="keepPrivate"
+            title="Keep private"
+            description="Sign in required to save only to your private tracker."
+            disabled
+            fullWidth
+          />
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
 function SubmissionButton() {
   const { pending } = useFormStatus();
   return (
@@ -305,16 +349,18 @@ function SubmissionButton() {
 
 function SubmissionOptionCard({
   children,
+  disabled = false,
   fullWidth = false,
 }: {
   children: React.ReactNode;
+  disabled?: boolean;
   fullWidth?: boolean;
 }) {
   return (
     <div
       className={`h-full min-w-0 rounded-md border bg-background px-3 py-3 ${
-        fullWidth ? "sm:col-span-2" : ""
-      }`}
+        disabled ? "border-dashed bg-muted/30" : ""
+      } ${fullWidth ? "sm:col-span-2" : ""}`}
     >
       {children}
     </div>
@@ -347,7 +393,7 @@ function OptionCheckbox({
         fullWidth ? "sm:col-span-2" : ""
       }`}
     >
-      <SubmissionOptionCard>
+      <SubmissionOptionCard disabled={disabled}>
         <span className="flex min-w-0 items-start gap-2">
           <input
             id={id}
