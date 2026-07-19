@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search, Trash2, X } from "lucide-react";
 
 import { deleteSavedJobFilterAction, saveJobFilterAction } from "@/app/actions/job-filters";
@@ -31,6 +31,7 @@ import { cn, titleize } from "@/lib/utils";
 
 type FilterMenuName = "type" | "region" | "tenureTrack";
 const searchDebounceMs = 300;
+const selectionDebounceMs = 150;
 
 export function JobFilters({
   q,
@@ -60,13 +61,25 @@ export function JobFilters({
     tenureTracks: selectedTenureTracks ?? [],
   }), [q, selectedRegions, selectedTenureTracks, types]);
   const appliedFilterHref = buildJobFilterHref(appliedFilters, basePath, sort);
+  const appliedFiltersRef = useRef(appliedFilters);
   const [draftFilters, setDraftFilters] = useState(appliedFilters);
   const draftFiltersRef = useRef(draftFilters);
-  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestedHrefsRef = useRef(new Set<string>());
   const latestRequestedHrefRef = useRef<string | null>(null);
   const draftFilterHref = buildJobFilterHref(draftFilters, basePath, sort);
   const defaultName = generateJobFilterName(draftFilters);
+
+  const cancelPendingFilterNavigation = useCallback(() => {
+    if (navigationTimerRef.current !== null) {
+      clearTimeout(navigationTimerRef.current);
+      navigationTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    appliedFiltersRef.current = appliedFilters;
+  }, [appliedFilters]);
 
   useEffect(() => {
     const requestedHrefs = requestedHrefsRef.current;
@@ -80,19 +93,55 @@ export function JobFilters({
       return;
     }
 
-    if (searchTimerRef.current !== null) {
-      clearTimeout(searchTimerRef.current);
-      searchTimerRef.current = null;
-    }
-    draftFiltersRef.current = appliedFilters;
-    setDraftFilters(appliedFilters);
-  }, [appliedFilterHref, appliedFilters]);
+    requestedHrefs.clear();
+    latestRequestedHrefRef.current = null;
+    cancelPendingFilterNavigation();
+    const latestAppliedFilters = appliedFiltersRef.current;
+    draftFiltersRef.current = latestAppliedFilters;
+    setDraftFilters(latestAppliedFilters);
+  }, [appliedFilterHref, cancelPendingFilterNavigation]);
 
   useEffect(() => () => {
-    if (searchTimerRef.current !== null) {
-      clearTimeout(searchTimerRef.current);
+    cancelPendingFilterNavigation();
+  }, [cancelPendingFilterNavigation]);
+
+  useEffect(() => {
+    function cancelForSameWindowLink(event: MouseEvent) {
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        !(event.target instanceof Element)
+      ) {
+        return;
+      }
+
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (
+        !link ||
+        link.hasAttribute("download") ||
+        (link.target && link.target !== "_self")
+      ) {
+        return;
+      }
+      cancelPendingFilterNavigation();
     }
-  }, []);
+
+    function cancelForFormSubmission() {
+      cancelPendingFilterNavigation();
+    }
+
+    document.addEventListener("click", cancelForSameWindowLink, true);
+    document.addEventListener("submit", cancelForFormSubmission, true);
+    window.addEventListener("popstate", cancelPendingFilterNavigation);
+    return () => {
+      document.removeEventListener("click", cancelForSameWindowLink, true);
+      document.removeEventListener("submit", cancelForFormSubmission, true);
+      window.removeEventListener("popstate", cancelPendingFilterNavigation);
+    };
+  }, [cancelPendingFilterNavigation]);
 
   useEffect(() => {
     function closeMenusOnOutsidePointer(event: PointerEvent) {
@@ -130,28 +179,18 @@ export function JobFilters({
     router.replace(href, { scroll: false });
   }
 
-  function updateDraftFilters(nextFilters: NormalizedJobFilters, debounce: boolean) {
+  function updateDraftFilters(nextFilters: NormalizedJobFilters, debounceMs: number) {
     draftFiltersRef.current = nextFilters;
     setDraftFilters(nextFilters);
-
-    if (searchTimerRef.current !== null) {
-      clearTimeout(searchTimerRef.current);
-      searchTimerRef.current = null;
-    }
-
-    if (debounce) {
-      searchTimerRef.current = setTimeout(() => {
-        searchTimerRef.current = null;
-        navigateToFilters(nextFilters);
-      }, searchDebounceMs);
-      return;
-    }
-
-    navigateToFilters(nextFilters);
+    cancelPendingFilterNavigation();
+    navigationTimerRef.current = setTimeout(() => {
+      navigationTimerRef.current = null;
+      navigateToFilters(nextFilters);
+    }, debounceMs);
   }
 
   function updateSearch(nextQuery: string) {
-    updateDraftFilters({ ...draftFiltersRef.current, q: nextQuery }, true);
+    updateDraftFilters({ ...draftFiltersRef.current, q: nextQuery }, searchDebounceMs);
   }
 
   function toggleType(jobType: JobType, checked: boolean) {
@@ -161,7 +200,7 @@ export function JobFilters({
       types: checked
         ? [...current.types, jobType]
         : current.types.filter((candidate) => candidate !== jobType),
-    }, false);
+    }, selectionDebounceMs);
   }
 
   function toggleRegion(jobRegion: Region, checked: boolean) {
@@ -171,7 +210,7 @@ export function JobFilters({
       regions: checked
         ? [...current.regions, jobRegion]
         : current.regions.filter((candidate) => candidate !== jobRegion),
-    }, false);
+    }, selectionDebounceMs);
   }
 
   function toggleTenureTrack(tenureTrack: TenureTrack, checked: boolean) {
@@ -181,15 +220,12 @@ export function JobFilters({
       tenureTracks: checked
         ? [...current.tenureTracks, tenureTrack]
         : current.tenureTracks.filter((candidate) => candidate !== tenureTrack),
-    }, false);
+    }, selectionDebounceMs);
   }
 
   function applyCurrentFilters(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (searchTimerRef.current !== null) {
-      clearTimeout(searchTimerRef.current);
-      searchTimerRef.current = null;
-    }
+    cancelPendingFilterNavigation();
     navigateToFilters(draftFiltersRef.current);
   }
 
@@ -312,7 +348,12 @@ export function JobFilters({
           </form>
         ) : (
           <Button asChild className="w-full">
-            <Link href={`/sign-in?returnTo=${encodeURIComponent(draftFilterHref)}`}>Save filter</Link>
+            <Link
+              href={`/sign-in?returnTo=${encodeURIComponent(draftFilterHref)}`}
+              prefetch={false}
+            >
+              Save filter
+            </Link>
           </Button>
         )}
       </div>
@@ -443,6 +484,7 @@ function SavedFilters({
               basePath,
               sort,
             )}
+            prefetch={false}
             className="min-w-0 truncate px-3 py-1.5 text-sm hover:bg-accent"
           >
             {filter.name}
@@ -523,6 +565,7 @@ function ActivePreview({
         <Link
           key={chip.key}
           href={chip.href}
+          prefetch={false}
           aria-label={`Remove ${chip.label} filter`}
           className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border bg-background px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
         >
@@ -531,7 +574,16 @@ function ActivePreview({
         </Link>
       ))}
       <Button asChild variant="ghost" size="sm" className="h-7 px-2">
-        <Link href={buildJobFilterHref({ q: "", types: [], regions: [], tenureTracks: [] }, basePath, sort)}>Clear all</Link>
+        <Link
+          href={buildJobFilterHref(
+            { q: "", types: [], regions: [], tenureTracks: [] },
+            basePath,
+            sort,
+          )}
+          prefetch={false}
+        >
+          Clear all
+        </Link>
       </Button>
     </div>
   );
