@@ -157,13 +157,19 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
             .
           </p>
         </div>
-        <JobEditHistory edits={job.editHistory} />
+        <JobEditHistory edits={job.editHistory} submitterName={job.submitterName} />
       </div>
     </main>
   );
 }
 
-function JobEditHistory({ edits }: { edits: PublicJobEditRecord[] }) {
+function JobEditHistory({
+  edits,
+  submitterName,
+}: {
+  edits: PublicJobEditRecord[];
+  submitterName?: string;
+}) {
   return (
     <section aria-labelledby="job-edit-history-heading" className="mt-6 border-t pt-5">
       <div className="flex items-start gap-3">
@@ -173,7 +179,7 @@ function JobEditHistory({ edits }: { edits: PublicJobEditRecord[] }) {
             Edit history
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Public listing changes are recorded here. Account and moderation details are excluded.
+            Public listing changes are recorded here. Private account and moderation details are excluded.
           </p>
         </div>
       </div>
@@ -196,6 +202,12 @@ function JobEditHistory({ edits }: { edits: PublicJobEditRecord[] }) {
                   {formatEditTimestamp(edit.editedAt)}
                 </time>
               </div>
+              {edit.kind === "published" && submitterName ? (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Contributed by{" "}
+                  <span className="font-medium text-foreground">{submitterName}</span>
+                </p>
+              ) : null}
               {edit.changes.length > 0 ? (
                 <dl className="mt-2 space-y-2 text-sm">
                   {edit.changes.map((change) => (

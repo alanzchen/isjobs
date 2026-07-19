@@ -37,8 +37,9 @@ const jobs: JobRecord[] = [
     seasonId: "season_2026",
     seasonSlug: "2026",
     seasonName: "2026 Job Market",
-    submittedBy: null,
+    submittedBy: "submitter_1",
     submitterAnonymous: false,
+    submitterName: "Ada Lovelace",
     approvedBy: null,
     approvedAt: null,
     createdAt: "2026-05-01T00:00:00.000Z",
@@ -74,7 +75,7 @@ const jobs: JobRecord[] = [
 ];
 
 describe("JobTable", () => {
-  it("renders each job once in a single responsive table", () => {
+  it("renders each job once in a horizontally scrollable table", () => {
     render(
       <JobTable
         jobs={jobs}
@@ -84,54 +85,84 @@ describe("JobTable", () => {
     );
 
     expect(screen.getByRole("table", { name: "Job openings" })).toBeInTheDocument();
-    expect(screen.getByTestId("job-list")).toHaveClass("block", "xl:table");
-    expect(screen.getByTestId("job-list")).not.toHaveClass("xl:min-w-[1280px]");
+    const table = screen.getByTestId("job-list");
+    expect(table).toHaveClass("min-w-[1200px]", "table-auto");
+    expect(table).not.toHaveClass("table-fixed");
+    expect(table).not.toHaveClass("block");
+    expect(table.parentElement).toHaveClass("overflow-auto");
+    expect(screen.getByRole("columnheader", { name: "Contributor" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Tracker" })).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(9);
+    expect(getColumnLabels(table)).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+      "Track",
+      "Deadline",
+      "Posted",
+      "Added",
+      "Contributor",
+      "Tracker",
+    ]);
     expect(
       screen.getAllByRole("link", { name: "Assistant Professor in Information Systems" }),
     ).toHaveLength(1);
 
-    const firstCard = screen.getByTestId("job-row-job_1");
+    const firstRow = screen.getByTestId("job-row-job_1");
+    const firstRowCells = within(firstRow).getAllByRole("cell");
+    expect(firstRowCells).toHaveLength(9);
+    expect(firstRowCells[7]).toHaveTextContent("Ada Lovelace");
+    expect(within(firstRowCells[8]).getByRole("link", { name: "Added" })).toBeInTheDocument();
     expect(
-      within(firstCard).getByRole("heading", {
+      within(firstRow).getByRole("heading", {
         level: 3,
         name: "Assistant Professor in Information Systems",
       }),
     ).toBeInTheDocument();
-    expect(within(firstCard).getByRole("link", { name: "Assistant Professor in Information Systems" })).toHaveAttribute(
+    expect(within(firstRow).getByRole("link", { name: "Assistant Professor in Information Systems" })).toHaveAttribute(
       "href",
       "/jobs/assistant-professor-information-systems",
     );
-    expect(within(firstCard).getByText("University of Minnesota")).toBeInTheDocument();
-    expect(within(firstCard).getByText("Carlson School of Management")).toBeInTheDocument();
-    expect(within(firstCard).getByText("North America")).toBeInTheDocument();
-    expect(within(firstCard).getByText("Tenure Track")).toBeInTheDocument();
-    expect(within(firstCard).getByText("Oct 1, 2026")).toBeInTheDocument();
-    expect(within(firstCard).getByText("Oct 1, 2026").closest("time")).toHaveAttribute(
+    expect(within(firstRow).getByText("University of Minnesota")).toBeInTheDocument();
+    expect(within(firstRow).getByText("Carlson School of Management")).toBeInTheDocument();
+    expect(within(firstRow).getByRole("cell", { name: "Ada Lovelace" })).toBeInTheDocument();
+    expect(firstRow).not.toHaveTextContent("Contributed by");
+    expect(within(firstRow).getByText("North America")).toBeInTheDocument();
+    expect(within(firstRow).getByText("Tenure Track")).toBeInTheDocument();
+    expect(within(firstRow).getByText("Oct 1, 2026")).toBeInTheDocument();
+    expect(within(firstRow).getByText("Oct 1, 2026").closest("time")).toHaveAttribute(
       "datetime",
       "2026-10-01",
     );
-    expect(within(firstCard).getByText("Jun 15, 2026").closest("time")).toHaveAttribute(
+    expect(within(firstRow).getByText("Jun 15, 2026").closest("time")).toHaveAttribute(
       "datetime",
       "2026-06-15",
     );
-    expect(within(firstCard).getByText("May 1, 2026").closest("time")).toHaveAttribute(
+    expect(within(firstRow).getByText("May 1, 2026").closest("time")).toHaveAttribute(
       "datetime",
       "2026-05-01T00:00:00.000Z",
     );
-    expect(within(firstCard).getByRole("cell", { name: "Region:North America" })).toBeInTheDocument();
-    expect(within(firstCard).getByRole("cell", { name: "Track:Tenure Track" })).toBeInTheDocument();
-    expect(within(firstCard).getByRole("link", { name: "Added" })).toHaveAttribute(
+    expect(within(firstRow).getByRole("cell", { name: "North America" })).toBeInTheDocument();
+    expect(within(firstRow).getByRole("cell", { name: "Tenure Track" })).toBeInTheDocument();
+    expect(within(firstRow).getByRole("link", { name: "Added" })).toHaveAttribute(
       "href",
       "/dashboard/tracker/application_1?season=2026",
     );
 
-    const secondCard = screen.getByTestId("job-row-job_2");
-    expect(within(secondCard).getByText("Department not specified")).toBeInTheDocument();
-    expect(within(secondCard).getByText("Rolling")).toBeInTheDocument();
-    expect(within(secondCard).getByText("Not provided")).toBeInTheDocument();
-    expect(within(secondCard).getByRole("cell", { name: "Deadline:Rolling" })).toBeInTheDocument();
-    const trackButton = within(secondCard).getByRole("button", { name: "Track" });
+    const secondRow = screen.getByTestId("job-row-job_2");
+    const secondRowCells = within(secondRow).getAllByRole("cell");
+    expect(secondRowCells).toHaveLength(9);
+    expect(within(secondRowCells[7]).getByLabelText("No contributor listed")).toHaveTextContent(
+      "—",
+    );
+    expect(within(secondRow).getByText("Department not specified")).toBeInTheDocument();
+    expect(
+      within(secondRow).getByRole("cell", { name: "No contributor listed" }),
+    ).toHaveTextContent("—");
+    expect(within(secondRow).getByText("Rolling")).toBeInTheDocument();
+    expect(within(secondRow).getByText("Not provided")).toBeInTheDocument();
+    expect(within(secondRow).getByRole("cell", { name: "Rolling" })).toBeInTheDocument();
+    const trackButton = within(secondRow).getByRole("button", { name: "Track" });
     expect(trackButton).toBeInTheDocument();
     expect(trackButton.closest("form")).toHaveFormValues({
       jobId: "job_2",
@@ -139,34 +170,15 @@ describe("JobTable", () => {
     });
   });
 
-  it("keeps Track and full date copy clear at compact desktop widths", () => {
+  it("uses content-aware column sizing without fixed percentage tracks", () => {
     render(<JobTable jobs={jobs} />);
 
     const table = screen.getByTestId("job-list");
-    const columnPercentages = Array.from(table.querySelectorAll("col"), (column) =>
-      Number(column.className.match(/w-\[(\d+)%\]/)?.[1]),
-    );
-
-    expect(table).not.toHaveClass("xl:min-w-[1280px]");
-    expect(Array.from(table.querySelectorAll("col"), (column) => column.className)).toEqual([
-      "w-[16%]",
-      "w-[18%]",
-      "w-[9%]",
-      "w-[14%]",
-      "w-[12%]",
-      "w-[12%]",
-      "w-[10%]",
-      "w-[9%]",
-    ]);
-    expect(columnPercentages.reduce((total, width) => total + width, 0)).toBe(100);
-
-    const compactDesktopTableWidth = 1091;
-    const horizontalCellPadding = 24;
-    const [deadlineWidth, postedWidth] = columnPercentages
-      .slice(4, 6)
-      .map((width) => (compactDesktopTableWidth * width) / 100 - horizontalCellPadding);
-    expect(deadlineWidth).toBeGreaterThan(100);
-    expect(postedWidth).toBeGreaterThan(100);
+    expect(table).toHaveClass("min-w-[1200px]", "table-auto");
+    expect(table.querySelector("colgroup")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Position" })).toHaveClass("min-w-48");
+    expect(screen.getByRole("columnheader", { name: "Institution" })).toHaveClass("max-w-72");
+    expect(screen.getByRole("columnheader", { name: "Contributor" })).toHaveClass("max-w-48");
   });
 
   it("links editable public jobs to the role-appropriate editor", () => {
@@ -192,20 +204,16 @@ describe("JobTable", () => {
         name: "Edit Open Rank Faculty Position in Cybersecurity",
       }),
     ).toHaveAttribute("href", "/moderation/jobs/job_2/edit");
-    expect(
-      Array.from(
-        screen.getByTestId("job-list").querySelectorAll("col"),
-        (column) => column.className,
-      ),
-    ).toEqual([
-      "w-[15%]",
-      "w-[17%]",
-      "w-[9%]",
-      "w-[14%]",
-      "w-[12%]",
-      "w-[12%]",
-      "w-[10%]",
-      "w-[11%]",
+    expect(getColumnLabels(screen.getByTestId("job-list"))).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+      "Track",
+      "Deadline",
+      "Posted",
+      "Added",
+      "Contributor",
+      "Actions",
     ]);
   });
 
@@ -229,24 +237,27 @@ describe("JobTable", () => {
     })).not.toBeInTheDocument();
   });
 
-  it("rebalances desktop columns when tracker actions are hidden", () => {
+  it("keeps Contributor last when the action column is hidden", () => {
     render(<JobTable jobs={jobs} showTrackerAction={false} />);
 
     const table = screen.getByTestId("job-list");
-    expect(table).not.toHaveClass("xl:min-w-[1280px]");
-    expect(Array.from(table.querySelectorAll("col"), (column) => column.className)).toEqual([
-      "w-[21%]",
-      "w-[24%]",
-      "w-[9%]",
-      "w-[13%]",
-      "w-[11%]",
-      "w-[11%]",
-      "w-[11%]",
+    expect(table).toHaveClass("min-w-[1200px]", "table-auto");
+    expect(table.querySelector("colgroup")).not.toBeInTheDocument();
+    expect(getColumnLabels(table)).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+      "Track",
+      "Deadline",
+      "Posted",
+      "Added",
+      "Contributor",
     ]);
+    expect(within(screen.getByTestId("job-row-job_1")).getAllByRole("cell")).toHaveLength(8);
     expect(screen.queryByRole("columnheader", { name: "Tracker" })).not.toBeInTheDocument();
   });
 
-  it("exposes responsive date-sort controls and sortable desktop headers", () => {
+  it("exposes narrow-screen date-sort controls and sortable table headers", () => {
     const sortLinks = {
       deadline: "/seasons/2026?sort=deadline&direction=desc",
       posted: "/seasons/2026?sort=posted&direction=desc",
@@ -320,3 +331,9 @@ describe("JobTable", () => {
     );
   });
 });
+
+function getColumnLabels(table: HTMLElement): string[] {
+  return Array.from(table.querySelectorAll("thead th"), (header) =>
+    header.textContent?.trim() ?? "",
+  );
+}
