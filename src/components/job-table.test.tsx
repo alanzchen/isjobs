@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { JobTable } from "@/components/job-table";
@@ -271,6 +271,35 @@ describe("JobTable", () => {
     expect(screen.getByText("Position column width set to 192 pixels.")).toBeInTheDocument();
   });
 
+  it("preserves an in-progress resize when equivalent column props are recreated", async () => {
+    const { rerender } = render(<JobTable jobs={jobs} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const resizePosition = screen.getByRole("separator", {
+      name: "Resize Position column",
+    });
+
+    fireEvent.pointerDown(resizePosition, { button: 0, clientX: 200, pointerId: 1 });
+    fireEvent.pointerMove(resizePosition, { clientX: 260, pointerId: 1 });
+    expect(
+      screen.getByTestId("job-list").querySelector('col[data-column-id="position"]'),
+    ).toHaveStyle({ width: "270px" });
+
+    rerender(<JobTable jobs={[...jobs]} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(
+      screen.getByTestId("job-list").querySelector('col[data-column-id="position"]'),
+    ).toHaveStyle({ width: "270px" });
+    fireEvent.pointerUp(
+      screen.getByRole("separator", { name: "Resize Position column" }),
+      { clientX: 260, pointerId: 1 },
+    );
+  });
+
   it("reorders every row with drag and keyboard controls while preserving date sorting", async () => {
     render(
       <JobTable
@@ -388,6 +417,40 @@ describe("JobTable", () => {
     expect(window.localStorage.getItem(JOB_TABLE_COLUMN_PREFERENCES_KEY)).toBeNull();
   });
 
+  it("loads saved column preferences in React Strict Mode", async () => {
+    window.localStorage.setItem(
+      JOB_TABLE_COLUMN_PREFERENCES_KEY,
+      JSON.stringify({
+        version: 1,
+        order: [
+          "contributor",
+          "position",
+          "institution",
+          "region",
+          "track",
+          "deadline",
+          "posted",
+          "added",
+          "actions",
+        ],
+        widths: { contributor: 180 },
+      }),
+    );
+
+    render(
+      <StrictMode>
+        <JobTable jobs={jobs} />
+      </StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(getColumnLabels(screen.getByTestId("job-list"))[0]).toBe("Contributor");
+    });
+    expect(
+      screen.getByTestId("job-list").querySelector('col[data-column-id="contributor"]'),
+    ).toHaveStyle({ width: "180px" });
+  });
+
   it("normalizes saved order across the optional Tracker and Actions column", async () => {
     window.localStorage.setItem(
       JOB_TABLE_COLUMN_PREFERENCES_KEY,
@@ -410,7 +473,7 @@ describe("JobTable", () => {
       }),
     );
 
-    const { unmount } = render(<JobTable jobs={jobs} showTrackerAction={false} />);
+    const { rerender } = render(<JobTable jobs={jobs} showTrackerAction={false} />);
     await waitFor(() => {
       expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
         "Position",
@@ -419,8 +482,7 @@ describe("JobTable", () => {
     });
     expect(screen.queryByRole("columnheader", { name: "Tracker" })).not.toBeInTheDocument();
 
-    unmount();
-    render(<JobTable jobs={jobs} />);
+    rerender(<JobTable jobs={jobs} />);
     await waitFor(() => {
       expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
         "Tracker",

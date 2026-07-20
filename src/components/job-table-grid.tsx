@@ -10,6 +10,7 @@ import { GripVertical, RotateCcw } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -124,7 +125,9 @@ export function JobTableGrid({
     for (const column of columns) {
       const measuredWidth = headerElementsRef.current.get(column.id)?.getBoundingClientRect().width;
       measuredWidths[column.id] = clampJobTableColumnWidth(
-        measuredWidth && measuredWidth > 0 ? Math.round(measuredWidth) : column.defaultWidth,
+        typeof measuredWidth === "number" && measuredWidth > 0
+          ? Math.round(measuredWidth)
+          : column.defaultWidth,
         column,
       );
     }
@@ -170,7 +173,7 @@ export function JobTableGrid({
     }
   }, [defaultOrder]);
 
-  useEffect(() => {
+  const initializeColumnPreferences = useEffectEvent(() => {
     const measuredWidths = measureColumnWidths();
     let storedPreferences: unknown = null;
     try {
@@ -187,25 +190,22 @@ export function JobTableGrid({
       columns,
       measuredWidths,
     );
+    applyColumnOrder(nextOrder);
+    applyColumnWidths(nextWidths);
+  });
+
+  useEffect(() => {
     let canceled = false;
     queueMicrotask(() => {
       if (canceled) {
         return;
       }
-      applyColumnOrder(nextOrder);
-      applyColumnWidths(nextWidths);
+      initializeColumnPreferences();
     });
     return () => {
       canceled = true;
     };
-  }, [
-    applyColumnOrder,
-    applyColumnWidths,
-    columnSignature,
-    columns,
-    defaultOrder,
-    measureColumnWidths,
-  ]);
+  }, [columnSignature]);
 
   useEffect(() => {
     if (!resizingColumnId) {
@@ -289,6 +289,8 @@ export function JobTableGrid({
     }
     const sourceId = toJobTableColumnId(source.id, defaultOrder);
     if (sourceId) {
+      // dnd-kit's Accessibility plugin announces drag completion. Avoid a
+      // second live-region message for the same pointer or keyboard drop.
       moveColumn(sourceId, source.index, false);
     }
   }
