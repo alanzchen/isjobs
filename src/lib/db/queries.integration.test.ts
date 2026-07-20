@@ -35,6 +35,7 @@ import {
   revokePasskeyCredentialForUser,
   setUserSuspensionByAdmin,
   storeWebAuthnChallenge,
+  unpublishJobByActor,
   updateApplicationForUser,
   updateJobByModerator,
 } from "@/lib/db/queries";
@@ -85,6 +86,9 @@ const sortSearchToken = `orderingbeacon${runId.replaceAll("-", "")}`;
 const historyJobId = randomUUID();
 const fallbackHistoryJobId = randomUUID();
 const privateDraftJobId = randomUUID();
+const ownedUnpublishJobId = randomUUID();
+const grantedUnpublishJobId = randomUUID();
+const moderatedUnpublishJobId = randomUUID();
 const applicationId = randomUUID();
 const oauthClientId = `isj_client_integration_${runId.replaceAll("-", "")}`;
 const suspensionOauthClientId = `isj_client_suspend_${runId.replaceAll("-", "")}`;
@@ -227,7 +231,34 @@ integrationDescribe("database authorization and transaction integration", () => 
             'Integration University', '', ${`https://example.test/${runId}/private-draft`},
             ${`https://example.test/${runId}/private-draft`}, array['Assistant Professor'],
             'tenure_track', 'North America', 'pending'
+          ),
+          (
+            ${ownedUnpublishJobId}, ${`integration-${runId}-owned-unpublish`}, 'Owned unpublish job', ${otherSeasonId}, null,
+            'Integration University', '', ${`https://example.test/${runId}/owned-unpublish`},
+            ${`https://example.test/${runId}/owned-unpublish`}, array['Assistant Professor'],
+            'tenure_track', 'North America', 'published'
+          ),
+          (
+            ${grantedUnpublishJobId}, ${`integration-${runId}-granted-unpublish`}, 'Granted unpublish job', ${matchingSeasonId}, null,
+            'Integration University', '', ${`https://example.test/${runId}/granted-unpublish`},
+            ${`https://example.test/${runId}/granted-unpublish`}, array['Assistant Professor'],
+            'tenure_track', 'North America', 'published'
+          ),
+          (
+            ${moderatedUnpublishJobId}, ${`integration-${runId}-moderated-unpublish`}, 'Moderated unpublish job', ${otherSeasonId}, null,
+            'Integration University', '', ${`https://example.test/${runId}/moderated-unpublish`},
+            ${`https://example.test/${runId}/moderated-unpublish`}, array['Assistant Professor'],
+            'tenure_track', 'North America', 'published'
           )
+      `;
+      await transaction`
+        update jobs
+        set submitted_by = case
+          when id = ${ownedUnpublishJobId} then ${actorId}::uuid
+          when id = ${moderatedUnpublishJobId} then ${adminId}::uuid
+          else submitted_by
+        end
+        where id in (${ownedUnpublishJobId}, ${moderatedUnpublishJobId})
       `;
       await transaction`
         insert into jobs (
@@ -300,7 +331,10 @@ integrationDescribe("database authorization and transaction integration", () => 
           ${sortNullJobId},
           ${historyJobId},
           ${fallbackHistoryJobId},
-          ${privateDraftJobId}
+          ${privateDraftJobId},
+          ${ownedUnpublishJobId},
+          ${grantedUnpublishJobId},
+          ${moderatedUnpublishJobId}
         )
           or slug in (
             ${`integration-${runId}-submission-a`},
@@ -433,6 +467,54 @@ integrationDescribe("database authorization and transaction integration", () => 
     `;
     expect(matchingJob.status).toBe("published");
     expect(auditCount.count).toBe(1);
+  });
+
+  it("unpublishes only for the owner or an authorized moderator", async () => {
+    await expect(unpublishJobByActor({
+      actor,
+      jobId: moderatedUnpublishJobId,
+    })).rejects.toThrow("Unable to unpublish this job");
+
+    await expect(unpublishJobByActor({
+      actor,
+      jobId: ownedUnpublishJobId,
+    })).resolves.toEqual({
+      slug: `integration-${runId}-owned-unpublish`,
+      seasonSlug: otherSeasonSlug,
+    });
+    await expect(unpublishJobByActor({
+      actor,
+      jobId: grantedUnpublishJobId,
+    })).resolves.toEqual({
+      slug: `integration-${runId}-granted-unpublish`,
+      seasonSlug: matchingSeasonSlug,
+    });
+    await expect(unpublishJobByActor({
+      actor: admin,
+      jobId: moderatedUnpublishJobId,
+    })).resolves.toEqual({
+      slug: `integration-${runId}-moderated-unpublish`,
+      seasonSlug: otherSeasonSlug,
+    });
+
+    const rows = await sql`
+      select id, status
+      from jobs
+      where id in (${ownedUnpublishJobId}, ${grantedUnpublishJobId}, ${moderatedUnpublishJobId})
+      order by id
+    `;
+    expect(rows).toHaveLength(3);
+    expect(rows.every((row) => row.status === "archived")).toBe(true);
+    const auditRows = await sql`
+      select actor_id, action, entity_id, metadata
+      from audit_log
+      where entity_id in (${ownedUnpublishJobId}, ${grantedUnpublishJobId}, ${moderatedUnpublishJobId})
+      order by entity_id
+    `;
+    expect(auditRows).toHaveLength(3);
+    expect(auditRows.every((row) => row.action === "job.archived")).toBe(true);
+    expect(auditRows.every((row) => row.metadata.from === "published")).toBe(true);
+    expect(auditRows.every((row) => row.metadata.to === "archived")).toBe(true);
   });
 
   it("enforces seasonal edits while allowing a global administrator to edit any job", async () => {

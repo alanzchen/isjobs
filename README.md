@@ -10,7 +10,7 @@ Postgres.
 - Private application tracking
 - Passkey and username/password authentication
 - Moderation and administration tools
-- Permission-scoped job editing over REST and MCP
+- Permission-scoped job editing and unpublishing over REST and MCP
 - REST, OpenAPI, MCP, and OAuth integrations
 
 ## Quick start
@@ -61,13 +61,15 @@ browser sessions.
 IS Jobs does not collect login email addresses or provide email recovery, so users should keep at
 least one working sign-in method connected.
 
-## Job editing access
+## Job editing and unpublishing access
 
-The REST `PATCH /api/v1/jobs/{slug}` operation and MCP `update_job` tool both require the
-`jobs:edit` token scope. Regular users may edit listings they submitted, while moderators and admins
-may also edit listings in their authorized seasons. Only moderators can move a listing between
-seasons, and they must have authority for the destination season. Full request and response details
-are published through `/docs` and `/openapi.json`.
+The REST operations `PATCH /api/v1/jobs/{slug}` and `DELETE /api/v1/jobs/{slug}`, plus the MCP
+`update_job` and `unpublish_job` tools, require the `jobs:edit` token scope. Regular users may edit
+or unpublish listings they submitted, while global moderators, admins, and season moderators may
+also manage listings within their authority. Unpublishing archives the record instead of deleting
+it; only accounts with moderator authority can republish an archived listing or move a listing
+between seasons. Moving a listing also requires authority for the destination season. Full request
+and response details are published through `/docs` and `/openapi.json`.
 
 ## Contributing
 

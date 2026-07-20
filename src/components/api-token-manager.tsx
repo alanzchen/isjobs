@@ -55,9 +55,9 @@ const scopeOptions: Array<{
   },
   {
     value: "jobs:edit",
-    label: "Correct jobs",
+    label: "Edit or unpublish jobs",
     description:
-      "Edit listings you submitted. Moderators and admins can also correct listings within their authorized seasons.",
+      "Edit or unpublish listings you submitted. Accounts with moderator authority can also manage listings within that authority.",
   },
   {
     value: "tracker:read",

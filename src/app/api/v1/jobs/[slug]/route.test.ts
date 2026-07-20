@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   authenticationError: undefined as Error | undefined,
   getApiJobBySlug: vi.fn(),
   scopeError: undefined as Error | undefined,
+  unpublishJobForActor: vi.fn(),
   updateJobForActor: vi.fn(),
 }));
 
@@ -31,15 +32,16 @@ vi.mock("@/lib/api-auth", () => ({
 
 vi.mock("@/lib/services/jobs", () => ({
   getApiJobBySlug: mocks.getApiJobBySlug,
+  unpublishJobForActor: mocks.unpublishJobForActor,
   updateJobForActor: mocks.updateJobForActor,
 }));
 vi.mock("@/lib/vercel-cache", () => ({ invalidateVercelCdnTag: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 
-import { GET, OPTIONS, PATCH } from "@/app/api/v1/jobs/[slug]/route";
+import { DELETE, GET, OPTIONS, PATCH } from "@/app/api/v1/jobs/[slug]/route";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { ApiError } from "@/lib/api-errors";
-import { updateJobForActor } from "@/lib/services/jobs";
+import { unpublishJobForActor, updateJobForActor } from "@/lib/services/jobs";
 import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { revalidateTag } from "next/cache";
 
@@ -80,6 +82,12 @@ describe("/api/v1/jobs/{slug}", () => {
           changes: [],
         },
       ],
+    });
+    mocks.unpublishJobForActor.mockResolvedValue({
+      slug: "assistant-professor-job-1",
+      status: "archived",
+      permalink: null,
+      seasonPermalink: "https://isjobs.test/seasons/2026",
     });
   });
 
@@ -204,6 +212,79 @@ describe("/api/v1/jobs/{slug}", () => {
     expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
+  it("unpublishes a job with bearer scope and expires public caches", async () => {
+    const response = await DELETE(
+      new Request("https://isjobs.test/api/v1/jobs/assistant-professor-job-1", {
+        method: "DELETE",
+        headers: { origin: "https://browser-client.example" },
+      }),
+      context,
+    );
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      "https://browser-client.example",
+    );
+    expect(authenticateApiRequest).toHaveBeenCalledOnce();
+    expect(assertApiScope).toHaveBeenCalledWith(
+      expect.objectContaining({ user: expect.objectContaining({ id: "user_1" }) }),
+      "jobs:edit",
+    );
+    expect(unpublishJobForActor).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "user_1", role: "moderator" }),
+      "assistant-professor-job-1",
+    );
+    expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
+    expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
+  });
+
+  it("requires jobs:edit before unpublishing", async () => {
+    mocks.scopeError = new ApiError(
+      403,
+      "insufficient_scope",
+      "The jobs:edit scope is required.",
+      undefined,
+      "jobs:edit",
+    );
+
+    const response = await DELETE(
+      new Request("https://isjobs.test/api/v1/jobs/assistant-professor-job-1", {
+        method: "DELETE",
+      }),
+      context,
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toContain('scope="jobs:edit"');
+    expect(unpublishJobForActor).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
+    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
+  });
+
+  it("does not expire caches when unpublishing fails", async () => {
+    mocks.unpublishJobForActor.mockRejectedValue(
+      new ApiError(403, "forbidden", "You do not have permission to unpublish this job."),
+    );
+
+    const response = await DELETE(
+      new Request("https://isjobs.test/api/v1/jobs/assistant-professor-job-1", {
+        method: "DELETE",
+      }),
+      context,
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      error: {
+        code: "forbidden",
+        message: "You do not have permission to unpublish this job.",
+      },
+    });
+    expect(revalidateTag).not.toHaveBeenCalled();
+    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
+  });
+
   it("requires a valid bearer token before checking edit scope", async () => {
     mocks.authenticationError = new ApiError(
       401,
@@ -269,7 +350,7 @@ describe("/api/v1/jobs/{slug}", () => {
     expect(updateJobForActor).not.toHaveBeenCalled();
   });
 
-  it("advertises public reads and authenticated edits in CORS preflight", async () => {
+  it("advertises public reads and authenticated mutations in CORS preflight", async () => {
     const response = await OPTIONS(
       new Request("https://isjobs.test/api/v1/jobs/assistant-professor-job-1", {
         method: "OPTIONS",
@@ -282,7 +363,7 @@ describe("/api/v1/jobs/{slug}", () => {
 
     expect(response.status).toBe(204);
     expect(response.headers.get("access-control-allow-methods")).toBe(
-      "GET, PATCH, OPTIONS",
+      "GET, PATCH, DELETE, OPTIONS",
     );
     expect(response.headers.get("access-control-allow-origin")).toBe(
       "https://browser-client.example",

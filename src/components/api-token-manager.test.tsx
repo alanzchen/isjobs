@@ -55,9 +55,9 @@ describe("ApiTokenManager", () => {
     expect(screen.getByRole("checkbox", { name: /tracker:write/i })).not.toBeChecked();
     expect(screen.getByRole("combobox", { name: "Expires after" })).toHaveValue("90");
     expect(screen.getByText("Submit jobs")).toBeInTheDocument();
-    expect(screen.getByText("Correct jobs")).toBeInTheDocument();
+    expect(screen.getByText("Edit or unpublish jobs")).toBeInTheDocument();
     expect(
-      screen.getByText(/Edit listings you submitted/i),
+      screen.getByText(/Edit or unpublish listings you submitted/i),
     ).toBeInTheDocument();
 
     expect(screen.getByRole("heading", { name: "Reporting script", level: 4 })).toBeInTheDocument();
