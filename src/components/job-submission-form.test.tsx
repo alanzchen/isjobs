@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { JobSubmissionForm } from "@/components/job-submission-form";
@@ -92,17 +92,42 @@ describe("JobSubmissionForm", () => {
       "name",
       "submissionMode",
     );
-    expect(screen.getByRole("heading", { name: "Get recognition" })).toBeInTheDocument();
+    const optionsToggle = screen.getByRole("button", { name: /Submission options/ });
+    expect(optionsToggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
       "/sign-in?returnTo=%2Fjobs%2Fnew",
     );
+    expect(screen.queryByRole("checkbox", { name: /Get recognition/ })).not.toBeInTheDocument();
+
+    fireEvent.click(optionsToggle);
+
+    expect(optionsToggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/public credit and add this contribution/i)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Get recognition/ })).toBeDisabled();
     expect(screen.getByLabelText(/Keep private/)).toBeDisabled();
     expect(screen.getByText(/Sign in required/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Submit anonymously/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Sign in to receive public credit/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/for moderation/i)).not.toBeInTheDocument();
+  });
+
+  it("renders every signed-out submission option with a checkbox", () => {
+    render(<JobSubmissionForm publicSubmission signedIn={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Submission options/ }));
+
+    const submissionOptions = screen.getByRole("group", { name: "Submission options" });
+    const optionCheckboxes = within(submissionOptions).getAllByRole("checkbox");
+
+    expect(optionCheckboxes).toHaveLength(2);
+    expect(
+      within(submissionOptions).getByRole("checkbox", { name: /Get recognition/ }),
+    ).toBeDisabled();
+    expect(
+      within(submissionOptions).getByRole("checkbox", { name: /Keep private/ }),
+    ).toBeDisabled();
+    expect(within(submissionOptions).queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
   });
 
   it("enables recognition, anonymity, and private tracking for signed-in public users", () => {
