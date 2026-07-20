@@ -68,6 +68,37 @@ export function JobDateTableHead({
   className?: string;
 }) {
   const active = sort.key === field;
+
+  return (
+    <TableHead
+      aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
+      className={cn("whitespace-nowrap", className)}
+    >
+      <JobDateTableHeadContent
+        field={field}
+        label={label}
+        accessibleLabel={accessibleLabel}
+        sort={sort}
+        href={href}
+      />
+    </TableHead>
+  );
+}
+
+export function JobDateTableHeadContent({
+  field,
+  label,
+  accessibleLabel = label,
+  sort,
+  href,
+}: {
+  field: JobSortKey;
+  label: string;
+  accessibleLabel?: string;
+  sort: JobSort;
+  href?: string;
+}) {
+  const active = sort.key === field;
   const nextSort = nextJobSort(sort, field);
   const content = (
     <>
@@ -76,23 +107,16 @@ export function JobDateTableHead({
     </>
   );
 
-  return (
-    <TableHead
-      aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
-      className={cn("whitespace-nowrap", className)}
+  return href ? (
+    <JobResultsLink
+      href={href}
+      aria-label={sortLinkLabel(accessibleLabel, sort, nextSort, active)}
+      className="inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {href ? (
-        <JobResultsLink
-          href={href}
-          aria-label={sortLinkLabel(accessibleLabel, sort, nextSort, active)}
-          className="inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {content}
-        </JobResultsLink>
-      ) : (
-        <span className="inline-flex items-center gap-1">{content}</span>
-      )}
-    </TableHead>
+      {content}
+    </JobResultsLink>
+  ) : (
+    <span className="inline-flex items-center gap-1">{content}</span>
   );
 }
 

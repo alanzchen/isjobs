@@ -3,8 +3,13 @@ import { CheckCircle2, ListPlus, LogIn } from "lucide-react";
 import { cache, Suspense } from "react";
 
 import { trackPublicJobFromListingAction } from "@/app/actions/applications";
-import { JobDateTableHead } from "@/components/job-date-sort-controls";
+import { JobDateTableHeadContent } from "@/components/job-date-sort-controls";
 import { JobResultsLink } from "@/components/job-results-navigation";
+import {
+  JobTableGrid,
+  type JobTableColumn,
+  type JobTableGridRow,
+} from "@/components/job-table-grid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
@@ -12,14 +17,6 @@ import {
   listPublicJobEditAccessForUser,
   listTrackedPublicApplicationsForUser,
 } from "@/lib/db/queries";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import type { PublicUser } from "@/lib/db/types";
 import {
   publicJobsDefaultSort,
@@ -96,139 +93,216 @@ export function JobTable({
     );
   }
 
+  const columns: JobTableColumn[] = [
+    {
+      id: "position",
+      label: "Position",
+      header: "Position",
+      defaultWidth: 210,
+      minWidth: 192,
+      maxWidth: 520,
+      initialHeaderClassName: "min-w-48",
+      initialCellClassName: "min-w-48",
+    },
+    {
+      id: "institution",
+      label: "Institution",
+      header: "Institution",
+      defaultWidth: 215,
+      minWidth: 176,
+      maxWidth: 520,
+      initialHeaderClassName: "max-w-72",
+      initialCellClassName: "max-w-72",
+    },
+    {
+      id: "region",
+      label: "Region",
+      header: "Region",
+      defaultWidth: 125,
+      minWidth: 104,
+      maxWidth: 320,
+      initialHeaderClassName: "whitespace-nowrap",
+      cellClassName: "whitespace-nowrap text-sm",
+    },
+    {
+      id: "track",
+      label: "Track",
+      header: "Track",
+      defaultWidth: 125,
+      minWidth: 104,
+      maxWidth: 280,
+      initialHeaderClassName: "whitespace-nowrap",
+      cellClassName: "whitespace-nowrap text-sm",
+    },
+    {
+      id: "deadline",
+      label: "Deadline",
+      header: (
+        <JobDateTableHeadContent
+          field="deadline"
+          label="Deadline"
+          sort={sort}
+          href={sortLinks?.deadline}
+        />
+      ),
+      defaultWidth: 110,
+      minWidth: 104,
+      maxWidth: 280,
+      ariaSort: getColumnAriaSort(sort, "deadline"),
+      initialHeaderClassName: "whitespace-nowrap",
+      cellClassName: "whitespace-nowrap text-sm",
+    },
+    {
+      id: "posted",
+      label: "Posted",
+      header: (
+        <JobDateTableHeadContent
+          field="posted"
+          label="Posted"
+          accessibleLabel="Job posted"
+          sort={sort}
+          href={sortLinks?.posted}
+        />
+      ),
+      defaultWidth: 105,
+      minWidth: 104,
+      maxWidth: 280,
+      ariaSort: getColumnAriaSort(sort, "posted"),
+      initialHeaderClassName: "whitespace-nowrap",
+      cellClassName: "whitespace-nowrap text-sm",
+    },
+    {
+      id: "added",
+      label: "Added",
+      header: (
+        <JobDateTableHeadContent
+          field="added"
+          label="Added"
+          accessibleLabel="Added to IS Jobs"
+          sort={sort}
+          href={sortLinks?.added}
+        />
+      ),
+      defaultWidth: 105,
+      minWidth: 104,
+      maxWidth: 280,
+      ariaSort: getColumnAriaSort(sort, "added"),
+      initialHeaderClassName: "whitespace-nowrap",
+      cellClassName: "whitespace-nowrap text-sm",
+    },
+    {
+      id: "contributor",
+      label: "Contributor",
+      header: "Contributor",
+      defaultWidth: 110,
+      minWidth: 104,
+      maxWidth: 360,
+      initialHeaderClassName: "max-w-48 whitespace-nowrap",
+      initialCellClassName: "max-w-48",
+      cellClassName: "text-sm",
+    },
+  ];
+
+  if (showActionColumn) {
+    columns.push({
+      id: "actions",
+      label: reservesEditActions ? "Actions" : "Tracker",
+      header: reservesEditActions ? "Actions" : "Tracker",
+      defaultWidth: 125,
+      minWidth: 112,
+      maxWidth: 360,
+      align: "right",
+      initialHeaderClassName: "whitespace-nowrap",
+      cellClassName: "whitespace-nowrap text-right",
+    });
+  }
+
+  const rows: JobTableGridRow[] = jobs.map((job) => {
+    const trackedApplicationId = trackedApplicationByJobId.get(job.id);
+    const jobEditAccess = editAccessByJobId.get(job.id);
+    const cells: JobTableGridRow["cells"] = {
+      position: (
+        <>
+          <h3>
+            <Link
+              href={`/jobs/${job.slug}`}
+              className="line-clamp-2 text-sm font-medium leading-5 text-foreground hover:underline"
+            >
+              {job.positionName}
+            </Link>
+          </h3>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {job.type.map((type) => (
+              <Badge key={type} variant="blue">
+                {type}
+              </Badge>
+            ))}
+          </div>
+        </>
+      ),
+      institution: (
+        <>
+          <div className="font-medium">{job.university}</div>
+          <div className="truncate text-xs leading-5 text-muted-foreground">
+            {job.schoolDepartment || "Department not specified"}
+          </div>
+        </>
+      ),
+      region: job.region,
+      track: (
+        <Badge
+          variant={job.tenureTrack === "tenure_track" ? "success" : "neutral"}
+          className="whitespace-nowrap"
+        >
+          {titleize(job.tenureTrack)}
+        </Badge>
+      ),
+      deadline: <JobDate value={job.deadline} fallback="Rolling" />,
+      posted: <JobDate value={job.postedOn} fallback="Not provided" />,
+      added: <JobDate value={job.createdAt} fallback="Not available" />,
+      contributor: job.submitterName ? (
+        <span className="line-clamp-2" title={job.submitterName}>
+          {job.submitterName}
+        </span>
+      ) : (
+        <span aria-label="No contributor listed" className="text-muted-foreground">
+          —
+        </span>
+      ),
+    };
+
+    if (showActionColumn) {
+      cells.actions = personalizeActions ? (
+        <Suspense fallback={<JobActionsLoading positionName={job.positionName} />}>
+          <PersonalizedJobActions
+            job={job}
+            jobs={jobs}
+            listingPath={listingPath}
+            showTrackerAction={showTrackerAction}
+          />
+        </Suspense>
+      ) : (
+        <JobActions
+          currentUser={currentUser}
+          job={job}
+          jobEditAccess={jobEditAccess}
+          listingPath={listingPath}
+          showTrackerAction={showTrackerAction}
+          trackedApplicationId={trackedApplicationId}
+        />
+      );
+    }
+
+    return {
+      id: job.id,
+      testId: `job-row-${job.id}`,
+      cells,
+    };
+  });
+
   return (
     <div className="grid gap-3">
-      <div className="overflow-hidden rounded-md border bg-card">
-        <Table data-testid="job-list" className="min-w-[1200px] table-auto">
-          <caption className="sr-only">{caption}</caption>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="min-w-48">Position</TableHead>
-              <TableHead className="max-w-72">Institution</TableHead>
-              <TableHead className="whitespace-nowrap">Region</TableHead>
-              <TableHead className="whitespace-nowrap">Track</TableHead>
-              <JobDateTableHead
-                field="deadline"
-                label="Deadline"
-                sort={sort}
-                href={sortLinks?.deadline}
-              />
-              <JobDateTableHead
-                field="posted"
-                label="Posted"
-                accessibleLabel="Job posted"
-                sort={sort}
-                href={sortLinks?.posted}
-              />
-              <JobDateTableHead
-                field="added"
-                label="Added"
-                accessibleLabel="Added to IS Jobs"
-                sort={sort}
-                href={sortLinks?.added}
-              />
-              <TableHead className="max-w-48 whitespace-nowrap">Contributor</TableHead>
-              {showActionColumn ? (
-                <TableHead className="whitespace-nowrap text-right">
-                  {reservesEditActions ? "Actions" : "Tracker"}
-                </TableHead>
-              ) : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {jobs.map((job) => {
-              const trackedApplicationId = trackedApplicationByJobId.get(job.id);
-              const jobEditAccess = editAccessByJobId.get(job.id);
-              return (
-                <TableRow
-                  key={job.id}
-                  data-testid={`job-row-${job.id}`}
-                >
-                  <TableCell className="min-w-48">
-                    <h3>
-                      <Link
-                        href={`/jobs/${job.slug}`}
-                        className="line-clamp-2 text-sm font-medium leading-5 text-foreground hover:underline"
-                      >
-                        {job.positionName}
-                      </Link>
-                    </h3>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {job.type.map((type) => (
-                        <Badge key={type} variant="blue">
-                          {type}
-                        </Badge>
-                      ))}
-                    </div>
-                  </TableCell>
-                  <TableCell className="max-w-72">
-                    <div className="font-medium">{job.university}</div>
-                    <div className="truncate text-xs leading-5 text-muted-foreground">
-                      {job.schoolDepartment || "Department not specified"}
-                    </div>
-                  </TableCell>
-                  <JobTableCell>{job.region}</JobTableCell>
-                  <JobTableCell>
-                    <Badge
-                      variant={job.tenureTrack === "tenure_track" ? "success" : "neutral"}
-                      className="whitespace-nowrap"
-                    >
-                      {titleize(job.tenureTrack)}
-                    </Badge>
-                  </JobTableCell>
-                  <JobTableCell>
-                    <JobDate value={job.deadline} fallback="Rolling" />
-                  </JobTableCell>
-                  <JobTableCell>
-                    <JobDate value={job.postedOn} fallback="Not provided" />
-                  </JobTableCell>
-                  <JobTableCell>
-                    <JobDate value={job.createdAt} fallback="Not available" />
-                  </JobTableCell>
-                  <TableCell className="max-w-48 text-sm">
-                    {job.submitterName ? (
-                      <span className="line-clamp-2" title={job.submitterName}>
-                        {job.submitterName}
-                      </span>
-                    ) : (
-                      <span aria-label="No contributor listed" className="text-muted-foreground">
-                        —
-                      </span>
-                    )}
-                  </TableCell>
-                  {showActionColumn ? (
-                    <TableCell className="whitespace-nowrap text-right">
-                      {personalizeActions ? (
-                        <Suspense
-                          fallback={(
-                            <JobActionsLoading positionName={job.positionName} />
-                          )}
-                        >
-                          <PersonalizedJobActions
-                            job={job}
-                            jobs={jobs}
-                            listingPath={listingPath}
-                            showTrackerAction={showTrackerAction}
-                          />
-                        </Suspense>
-                      ) : (
-                        <JobActions
-                          currentUser={currentUser}
-                          job={job}
-                          jobEditAccess={jobEditAccess}
-                          listingPath={listingPath}
-                          showTrackerAction={showTrackerAction}
-                          trackedApplicationId={trackedApplicationId}
-                        />
-                      )}
-                    </TableCell>
-                  ) : null}
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+      <JobTableGrid caption={caption} columns={columns} rows={rows} />
     </div>
   );
 }
@@ -344,8 +418,14 @@ function JobDate({ value, fallback }: { value: string; fallback: string }) {
   return <time dateTime={value}>{formatDate(value.slice(0, 10))}</time>;
 }
 
-function JobTableCell({ children }: { children: React.ReactNode }) {
-  return <TableCell className="whitespace-nowrap text-sm">{children}</TableCell>;
+function getColumnAriaSort(
+  sort: JobSort,
+  field: JobSortKey,
+): "ascending" | "descending" | undefined {
+  if (sort.key !== field) {
+    return undefined;
+  }
+  return sort.direction === "asc" ? "ascending" : "descending";
 }
 
 function TrackerAction({
