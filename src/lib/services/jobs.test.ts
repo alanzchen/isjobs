@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   insertJobSubmission: vi.fn(),
   listPublishedJobs: vi.fn(),
   listSeasons: vi.fn(),
+  unpublishJobByActor: vi.fn(),
   updateJobByModerator: vi.fn(),
 }));
 
@@ -30,6 +31,7 @@ vi.mock("@/lib/db/queries", () => ({
   insertJobSubmission: mocks.insertJobSubmission,
   listPublishedJobs: mocks.listPublishedJobs,
   listSeasons: mocks.listSeasons,
+  unpublishJobByActor: mocks.unpublishJobByActor,
   updateJobByModerator: mocks.updateJobByModerator,
 }));
 
@@ -37,6 +39,7 @@ import {
   getApiJobBySlug,
   listApiJobs,
   submitJobForActor,
+  unpublishJobForActor,
   updateJobForActor,
 } from "@/lib/services/jobs";
 
@@ -423,6 +426,58 @@ describe("job read service", () => {
         url: "https://example.edu/jobs/duplicate",
       }),
     ).rejects.toMatchObject({ status: 409, code: "duplicate_job" });
+  });
+
+  it("unpublishes a job through the ownership-aware status transition", async () => {
+    const actor = makeActor("member");
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.unpublishJobByActor.mockResolvedValue({
+      slug: "assistant-professor-job-1",
+      seasonSlug: "2026",
+    });
+
+    await expect(
+      unpublishJobForActor(actor, "assistant-professor-job-1"),
+    ).resolves.toEqual({
+      slug: "assistant-professor-job-1",
+      status: "archived",
+      permalink: null,
+      seasonPermalink: "https://isjobs.test/seasons/2026",
+    });
+    expect(mocks.unpublishJobByActor).toHaveBeenCalledWith({
+      actor,
+      jobId: "job_1",
+    });
+  });
+
+  it("returns forbidden when the actor cannot unpublish the job", async () => {
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.unpublishJobByActor.mockRejectedValue(new Error("Unable to unpublish this job"));
+
+    await expect(
+      unpublishJobForActor(makeActor("member"), "assistant-professor-job-1"),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "forbidden",
+      message: "You do not have permission to unpublish this job.",
+    });
+  });
+
+  it("returns not found when a job leaves the published state before unpublishing", async () => {
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.unpublishJobByActor.mockRejectedValue(new Error("Published job not found"));
+
+    await expect(
+      unpublishJobForActor(makeActor("moderator"), "assistant-professor-job-1"),
+    ).rejects.toMatchObject({ status: 404, code: "not_found" });
+  });
+
+  it("rejects an invalid unpublish slug before database work", async () => {
+    await expect(
+      unpublishJobForActor(makeActor("member"), "../private"),
+    ).rejects.toMatchObject({ status: 422, code: "validation_error" });
+    expect(mocks.getPublishedJobBySlug).not.toHaveBeenCalled();
+    expect(mocks.unpublishJobByActor).not.toHaveBeenCalled();
   });
 });
 

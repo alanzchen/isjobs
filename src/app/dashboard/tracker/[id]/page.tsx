@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { ApplicationStatusForm } from "@/components/application-status-form";
 import { CollectionPagination } from "@/components/collection-pagination";
+import { TrackerJobAvailability } from "@/components/tracker-job-availability";
 import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
 import {
@@ -88,17 +89,22 @@ export default async function TrackerDetailPage({
             <h1 className="text-2xl font-semibold sm:text-3xl">{primaryTitle}</h1>
             <p className="mt-1 text-muted-foreground">{secondaryTitle}</p>
           </div>
-          <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
-            {application.job?.status === "published" ? (
+          {application.job?.status === "published" ? (
+            <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
               <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
                 <Link href={`/jobs/${application.job.slug}`}>
                   <Database className="h-4 w-4" />
                   Public post
                 </Link>
               </Button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
+        <TrackerJobAvailability
+          className="mt-4"
+          presentation="notice"
+          status={application.job?.status}
+        />
         <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Detail label="Status" value={titleize(application.status)} />
           <Detail label="Priority" value={titleize(application.priority)} />

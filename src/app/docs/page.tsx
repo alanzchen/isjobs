@@ -47,7 +47,11 @@ const accessRows = [
   { action: "Browse current and past job-market seasons", requirement: "No account needed" },
   { action: "Submit a missing public job", requirement: "No account needed" },
   {
-    action: "Correct an existing public job directly",
+    action: "Edit a public job you submitted",
+    requirement: "Sign in required",
+  },
+  {
+    action: "Manage jobs in an authorized season",
     requirement: "Moderator permission required",
   },
   { action: "Save a set of search filters", requirement: "Sign in required" },
@@ -71,9 +75,9 @@ const integrationPermissions = [
   },
   {
     permission: "jobs:edit",
-    label: "Correct jobs",
+    label: "Edit or unpublish jobs",
     description:
-      "Edit listings you submitted. Moderators and admins can also correct listings within their authorized seasons; only moderators can move listings between seasons.",
+      "Edit or unpublish listings you submitted. Accounts with moderator authority can also manage listings within that authority; moving or republishing listings requires moderator authority.",
   },
   {
     permission: "tracker:read",
@@ -327,13 +331,15 @@ export default function DocsPage() {
             </div>
 
             <div className="mt-8 border-t pt-6">
-              <h3 className="font-semibold">Correct an existing listing</h3>
+              <h3 className="font-semibold">Correct or unpublish an existing listing</h3>
               <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
-                Submitting a listing—even while signed in—does not give you edit access. Moderators,
-                admins, and people with a moderator grant for the listing’s season can correct it
-                directly. Everyone else should open the listing and follow its Season maintainers
-                link. If a contact link is available, send the IS Jobs listing, the exact correction,
-                and the employer’s original posting. Do not submit the same job again as a correction.
+                A listing submitted while signed in belongs to that account and can be edited from
+                its contribution history. API and MCP clients with jobs:edit can also unpublish it,
+                which archives rather than deletes the record. Moderators, admins, and people with
+                a moderator grant for the listing’s season can manage it directly. Republishing
+                archived listings requires moderator authority. For a listing you do not own or
+                moderate, follow its Season maintainers link and send the exact correction with the
+                employer’s original posting. Do not submit the same job again as a correction.
               </p>
               <Link
                 href="/seasons"
@@ -495,8 +501,9 @@ export default function DocsPage() {
                 <div className="mt-4 border-t pt-4 text-sm leading-6 text-muted-foreground">
                   <p>
                     MCP lets a compatible assistant search and open published jobs, submit a missing
-                    listing, and work with your private tracker. It can edit listings you submitted;
-                    moderators and admins can also correct listings in their authorized seasons.
+                    listing, and work with your private tracker. It can edit or unpublish listings
+                    you submitted; accounts with moderator authority can also manage listings within
+                    that authority. Republishing archived listings requires moderator authority.
                   </p>
                   <p className="mt-3">Copy this MCP server address into your assistant:</p>
                   <div className="mt-2">

@@ -54,7 +54,7 @@ describe("OAuth authorization consent", () => {
       screen.getByText("Submit jobs using your account."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Edit listings you submitted or listings you are authorized to moderate/i),
+      screen.getByText(/Edit or unpublish listings you submitted or have moderator authority for/i),
     ).toBeInTheDocument();
     expect(screen.getByText("Read your private tracker.")).toBeInTheDocument();
     expect(screen.getByText("Create, edit, and delete tracker data.")).toBeInTheDocument();

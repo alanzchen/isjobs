@@ -14,7 +14,7 @@ type JsonSchema = Record<string, unknown>;
 export const apiScopes = {
   "jobs:read": "Search and read published jobs through authenticated MCP tools.",
   "jobs:write": "Submit jobs to the IS Jobs database.",
-  "jobs:edit": "Edit submitted jobs or correct published jobs with job-management permission.",
+  "jobs:edit": "Edit or unpublish submitted jobs, or manage published jobs with moderator permission.",
   "tracker:read": "Read the authenticated user's private per-season application trackers.",
   "tracker:write": "Create, update, and delete entries in the authenticated user's private per-season application trackers.",
 } as const;
@@ -98,13 +98,13 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.6.0",
+      version: "1.7.0",
       description:
-        "Search and read the published Information Systems jobs database, submit and correct jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
+        "Search and read the published Information Systems jobs database, submit, correct, and unpublish authorized jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
     servers: [{ url: getAppUrl(), description: "IS Jobs" }],
     tags: [
-      { name: "Jobs", description: "Public job discovery, submission, and authorized correction." },
+      { name: "Jobs", description: "Public job discovery, submission, correction, and unpublishing." },
       { name: "Tracker", description: "Private per-season application tracker management." },
       { name: "Tokens", description: "Personal API token and OAuth-connection management." },
       { name: "OAuth", description: "OAuth client registration and token lifecycle." },
@@ -198,6 +198,18 @@ export function getOpenApiDocument() {
             "200": jsonResponse("Published job updated.", schemaRef("JobResponse")),
             ...jsonBodyErrorResponses(),
             "409": responseRef("DuplicateJob"),
+            ...securedErrorResponses({ notFound: true }),
+          },
+        },
+        delete: {
+          operationId: "unpublishJob",
+          summary: "Unpublish a job",
+          description:
+            "Removes a currently published job from public views by archiving it without deleting its record. The bearer credential requires jobs:edit, and its account must either own the submission or have job-management permission for the job's season. Republishing archived jobs requires moderator authority.",
+          tags: ["Jobs"],
+          security: bearerSecurity(["jobs:edit"]),
+          responses: {
+            "204": { description: "Job unpublished and archived." },
             ...securedErrorResponses({ notFound: true }),
           },
         },

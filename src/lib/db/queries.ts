@@ -894,6 +894,67 @@ export async function moderateJob({
   });
 }
 
+export async function unpublishJobByActor({
+  actor,
+  jobId,
+}: {
+  actor: PublicUser;
+  jobId: string;
+}): Promise<{ slug: string; seasonSlug: string }> {
+  return getSql().begin(async (transaction) => {
+    const rows = await transaction`
+      with active_actor as materialized (
+        select actor.id, actor.role
+        from users as actor
+        where actor.id = ${actor.id}
+          and actor.suspended_at is null
+        for share of actor
+      )
+      update jobs
+      set
+        status = 'archived',
+        updated_at = now()
+      where jobs.id = ${jobId}
+        and jobs.status = 'published'
+        and exists (
+          select 1
+          from active_actor as actor
+          where actor.role in ('moderator', 'admin')
+            or jobs.submitted_by = actor.id
+            or exists (
+              select 1
+              from season_moderators
+              where season_moderators.user_id = actor.id
+                and season_moderators.season_id = jobs.season_id
+            )
+        )
+      returning
+        jobs.slug,
+        (select seasons.slug from seasons where seasons.id = jobs.season_id) as season_slug
+    `;
+    if (!rows[0]) {
+      const stateRows = await transaction`
+        select status
+        from jobs
+        where id = ${jobId}
+        limit 1
+      `;
+      if (!stateRows[0] || stateRows[0].status !== "published") {
+        throw new Error("Published job not found");
+      }
+      throw new Error("Unable to unpublish this job");
+    }
+    await addAuditLogWith(transaction, actor.id, "job.archived", "job", jobId, {
+      from: "published",
+      to: "archived",
+    });
+    return {
+      slug: String(rows[0].slug),
+      seasonSlug: rows[0].season_slug ? String(rows[0].season_slug) : "",
+    };
+  });
+}
+
 export async function updateJobByModerator({
   actor,
   jobId,

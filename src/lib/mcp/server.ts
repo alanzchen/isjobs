@@ -22,6 +22,7 @@ import {
   getApiJobBySlug,
   listApiJobs,
   submitJobForActor,
+  unpublishJobForActor,
   updateJobForActor,
 } from "@/lib/services/jobs";
 import {
@@ -42,6 +43,7 @@ const toolScopes: Readonly<Record<string, ApiScope | undefined>> = {
   get_job: "jobs:read",
   submit_job: "jobs:write",
   update_job: "jobs:edit",
+  unpublish_job: "jobs:edit",
   list_tracker: "tracker:read",
   get_tracker_application: "tracker:read",
   create_tracker_application: "tracker:write",
@@ -138,9 +140,9 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.6.0",
+    version: "1.7.0",
     description:
-      "Search and read the published IS Jobs database, submit jobs, update jobs within the authenticated user's moderation authority, and manage their private per-season application trackers.",
+      "Search and read the published IS Jobs database, submit, update, and unpublish authorized jobs, and manage private per-season application trackers.",
   });
 
   server.registerTool(
@@ -198,6 +200,23 @@ export function createMcpServer(
         const job = await updateJobForActor(principal.user, slug, changes);
         await onPublicJobsChanged?.();
         return job;
+      }),
+  );
+
+  server.registerTool(
+    "unpublish_job",
+    {
+      title: "Unpublish a job",
+      description:
+        "Remove a currently published job from public views by archiving it, without deleting its record. Requires jobs:edit plus ownership of the submission or moderator authority for the job's current season. Republishing requires moderator authority.",
+      inputSchema: publishedJobInputSchema,
+      annotations: deleteAnnotations,
+    },
+    async ({ slug }) =>
+      executeScoped("jobs:edit", async () => {
+        const result = await unpublishJobForActor(principal.user, slug);
+        await onPublicJobsChanged?.();
+        return result;
       }),
   );
 
@@ -519,12 +538,12 @@ MCP endpoint: ${baseUrl}/mcp
 OpenAPI document: ${baseUrl}/openapi.json
 
 Use \`search_jobs\` to search the published database and \`get_job\` to read one published record.
-Accounts with the \`jobs:edit\` scope can use \`update_job\` to edit listings they submitted. Moderators can also edit listings in their authorized seasons.
+Accounts with the \`jobs:edit\` scope can use \`update_job\` to edit and \`unpublish_job\` to archive listings they submitted. Accounts with moderator authority can also manage listings within that authority and republish archived jobs.
 Results include canonical HTTPS permalinks that open the corresponding IS Jobs pages.
 Job submissions are published immediately after validation and duplicate checks.
 
 All MCP requests require a bearer token. Job search and reads require \`jobs:read\`; job submission requires
-\`jobs:write\`; authorized job updates require \`jobs:edit\`; tracker reads require
+\`jobs:write\`; authorized job updates and unpublishing require \`jobs:edit\`; tracker reads require
 \`tracker:read\`; tracker mutations require \`tracker:write\`. Tracker tools are always restricted to
 the user represented by the bearer token. Trackers are separated by season; \`list_tracker\` accepts
 an optional canonical four-digit \`seasonSlug\`, while omitting it retains compatibility access across seasons.

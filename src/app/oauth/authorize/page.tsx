@@ -127,7 +127,7 @@ function scopeDescription(scope: string): string {
     case "jobs:write":
       return "Submit jobs using your account.";
     case "jobs:edit":
-      return "Edit listings you submitted or listings you are authorized to moderate.";
+      return "Edit or unpublish listings you submitted or have moderator authority for.";
     case "tracker:read":
       return "Read your private tracker.";
     case "tracker:write":

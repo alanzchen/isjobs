@@ -25,6 +25,7 @@ vi.mock("@/lib/api-auth", () => ({
 vi.mock("@/lib/services/jobs", () => ({
   listApiJobs: vi.fn(async () => []),
   submitJobForActor: vi.fn(),
+  unpublishJobForActor: vi.fn(),
   updateJobForActor: vi.fn(),
 }));
 vi.mock("@/lib/services/tracker", () => ({
@@ -68,7 +69,7 @@ describe("REST API browser CORS", () => {
 
   it.each([
     ["jobs collection", optionsJobs, "POST", "GET, POST, OPTIONS"],
-    ["job", optionsJob, "PATCH", "GET, PATCH, OPTIONS"],
+    ["job", optionsJob, "DELETE", "GET, PATCH, DELETE, OPTIONS"],
     [
       "tracker collection",
       optionsTrackerApplications,

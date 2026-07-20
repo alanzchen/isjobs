@@ -65,14 +65,14 @@ describe("DocsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Submit without signing in")).toBeInTheDocument();
     expect(screen.getByText("Submit while signed in")).toBeInTheDocument();
-    expect(screen.getByText(/does not give you edit access/i)).toBeInTheDocument();
+    expect(screen.getByText(/belongs to that account and can be edited/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/moderator grant for the listing’s season can correct it directly/i),
+      screen.getByText(/moderator grant for the listing’s season can manage it directly/i),
     ).toBeInTheDocument();
 
     const accountTable = screen.getByRole("table", { name: "Account requirements" });
     expect(within(accountTable).getAllByText("No account needed")).toHaveLength(2);
-    expect(within(accountTable).getAllByText("Sign in required")).toHaveLength(4);
+    expect(within(accountTable).getAllByText("Sign in required")).toHaveLength(5);
     expect(within(accountTable).getByText("Moderator permission required")).toBeInTheDocument();
 
     expect(
@@ -173,14 +173,14 @@ describe("DocsPage", () => {
       expect(within(permissionsTable).getByText(permission)).toBeInTheDocument();
     }
     expect(within(permissionsTable).getByText("Submit jobs")).toBeInTheDocument();
-    expect(within(permissionsTable).getByText("Correct jobs")).toBeInTheDocument();
+    expect(within(permissionsTable).getByText("Edit or unpublish jobs")).toBeInTheDocument();
     expect(
       within(permissionsTable).getByText(
-        /Edit listings you submitted/i,
+        /Edit or unpublish listings you submitted/i,
       ),
     ).toBeInTheDocument();
     expect(
-      within(permissionsTable).getByText(/only moderators can move listings between seasons/i),
+      within(permissionsTable).getByText(/moving or republishing listings requires moderator authority/i),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/does not receive your passkey, username, or password/i),
@@ -188,7 +188,7 @@ describe("DocsPage", () => {
     expect(screen.getByText("https://isjobs.xyz/mcp")).toBeInTheDocument();
     expect(screen.queryByText(/Add this site’s address followed by/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Successful submissions appear immediately/i)).toBeInTheDocument();
-    expect(screen.getByText(/It can edit listings you submitted/i)).toBeInTheDocument();
+    expect(screen.getByText(/It can edit or unpublish listings/i)).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: /Open API access settings/i })).toHaveAttribute(
       "href",

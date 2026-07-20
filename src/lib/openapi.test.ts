@@ -44,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.6.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.7.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -80,6 +80,7 @@ describe("OpenAPI document", () => {
       "submitJob",
       "getJob",
       "updateJob",
+      "unpublishJob",
       "listTrackerApplications",
       "createTrackerApplication",
       "getTrackerApplication",
@@ -105,6 +106,10 @@ describe("OpenAPI document", () => {
     expect(paths["/api/v1/jobs"].get.security).toEqual([]);
     expect(paths["/api/v1/jobs/{slug}"].get.security).toEqual([]);
     expect(paths["/api/v1/jobs/{slug}"].patch.security).toEqual([
+      { oauth2: ["jobs:edit"] },
+      { bearerToken: [] },
+    ]);
+    expect(paths["/api/v1/jobs/{slug}"].delete.security).toEqual([
       { oauth2: ["jobs:edit"] },
       { bearerToken: [] },
     ]);
@@ -232,6 +237,29 @@ describe("OpenAPI document", () => {
     expect(schema.properties.region).toMatchObject({
       description: expect.stringContaining("canonical region"),
     });
+  });
+
+  it("documents owner-or-moderator job unpublishing without hard deletion", () => {
+    const paths = getOpenApiDocument().paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation>
+    >;
+    const operation = paths["/api/v1/jobs/{slug}"].delete;
+
+    expect(operation).toMatchObject({
+      operationId: "unpublishJob",
+      security: [{ oauth2: ["jobs:edit"] }, { bearerToken: [] }],
+      responses: {
+        "204": { description: "Job unpublished and archived." },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "422": { $ref: "#/components/responses/ValidationError" },
+      },
+    });
+    expect(operation.description).toContain("archiving");
+    expect(operation.description).toContain("own the submission");
+    expect(operation.description).toContain("moderator authority");
   });
 
   it("documents opt-in private tracker collection pagination", () => {

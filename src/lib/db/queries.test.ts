@@ -751,6 +751,56 @@ describe("db queries", () => {
     },
   );
 
+  it("atomically authorizes owners and moderators when unpublishing a job", async () => {
+    db.rowQueue = [[{
+      slug: "job-slug",
+      season_slug: "2026",
+    }], []];
+    const { unpublishJobByActor } = await import("@/lib/db/queries");
+
+    await expect(unpublishJobByActor({
+      actor: makeUser({ role: "member" }),
+      jobId: "job_1",
+    })).resolves.toEqual({ slug: "job-slug", seasonSlug: "2026" });
+
+    expect(db.beginCalls).toBe(1);
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[0].query).toContain("actor.suspended_at is null");
+    expect(db.calls[0].query).toContain("actor.role in ('moderator', 'admin')");
+    expect(db.calls[0].query).toContain("jobs.submitted_by = actor.id");
+    expect(db.calls[0].query).toContain("season_moderators.season_id = jobs.season_id");
+    expect(db.calls[0].query).toContain("jobs.status = 'published'");
+    expect(db.calls[0].query).toContain("status = 'archived'");
+    expect(db.calls[1].values).toContain("job.archived");
+    expect(db.calls[1].values).toContain('{"from":"published","to":"archived"}');
+  });
+
+  it("does not audit an unauthorized unpublish attempt", async () => {
+    db.rowQueue = [[], [{ status: "published" }]];
+    const { unpublishJobByActor } = await import("@/lib/db/queries");
+
+    await expect(unpublishJobByActor({
+      actor: makeUser({ role: "member" }),
+      jobId: "job_1",
+    })).rejects.toThrow("Unable to unpublish this job");
+
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
+  it("reports a stale published state without auditing", async () => {
+    db.rowQueue = [[], [{ status: "archived" }]];
+    const { unpublishJobByActor } = await import("@/lib/db/queries");
+
+    await expect(unpublishJobByActor({
+      actor: makeUser({ role: "admin" }),
+      jobId: "job_1",
+    })).rejects.toThrow("Published job not found");
+
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
   it("returns a deliberately safe admin account record", async () => {
     db.rowQueue = [
       [makeUserRow({

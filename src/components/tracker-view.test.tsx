@@ -277,7 +277,7 @@ describe("TrackerView", () => {
     expect(dndKit.mountCount).toBe(1);
   });
 
-  it("does not link archived database jobs to a public page that no longer resolves", () => {
+  it("labels archived database jobs as unpublished in table and board views", async () => {
     const archived = {
       ...applications[0],
       id: "app_archived",
@@ -287,6 +287,18 @@ describe("TrackerView", () => {
 
     expect(screen.queryByRole("link", { name: "Public post" })).not.toBeInTheDocument();
     expect(screen.getAllByText("Public database").length).toBeGreaterThan(0);
+    const archivedRow = screen.getByTestId("tracker-table-row-app_archived");
+    expect(within(archivedRow).getAllByText("Listing unpublished")).toHaveLength(2);
+    expect(
+      within(screen.getByTestId("tracker-mobile-summary-app_archived")).getByText(
+        "Listing unpublished",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+
+    const archivedCard = await screen.findByTestId("tracker-card-app_archived");
+    expect(within(archivedCard).getByText("Listing unpublished")).toBeInTheDocument();
   });
 
   it("requires an explicit terminal status when a card is dropped into Closed", async () => {

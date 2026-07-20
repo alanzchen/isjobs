@@ -8,6 +8,7 @@ import {
   getApiJobBySlug,
   listApiJobs,
   submitJobForActor,
+  unpublishJobForActor,
   updateJobForActor,
 } from "@/lib/services/jobs";
 import {
@@ -26,6 +27,7 @@ vi.mock("@/lib/services/jobs", () => ({
   getApiJobBySlug: vi.fn(),
   listApiJobs: vi.fn(),
   submitJobForActor: vi.fn(),
+  unpublishJobForActor: vi.fn(),
   updateJobForActor: vi.fn(),
 }));
 vi.mock("@/lib/services/tracker", () => ({
@@ -76,6 +78,12 @@ describe("IS Jobs MCP server", () => {
       applicationUrl: "",
       editHistory: [{ kind: "updated", editedAt: "2026-07-02T00:00:00.000Z", changes: [] }],
     } as never);
+    vi.mocked(unpublishJobForActor).mockResolvedValue({
+      slug: "assistant-professor-example-university-job-1",
+      status: "archived",
+      permalink: null,
+      seasonPermalink: "https://isjobs.test/seasons/2026",
+    });
     vi.mocked(listTrackerApplications).mockResolvedValue([] as never);
     vi.mocked(getTrackerApplication).mockResolvedValue({ id: applicationId } as never);
     vi.mocked(createTrackerApplication).mockResolvedValue({ id: applicationId } as never);
@@ -94,13 +102,14 @@ describe("IS Jobs MCP server", () => {
   it("advertises the complete tool set and overview resource", async () => {
     const { client } = await connectClient();
 
-    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.6.0" });
+    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.7.0" });
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual([
       "search_jobs",
       "get_job",
       "submit_job",
       "update_job",
+      "unpublish_job",
       "list_tracker",
       "get_tracker_application",
       "create_tracker_application",
@@ -133,6 +142,7 @@ describe("IS Jobs MCP server", () => {
     const getJobTool = tools.tools.find((tool) => tool.name === "get_job");
     const submitJobTool = tools.tools.find((tool) => tool.name === "submit_job");
     const updateJobTool = tools.tools.find((tool) => tool.name === "update_job");
+    const unpublishJobTool = tools.tools.find((tool) => tool.name === "unpublish_job");
     const createTrackerTool = tools.tools.find(
       (tool) => tool.name === "create_tracker_application",
     );
@@ -184,6 +194,19 @@ describe("IS Jobs MCP server", () => {
       destructiveHint: false,
       idempotentHint: false,
     });
+    expect(unpublishJobTool?.description).toContain("jobs:edit");
+    expect(unpublishJobTool?.description).toContain("ownership");
+    expect(unpublishJobTool?.description).toContain("archiving");
+    expect(unpublishJobTool?.inputSchema).toMatchObject({
+      additionalProperties: false,
+      properties: { slug: expect.any(Object) },
+      required: ["slug"],
+    });
+    expect(unpublishJobTool?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    });
     expect(createTrackerTool?.description).toContain("season");
     expect(createTrackerTool?.inputSchema).toMatchObject({
       properties: {
@@ -206,6 +229,9 @@ describe("IS Jobs MCP server", () => {
     });
     expect(overview.contents[0]).toMatchObject({
       text: expect.stringContaining("update_job"),
+    });
+    expect(overview.contents[0]).toMatchObject({
+      text: expect.stringContaining("unpublish_job"),
     });
   });
 
@@ -239,6 +265,10 @@ describe("IS Jobs MCP server", () => {
         deadline: "2026-11-01",
         postedOn: "2026-04-20",
       },
+    });
+    const unpublishJobResult = await client.callTool({
+      name: "unpublish_job",
+      arguments: { slug: "assistant-professor-example-university-job-1" },
     });
     await client.callTool({ name: "list_tracker", arguments: {} });
     await client.callTool({
@@ -306,7 +336,18 @@ describe("IS Jobs MCP server", () => {
         editHistory: [expect.objectContaining({ kind: "updated" })],
       }),
     });
-    expect(onPublicJobsChanged).toHaveBeenCalledTimes(2);
+    expect(unpublishJobForActor).toHaveBeenCalledWith(
+      user,
+      "assistant-professor-example-university-job-1",
+    );
+    expect(unpublishJobResult.structuredContent).toEqual({
+      result: expect.objectContaining({
+        slug: "assistant-professor-example-university-job-1",
+        status: "archived",
+        permalink: null,
+      }),
+    });
+    expect(onPublicJobsChanged).toHaveBeenCalledTimes(3);
     expect(listTrackerApplications).toHaveBeenCalledWith(user.id);
     expect(getTrackerApplication).toHaveBeenCalledWith(user.id, applicationId);
     expect(createTrackerApplication).toHaveBeenCalledWith(
@@ -327,6 +368,7 @@ describe("IS Jobs MCP server", () => {
       "jobs:read",
       "jobs:read",
       "jobs:write",
+      "jobs:edit",
       "jobs:edit",
       "tracker:read",
       "tracker:read",
@@ -449,6 +491,26 @@ describe("IS Jobs MCP server", () => {
     expect(onPublicJobsChanged).not.toHaveBeenCalled();
   });
 
+  it("does not invalidate public jobs when unpublishing fails", async () => {
+    vi.mocked(unpublishJobForActor).mockRejectedValueOnce(
+      Object.assign(new Error("You do not have permission to unpublish this job."), { status: 403 }),
+    );
+    const onPublicJobsChanged = vi.fn();
+    const { client } = await connectClient({ onPublicJobsChanged });
+
+    const result = await client.callTool({
+      name: "unpublish_job",
+      arguments: { slug: "assistant-professor-example-university-job-1" },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContainEqual({
+      type: "text",
+      text: "You do not have permission to unpublish this job.",
+    });
+    expect(onPublicJobsChanged).not.toHaveBeenCalled();
+  });
+
   it("skips job updates when jobs:edit is missing", async () => {
     const scopeError = Object.assign(new Error("The jobs:edit scope is required."), {
       status: 403,
@@ -472,6 +534,28 @@ describe("IS Jobs MCP server", () => {
       text: "The jobs:edit scope is required.",
     });
     expect(updateJobForActor).not.toHaveBeenCalled();
+  });
+
+  it("skips job unpublishing when jobs:edit is missing", async () => {
+    const scopeError = Object.assign(new Error("The jobs:edit scope is required."), {
+      status: 403,
+    });
+    vi.mocked(assertApiScope).mockImplementationOnce(() => {
+      throw scopeError;
+    });
+    const { client } = await connectClient();
+
+    const result = await client.callTool({
+      name: "unpublish_job",
+      arguments: { slug: "assistant-professor-example-university-job-1" },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContainEqual({
+      type: "text",
+      text: "The jobs:edit scope is required.",
+    });
+    expect(unpublishJobForActor).not.toHaveBeenCalled();
   });
 
   it("returns canonical permalinks as structured data and clickable resource links", async () => {

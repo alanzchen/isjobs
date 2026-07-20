@@ -85,4 +85,32 @@ describe("TrackerDetailPage", () => {
       query: { season: "2025" },
     });
   });
+
+  it("explains that an unpublished listing does not change the private application", async () => {
+    vi.mocked(getApplicationForUser).mockResolvedValue({
+      ...application,
+      jobId: "job_1",
+      job: {
+        slug: "assistant-professor-information-systems",
+        positionName: "Assistant Professor in Information Systems",
+        university: "Example University",
+        region: "North America",
+        status: "archived",
+      },
+    });
+
+    render(
+      await TrackerDetailPage({
+        params: Promise.resolve({ id: "app_1" }),
+      }),
+    );
+
+    const notice = screen.getByRole("note", { name: "Listing unpublished" });
+    expect(notice).toHaveTextContent("This job post is no longer public.");
+    expect(notice).toHaveTextContent(
+      "Your private application status, notes, and timeline are unchanged.",
+    );
+    expect(screen.queryByRole("link", { name: "Public post" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("application-status-form")).toBeInTheDocument();
+  });
 });

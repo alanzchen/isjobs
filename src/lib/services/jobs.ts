@@ -11,6 +11,7 @@ import {
   insertJobSubmission,
   listPublishedJobs,
   listSeasons,
+  unpublishJobByActor,
   updateJobByModerator,
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
@@ -44,6 +45,13 @@ export type ApiJobDetailRecord = PublicJobDetailRecord & ApiJobDecoration;
 
 export type ApiSubmittedJobRecord = ApiJobRecord & {
   submissionPermalink: string;
+};
+
+export type ApiJobUnpublishResult = {
+  slug: string;
+  status: "archived";
+  permalink: null;
+  seasonPermalink: string | null;
 };
 
 export async function listApiJobs(input: unknown = {}): Promise<ApiJobRecord[]> {
@@ -116,6 +124,41 @@ export async function updateJobForActor(
     throw new Error("The job update did not return a published record");
   }
   return decorateJob(result.publishedJob, "published");
+}
+
+export async function unpublishJobForActor(
+  actor: PublicUser,
+  slugInput: unknown,
+): Promise<ApiJobUnpublishResult> {
+  const slug = parseJobSlug(slugInput);
+  const publishedJob = await getPublishedJobBySlug(slug);
+  if (!publishedJob) {
+    throw notFoundError("Job");
+  }
+
+  let result: Awaited<ReturnType<typeof unpublishJobByActor>>;
+  try {
+    result = await unpublishJobByActor({ actor, jobId: publishedJob.id });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Published job not found") {
+      throw notFoundError("Job");
+    }
+    if (error instanceof Error && error.message === "Unable to unpublish this job") {
+      throw new ApiError(
+        403,
+        "forbidden",
+        "You do not have permission to unpublish this job.",
+      );
+    }
+    throw error;
+  }
+
+  return {
+    slug: result.slug,
+    status: "archived",
+    permalink: null,
+    seasonPermalink: result.seasonSlug ? getSeasonPermalink(result.seasonSlug) : null,
+  };
 }
 
 export async function submitJobForActor(actor: PublicUser, input: unknown): Promise<ApiSubmittedJobRecord> {
