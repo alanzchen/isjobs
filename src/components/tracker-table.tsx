@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 
+import { TrackerJobAvailability } from "@/components/tracker-job-availability";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -65,6 +66,7 @@ export function TrackerTable({
                   </div>
                   <div className="mt-1 hidden flex-wrap items-center gap-2 sm:flex">
                     <Badge variant="neutral">{application.job ? "Public database" : "External"}</Badge>
+                    <TrackerJobAvailability status={application.job?.status} />
                     {application.job?.status === "published" ? (
                       <Link href={`/jobs/${application.job.slug}`} className="text-xs text-primary hover:underline">
                         Public post
@@ -82,6 +84,7 @@ export function TrackerTable({
                     <Badge variant={application.priority === "high" ? "warning" : "neutral"}>
                       {titleize(application.priority)} priority
                     </Badge>
+                    <TrackerJobAvailability status={application.job?.status} />
                     <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-muted-foreground">
                       <CalendarDays className="h-4 w-4" aria-hidden="true" />
                       <span className="sr-only">Deadline: </span>

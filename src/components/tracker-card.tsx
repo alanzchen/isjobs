@@ -2,6 +2,7 @@ import Link from "next/link";
 import { forwardRef } from "react";
 import { GripVertical } from "lucide-react";
 
+import { TrackerJobAvailability } from "@/components/tracker-job-availability";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/select";
 import type { ApplicationRecord } from "@/lib/db/types";
@@ -61,6 +62,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <Badge variant="neutral">{application.job ? "Public database" : "External"}</Badge>
+        <TrackerJobAvailability status={application.job?.status} />
         <Badge variant="blue">{titleize(application.status)}</Badge>
       </div>
 
