@@ -3,10 +3,7 @@ import { CheckCircle2, ListPlus, LogIn } from "lucide-react";
 import { cache, Suspense } from "react";
 
 import { trackPublicJobFromListingAction } from "@/app/actions/applications";
-import {
-  JobDateSortControls,
-  JobDateTableHead,
-} from "@/components/job-date-sort-controls";
+import { JobDateTableHead } from "@/components/job-date-sort-controls";
 import { JobResultsLink } from "@/components/job-results-navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,9 +79,6 @@ export function JobTable({
   if (jobs.length === 0) {
     return (
       <div className="grid gap-3">
-        {sortLinks ? (
-          <JobDateSortControls sort={sort} links={sortLinks} className="xl:hidden" />
-        ) : null}
         <div className="rounded-md border bg-card px-4 py-10 text-center">
           <h2 className="text-base font-semibold">{emptyState.title}</h2>
           {emptyState.guidance ? (
@@ -104,9 +98,6 @@ export function JobTable({
 
   return (
     <div className="grid gap-3">
-      {sortLinks ? (
-        <JobDateSortControls sort={sort} links={sortLinks} className="xl:hidden" />
-      ) : null}
       <div className="overflow-hidden rounded-md border bg-card">
         <Table data-testid="job-list" className="min-w-[1200px] table-auto">
           <caption className="sr-only">{caption}</caption>

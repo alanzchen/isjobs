@@ -257,7 +257,7 @@ describe("JobTable", () => {
     expect(screen.queryByRole("columnheader", { name: "Tracker" })).not.toBeInTheDocument();
   });
 
-  it("exposes narrow-screen date-sort controls and sortable table headers", () => {
+  it("uses sortable table headers as the single public sort control", () => {
     const sortLinks = {
       deadline: "/seasons/2026?sort=deadline&direction=desc",
       posted: "/seasons/2026?sort=posted&direction=desc",
@@ -272,15 +272,11 @@ describe("JobTable", () => {
       />,
     );
 
-    const controls = screen.getByRole("navigation", {
-      name: "Sort job openings by date",
-    });
-    expect(controls).toHaveClass("xl:hidden");
     expect(
-      within(controls).getByRole("link", {
-        name: "Deadline, currently ascending; sort descending",
+      screen.queryByRole("navigation", {
+        name: "Sort job openings by date",
       }),
-    ).toHaveAttribute("href", sortLinks.deadline);
+    ).not.toBeInTheDocument();
 
     const table = screen.getByRole("table", { name: "Job openings" });
     expect(within(table).getByRole("columnheader", { name: /Deadline/ })).toHaveAttribute(
