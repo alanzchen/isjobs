@@ -5,6 +5,7 @@ import {
   getPublishedJobBySlug,
   listCurrentSeasonPublishedJobs,
   listPublishedJobsPageForSeason,
+  listSeasonModeratorNames,
   listSeasons,
   listUniversityOptions,
   type JobFilters,
@@ -65,6 +66,14 @@ export async function getPublicSeasonBySlug(
   cacheLife(publicReferenceCacheLife);
   cacheTag(publicSeasonsCacheTag);
   return (await listSeasons()).find((season) => season.slug === slug);
+}
+
+export async function listPublicSeasonModeratorNames(slug: string): Promise<string[]> {
+  "use cache";
+  cacheLife(publicJobsCacheLife);
+  cacheTag(publicJobsCacheTag);
+  cacheTag(publicSeasonsCacheTag);
+  return listSeasonModeratorNames(slug);
 }
 
 export async function listPublicHomepageJobs(): Promise<PublicJobRecord[]> {

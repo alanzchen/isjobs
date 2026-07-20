@@ -103,6 +103,7 @@ vi.mock("@/lib/public-data", () => ({
     jobs: jobs.slice(0, 50),
     totalCount: 620,
   })),
+  listPublicSeasonModeratorNames: vi.fn(async () => []),
 }));
 
 const season: SeasonRecord = {
@@ -145,6 +146,7 @@ describe("SeasonPage", () => {
       jobs: jobs.slice(0, 50),
       totalCount: 620,
     });
+    vi.mocked(publicData.listPublicSeasonModeratorNames).mockResolvedValue([]);
     vi.mocked(publicData.listPublicJobsPageForSeason).mockClear();
   });
 
@@ -162,6 +164,55 @@ describe("SeasonPage", () => {
       "href",
       "/jobs/new",
     );
+  });
+
+  it("credits maintainers and season moderation contributors as moderators", async () => {
+    vi.mocked(publicData.getPublicSeasonBySlug).mockResolvedValue({
+      ...season,
+      maintainers: [
+        {
+          id: "maintainer_community",
+          seasonId: season.id,
+          name: "IS Jobs Community",
+          affiliation: "",
+          url: "https://example.test/community",
+          displayOrder: 1,
+          userId: null,
+        },
+        {
+          id: "maintainer_maya",
+          seasonId: season.id,
+          name: "Maya Chen",
+          affiliation: "Example University",
+          url: "",
+          displayOrder: 2,
+          userId: "user_maya",
+        },
+      ],
+    });
+    vi.mocked(publicData.listPublicSeasonModeratorNames).mockResolvedValue([
+      "Maya Chen",
+      "Zoe Patel",
+    ]);
+
+    render(
+      await SeasonPageContent({
+        params: Promise.resolve({ year: "2026" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const creditLine = document.querySelector("#maintainers");
+    expect(creditLine).toHaveTextContent(
+      "2026 Job Market moderated by IS Jobs Community, Maya Chen (Example University), Zoe Patel",
+    );
+    expect(creditLine).not.toHaveTextContent("maintained by");
+    expect(screen.getByRole("link", { name: "IS Jobs Community" })).toHaveAttribute(
+      "href",
+      "https://example.test/community",
+    );
+    expect(creditLine?.textContent?.match(/Maya Chen/g)).toHaveLength(1);
+    expect(publicData.listPublicSeasonModeratorNames).toHaveBeenCalledWith("2026");
   });
 
   it("dims only the current table within the shared results navigation boundary", async () => {
