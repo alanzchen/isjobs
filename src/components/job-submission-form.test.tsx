@@ -12,6 +12,13 @@ const universityOptions: UniversityOption[] = [{
   stateProvince: "Minnesota",
   country: "United States",
   region: "North America",
+}, {
+  id: "university_2",
+  name: "University of Oxford",
+  city: "Oxford",
+  stateProvince: "",
+  country: "United Kingdom",
+  region: "Europe",
 }];
 
 const errorState: JobSubmissionActionState = {
@@ -259,5 +266,52 @@ describe("JobSubmissionForm", () => {
     expect(university).toHaveAttribute("maxlength", "200");
     expect(university).toHaveAttribute("aria-describedby", "university-guidance");
     expect(container.querySelector("datalist")).not.toBeInTheDocument();
+  });
+
+  it("locks an inferred region until the university text changes", () => {
+    const { container } = render(<JobSubmissionForm universities={universityOptions} />);
+
+    const university = screen.getByRole("combobox", { name: /University/ });
+    const region = screen.getByRole("combobox", { name: "Region" });
+    expect(region).toHaveValue("North America");
+
+    fireEvent.focus(university);
+    fireEvent.pointerDown(screen.getByRole("option", { name: /University of Oxford/i }));
+
+    expect(university).toHaveValue("University of Oxford");
+    expect(region).toHaveValue("Europe");
+    expect(region).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Region locked" })).toHaveAttribute(
+      "aria-describedby",
+      screen.getByRole("tooltip").id,
+    );
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Set automatically from the university directory.",
+    );
+    expect(container.querySelector("input[type='hidden'][name='region']")).toHaveValue("Europe");
+    expect(new FormData(university.closest("form") ?? undefined).getAll("region")).toEqual(["Europe"]);
+
+    fireEvent.change(university, { target: { value: "N" } });
+    expect(region).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Region locked" })).not.toBeInTheDocument();
+    fireEvent.change(region, { target: { value: "Asia" } });
+
+    expect(region).toHaveValue("Asia");
+  });
+
+  it("ignores unsupported regions returned with university options", () => {
+    const invalidUniversity = {
+      ...universityOptions[1],
+      id: "university_invalid_region",
+      region: "Unknown",
+    } as unknown as UniversityOption;
+    render(<JobSubmissionForm universities={[invalidUniversity]} />);
+
+    fireEvent.focus(screen.getByRole("combobox", { name: /University/ }));
+    fireEvent.pointerDown(screen.getByRole("option", { name: /University of Oxford/i }));
+
+    expect(screen.getByRole("combobox", { name: "Region" })).toBeEnabled();
+    expect(screen.getByRole("combobox", { name: "Region" })).toHaveValue("North America");
+    expect(screen.queryByRole("button", { name: "Region locked" })).not.toBeInTheDocument();
   });
 });
