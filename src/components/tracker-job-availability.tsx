@@ -1,7 +1,7 @@
 import { CircleAlert } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import type { JobStatus } from "@/lib/domain-values";
+import type { JobStatus } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 type JobAvailabilityCopy = {
