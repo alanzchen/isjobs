@@ -150,9 +150,6 @@ export async function SeasonPageContent({
             maintainers={season.maintainers}
             moderatorNames={moderatorNames}
           />
-          {season.description ? (
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{season.description}</p>
-          ) : null}
           {archiveNote ? (
             <p className="mt-2 max-w-3xl text-xs leading-5 text-muted-foreground">{archiveNote}</p>
           ) : null}
@@ -252,17 +249,20 @@ function ModeratorLine({
   maintainers: Array<{ name: string; affiliation: string; url: string }>;
   moderatorNames: string[];
 }) {
+  const visibleMaintainers = maintainers.filter((maintainer) => (
+    isVisibleModeratorName(maintainer.name)
+  ));
   const maintainerNames = new Set(
-    maintainers.map((maintainer) => normalizeModeratorName(maintainer.name)),
+    visibleMaintainers.map((maintainer) => normalizeModeratorName(maintainer.name)),
   );
   const additionalModeratorNames: string[] = [];
   for (const name of moderatorNames) {
     const normalizedName = normalizeModeratorName(name);
-    if (!normalizedName || maintainerNames.has(normalizedName)) continue;
+    if (!isVisibleModeratorName(name) || maintainerNames.has(normalizedName)) continue;
     maintainerNames.add(normalizedName);
     additionalModeratorNames.push(name.trim());
   }
-  const hasCredits = maintainers.length > 0 || additionalModeratorNames.length > 0;
+  const hasCredits = visibleMaintainers.length > 0 || additionalModeratorNames.length > 0;
 
   return (
     <p id="maintainers" className="scroll-mt-20 mt-2 text-xs text-muted-foreground">
@@ -271,7 +271,7 @@ function ModeratorLine({
       ) : (
         <>
           {seasonName} moderated by{" "}
-          {maintainers.map((maintainer, index) => (
+          {visibleMaintainers.map((maintainer, index) => (
             <span key={`maintainer:${maintainer.name}:${index}`}>
               {index > 0 ? ", " : null}
               {maintainer.url ? (
@@ -286,7 +286,7 @@ function ModeratorLine({
           ))}
           {additionalModeratorNames.map((name, index) => (
             <span key={`moderator:${name}`}>
-              {maintainers.length > 0 || index > 0 ? ", " : null}
+              {visibleMaintainers.length > 0 || index > 0 ? ", " : null}
               {name}
             </span>
           ))}
@@ -298,4 +298,9 @@ function ModeratorLine({
 
 function normalizeModeratorName(name: string): string {
   return name.trim().toLocaleLowerCase("en-US");
+}
+
+function isVisibleModeratorName(name: string): boolean {
+  const normalizedName = normalizeModeratorName(name);
+  return Boolean(normalizedName) && normalizedName !== "is jobs community";
 }

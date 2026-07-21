@@ -166,9 +166,10 @@ describe("SeasonPage", () => {
     );
   });
 
-  it("credits maintainers and season moderation contributors as moderators", async () => {
+  it("shows named moderators without the generic community credit or season description", async () => {
     vi.mocked(publicData.getPublicSeasonBySlug).mockResolvedValue({
       ...season,
+      description: "Current Information Systems academic job market season.",
       maintainers: [
         {
           id: "maintainer_community",
@@ -191,6 +192,7 @@ describe("SeasonPage", () => {
       ],
     });
     vi.mocked(publicData.listPublicSeasonModeratorNames).mockResolvedValue([
+      " IS JOBS COMMUNITY ",
       "Maya Chen",
       "Zoe Patel",
     ]);
@@ -204,13 +206,11 @@ describe("SeasonPage", () => {
 
     const creditLine = document.querySelector("#maintainers");
     expect(creditLine).toHaveTextContent(
-      "2026 Job Market moderated by IS Jobs Community, Maya Chen (Example University), Zoe Patel",
+      "2026 Job Market moderated by Maya Chen (Example University), Zoe Patel",
     );
     expect(creditLine).not.toHaveTextContent("maintained by");
-    expect(screen.getByRole("link", { name: "IS Jobs Community" })).toHaveAttribute(
-      "href",
-      "https://example.test/community",
-    );
+    expect(creditLine).not.toHaveTextContent("IS Jobs Community");
+    expect(screen.queryByText("Current Information Systems academic job market season.")).not.toBeInTheDocument();
     expect(creditLine?.textContent?.match(/Maya Chen/g)).toHaveLength(1);
     expect(publicData.listPublicSeasonModeratorNames).toHaveBeenCalledWith("2026");
   });
