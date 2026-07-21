@@ -130,6 +130,15 @@ export type PublishedJobsPage = { jobs: PublicJobRecord[]; totalCount: number };
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
 type ModerationAction = "approve" | "archive" | "reject" | "reopen" | "republish";
 
+const seasonModeratorCreditActions = [
+  "job.approved",
+  "job.archived",
+  "job.rejected",
+  "job.reopened",
+  "job.republished",
+  "job.updated",
+] as const;
+
 function jobOrderByFragment(sql: SqlExecutor, sort: JobSort) {
   switch (`${sort.key}:${sort.direction}`) {
     case "deadline:asc":
@@ -192,6 +201,50 @@ export async function getSeasonBySlug(slug: string): Promise<SeasonRecord | unde
   }
   const seasons = await listSeasons();
   return seasons.find((season) => season.slug === slug);
+}
+
+// Keep this season-page-only query off the shared season collection. Its two
+// branches use the season-moderator primary key and the existing season-job and
+// audit-entity indexes, then collapse duplicate credits once at the end.
+export async function listSeasonModeratorNames(slug: string): Promise<string[]> {
+  if (!isSeasonSlug(slug)) {
+    return [];
+  }
+  if (shouldUseSampleData()) {
+    return [];
+  }
+
+  const rows = await getSql()`
+    with selected_season as materialized (
+      select seasons.id
+      from seasons
+      where seasons.slug = ${slug}
+    ),
+    credited_moderators as (
+      select users.id, btrim(users.name) as name
+      from season_moderators
+      join selected_season on selected_season.id = season_moderators.season_id
+      join users on users.id = season_moderators.user_id
+
+      union all
+
+      select actor.id, btrim(actor.name) as name
+      from selected_season
+      join jobs on jobs.season_id = selected_season.id
+      join audit_log
+        on audit_log.entity_type = 'job'
+        and audit_log.entity_id = jobs.id
+      join users as actor on actor.id = audit_log.actor_id
+      where actor.role = 'moderator'
+        and audit_log.action = any(${[...seasonModeratorCreditActions]}::text[])
+    )
+    select credited_moderators.name
+    from credited_moderators
+    where credited_moderators.name <> ''
+    group by credited_moderators.name
+    order by lower(credited_moderators.name), credited_moderators.name
+  `;
+  return rows.map((row) => String(row.name));
 }
 
 export async function getCurrentSeason(date = new Date()): Promise<SeasonRecord | undefined> {

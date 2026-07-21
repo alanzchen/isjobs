@@ -110,6 +110,35 @@ describe("DocsPage", () => {
     );
   });
 
+  it("documents moderator scope, workflows, credits, and privacy boundaries", () => {
+    render(<DocsPage />);
+
+    const navigation = screen.getByRole("navigation", { name: "What do you need help with?" });
+    expect(within(navigation).getByRole("link", { name: "Moderators" })).toHaveAttribute(
+      "href",
+      "#moderators",
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Moderate public listings" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Season moderator")).toBeInTheDocument();
+    expect(screen.getByText("Global moderator or administrator")).toBeInTheDocument();
+    expect(screen.getByText(/only for seasons assigned to their account/i)).toBeInTheDocument();
+    expect(screen.getByText(/manage listings across every season/i)).toBeInTheDocument();
+    expect(screen.getByText(/authority for the destination season/i)).toBeInTheDocument();
+    expect(screen.getByText(/archives the record instead of deleting it/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/global moderators after they record a moderation action/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/does not reveal account information, private trackers, or saved searches/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open job moderation/i })).toHaveAttribute(
+      "href",
+      "/moderation/jobs",
+    );
+  });
+
   it("discloses privacy choices, owner access, and security limits", () => {
     render(<DocsPage />);
 

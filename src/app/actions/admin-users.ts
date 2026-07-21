@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 
 import {
   adminSeasonGrantSchema,
@@ -18,6 +18,7 @@ import {
   setUserSuspensionByAdmin,
   updateUserByAdmin,
 } from "@/lib/db/queries";
+import { publicSeasonsCacheTag } from "@/lib/public-cache-tags";
 
 export async function updateAdminUserAction(
   _previousState: AdminUserActionState,
@@ -46,6 +47,7 @@ export async function updateAdminUserAction(
 
   return runAdminUserMutation(parsed.data.targetUserId, "Account updated.", async (actorId) => {
     await updateUserByAdmin({ actorId, ...parsed.data });
+    updateTag(publicSeasonsCacheTag);
   });
 }
 
@@ -120,6 +122,7 @@ async function setSeasonGrant(
     granted ? "Season moderator access granted." : "Season moderator access revoked.",
     async (actorId) => {
       await setSeasonModeratorGrantByAdmin({ actorId, granted, ...parsed.data });
+      updateTag(publicSeasonsCacheTag);
     },
   );
 }

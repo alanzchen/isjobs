@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   hasDatabaseUrl: vi.fn(() => true),
   listCurrentSeasonPublishedJobs: vi.fn(),
   listPublishedJobsPageForSeason: vi.fn(),
+  listSeasonModeratorNames: vi.fn(),
   listSeasons: vi.fn(),
   listUniversityOptions: vi.fn(),
 }));
@@ -28,6 +29,7 @@ vi.mock("@/lib/db/queries", () => ({
   getPublishedJobBySlug: mocks.getPublishedJobBySlug,
   listCurrentSeasonPublishedJobs: mocks.listCurrentSeasonPublishedJobs,
   listPublishedJobsPageForSeason: mocks.listPublishedJobsPageForSeason,
+  listSeasonModeratorNames: mocks.listSeasonModeratorNames,
   listSeasons: mocks.listSeasons,
   listUniversityOptions: mocks.listUniversityOptions,
 }));
@@ -54,6 +56,7 @@ describe("public data cache", () => {
     mocks.listSeasons.mockResolvedValue(seasons);
     mocks.listCurrentSeasonPublishedJobs.mockResolvedValue([]);
     mocks.listPublishedJobsPageForSeason.mockResolvedValue({ jobs: [], totalCount: 0 });
+    mocks.listSeasonModeratorNames.mockResolvedValue([]);
     mocks.listUniversityOptions.mockResolvedValue([]);
   });
 
@@ -102,6 +105,22 @@ describe("public data cache", () => {
       seasons[0],
     );
     expect(mocks.listSeasons).toHaveBeenCalledTimes(1);
+  });
+
+  it("caches moderator credits against both job activity and season reference changes", async () => {
+    const {
+      listPublicSeasonModeratorNames,
+      publicJobsCacheTag,
+      publicSeasonsCacheTag,
+    } = await import("@/lib/public-data");
+    mocks.listSeasonModeratorNames.mockResolvedValue(["Maya Chen"]);
+
+    await expect(listPublicSeasonModeratorNames("2026")).resolves.toEqual(["Maya Chen"]);
+
+    expect(mocks.cacheLife).toHaveBeenCalledWith({ stale: 60, revalidate: 60, expire: 300 });
+    expect(mocks.cacheTag).toHaveBeenCalledWith(publicJobsCacheTag);
+    expect(mocks.cacheTag).toHaveBeenCalledWith(publicSeasonsCacheTag);
+    expect(mocks.listSeasonModeratorNames).toHaveBeenCalledWith("2026");
   });
 
   it("caches only the common unfiltered first jobs page", async () => {

@@ -108,6 +108,39 @@ describe("db queries", () => {
     expect(db.calls).toHaveLength(0);
   });
 
+  it("lists season moderators and global moderators with season activity in one query", async () => {
+    db.rowQueue = [[{ name: "Maya Chen" }, { name: "Zoe Patel" }]];
+    const { listSeasonModeratorNames } = await import("@/lib/db/queries");
+
+    await expect(listSeasonModeratorNames("2026")).resolves.toEqual([
+      "Maya Chen",
+      "Zoe Patel",
+    ]);
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("from season_moderators");
+    expect(db.calls[0].query).toContain("actor.role = 'moderator'");
+    expect(db.calls[0].query).toContain("join jobs");
+    expect(db.calls[0].query).toContain("join audit_log");
+    expect(db.calls[0].query).toContain("audit_log.action = any");
+    expect(db.calls[0].values).toContain("2026");
+    expect(db.calls[0].values).toContainEqual(expect.arrayContaining([
+      "job.approved",
+      "job.archived",
+      "job.rejected",
+      "job.reopened",
+      "job.republished",
+      "job.updated",
+    ]));
+  });
+
+  it("rejects a noncanonical season moderator lookup before reading storage", async () => {
+    const { listSeasonModeratorNames } = await import("@/lib/db/queries");
+
+    await expect(listSeasonModeratorNames("2026-27")).resolves.toEqual([]);
+    expect(db.calls).toHaveLength(0);
+  });
+
   it("derives season display names from the canonical slug", async () => {
     db.rowQueue = [
       [

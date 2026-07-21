@@ -1,4 +1,4 @@
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,8 +13,9 @@ import {
   setUserSuspensionByAdmin,
   updateUserByAdmin,
 } from "@/lib/db/queries";
+import { publicSeasonsCacheTag } from "@/lib/public-cache-tags";
 
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireAdmin: vi.fn() }));
 vi.mock("@/lib/db/queries", () => ({
   revokeUserSessionsByAdmin: vi.fn(),
@@ -74,6 +75,7 @@ describe("admin user actions", () => {
     });
     expect(revalidatePath).toHaveBeenCalledWith("/admin/users");
     expect(revalidatePath).toHaveBeenCalledWith(`/admin/users/${targetUserId}`);
+    expect(updateTag).toHaveBeenCalledWith(publicSeasonsCacheTag);
   });
 
   it("returns stale-update guidance without leaking internal details", async () => {
@@ -108,6 +110,7 @@ describe("admin user actions", () => {
       seasonId,
       granted: true,
     });
+    expect(updateTag).toHaveBeenCalledWith(publicSeasonsCacheTag);
   });
 
   it("hides unexpected persistence errors behind a correlation reference", async () => {
