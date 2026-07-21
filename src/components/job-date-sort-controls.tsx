@@ -68,31 +68,57 @@ export function JobDateTableHead({
   className?: string;
 }) {
   const active = sort.key === field;
-  const nextSort = nextJobSort(sort, field);
-  const content = (
-    <>
-      <span>{label}</span>
-      {href || active ? <SortIcon active={active} direction={sort.direction} /> : null}
-    </>
-  );
 
   return (
     <TableHead
       aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
       className={cn("whitespace-nowrap", className)}
     >
-      {href ? (
-        <JobResultsLink
-          href={href}
-          aria-label={sortLinkLabel(accessibleLabel, sort, nextSort, active)}
-          className="inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {content}
-        </JobResultsLink>
-      ) : (
-        <span className="inline-flex items-center gap-1">{content}</span>
-      )}
+      <JobDateTableHeadContent
+        field={field}
+        label={label}
+        accessibleLabel={accessibleLabel}
+        sort={sort}
+        href={href}
+      />
     </TableHead>
+  );
+}
+
+export function JobDateTableHeadContent({
+  field,
+  label,
+  accessibleLabel = label,
+  sort,
+  href,
+}: {
+  field: JobSortKey;
+  label: string;
+  accessibleLabel?: string;
+  sort: JobSort;
+  href?: string;
+}) {
+  const active = sort.key === field;
+  const nextSort = nextJobSort(sort, field);
+  const content = (
+    <>
+      <span className="min-w-0 truncate">{label}</span>
+      {href || active ? <SortIcon active={active} direction={sort.direction} /> : null}
+    </>
+  );
+
+  return href ? (
+    <JobResultsLink
+      href={href}
+      aria-label={sortLinkLabel(accessibleLabel, sort, nextSort, active)}
+      className="inline-flex min-h-9 min-w-0 max-w-full items-center gap-1 overflow-hidden rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {content}
+    </JobResultsLink>
+  ) : (
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1 overflow-hidden">
+      {content}
+    </span>
   );
 }
 

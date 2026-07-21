@@ -1,8 +1,69 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode, type ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { JobTable } from "@/components/job-table";
+import { JOB_TABLE_COLUMN_PREFERENCES_KEY } from "@/components/job-table-grid";
 import type { JobRecord, PublicUser } from "@/lib/db/types";
+
+type DndKitEvent = {
+  canceled?: boolean;
+  operation: {
+    source?: { id: string; index?: number; initialIndex?: number };
+    target?: { id: string };
+  };
+};
+
+const dndKit = vi.hoisted(() => ({
+  onDragStart: null as ((event: DndKitEvent) => void) | null,
+  onDragEnd: null as ((event: DndKitEvent) => void) | null,
+  sortablePlugins: [] as unknown[][],
+}));
+
+vi.mock("@dnd-kit/dom", () => {
+  class Feedback {
+    static configure(options: { feedback: string }) {
+      return { plugin: Feedback, options };
+    }
+  }
+  return { Feedback };
+});
+
+vi.mock("@dnd-kit/dom/sortable", () => ({
+  SortableKeyboardPlugin: class SortableKeyboardPlugin {},
+}));
+
+vi.mock("@dnd-kit/react", () => ({
+  DragDropProvider: ({
+    children,
+    onDragStart,
+    onDragEnd,
+  }: {
+    children: ReactNode;
+    onDragStart?: (event: DndKitEvent) => void;
+    onDragEnd?: (event: DndKitEvent) => void;
+  }) => {
+    dndKit.onDragStart = onDragStart ?? null;
+    dndKit.onDragEnd = onDragEnd ?? null;
+    return <>{children}</>;
+  },
+}));
+
+vi.mock("@dnd-kit/react/sortable", () => ({
+  isSortable: (source: { index?: number; initialIndex?: number } | null | undefined) =>
+    typeof source?.index === "number" && typeof source.initialIndex === "number",
+  useSortable: ({ plugins }: { plugins?: unknown[] }) => {
+    if (plugins) {
+      dndKit.sortablePlugins.push(plugins);
+    }
+    return {
+      handleRef: vi.fn(),
+      isDragSource: false,
+      isDropTarget: false,
+      ref: vi.fn(),
+    };
+  },
+}));
 
 vi.mock("@/app/actions/applications", () => ({
   trackPublicJobFromListingAction: vi.fn(),
@@ -75,6 +136,13 @@ const jobs: JobRecord[] = [
 ];
 
 describe("JobTable", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    dndKit.onDragStart = null;
+    dndKit.onDragEnd = null;
+    dndKit.sortablePlugins = [];
+  });
+
   it("renders each job once in a horizontally scrollable table", () => {
     render(
       <JobTable
@@ -179,6 +247,320 @@ describe("JobTable", () => {
     expect(screen.getByRole("columnheader", { name: "Position" })).toHaveClass("min-w-48");
     expect(screen.getByRole("columnheader", { name: "Institution" })).toHaveClass("max-w-72");
     expect(screen.getByRole("columnheader", { name: "Contributor" })).toHaveClass("max-w-48");
+    expect(screen.getByRole("columnheader", { name: "Deadline" }).firstElementChild).toHaveClass(
+      "pr-4",
+    );
+    expect(screen.getByRole("separator", { name: "Resize Deadline column" })).toHaveClass(
+      "justify-end",
+    );
+    expect(
+      screen.queryByText("Drag column grips to reorder. Drag dividers to resize."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset columns" })).not.toBeInTheDocument();
+
+    const sortablePlugins = dndKit.sortablePlugins[0] ?? [];
+    expect(sortablePlugins.map(getDndPluginName)).toContain("SortableKeyboardPlugin");
+    expect(sortablePlugins.map(getDndPluginName)).not.toContain("OptimisticSortingPlugin");
+    expect(sortablePlugins).toContainEqual(
+      expect.objectContaining({ options: { feedback: "clone" } }),
+    );
+  });
+
+  it("resizes columns with pointer and keyboard controls and saves the widths", async () => {
+    render(<JobTable jobs={jobs} />);
+
+    const table = screen.getByTestId("job-list");
+    const resizePosition = screen.getByRole("separator", {
+      name: "Resize Position column",
+    });
+    expect(resizePosition).toHaveAttribute("aria-valuenow", "210");
+    expect(resizePosition).toHaveAttribute("aria-valuemin", "192");
+    expect(resizePosition).toHaveAttribute("aria-valuemax", "520");
+
+    fireEvent.pointerDown(resizePosition, { button: 0, clientX: 200, pointerId: 1 });
+    fireEvent.pointerMove(resizePosition, { clientX: 260, pointerId: 1 });
+
+    expect(table).toHaveClass("table-fixed");
+    expect(table).not.toHaveClass("table-auto");
+    expect(table.querySelector('col[data-column-id="position"]')).toHaveStyle({ width: "270px" });
+    expect(resizePosition).toHaveAttribute("aria-valuenow", "270");
+    expect(screen.getByRole("button", { name: "Reset columns" })).toBeInTheDocument();
+
+    fireEvent.pointerUp(resizePosition, { clientX: 260, pointerId: 1 });
+    fireEvent.pointerMove(resizePosition, { clientX: 320, pointerId: 1 });
+    expect(table.querySelector('col[data-column-id="position"]')).toHaveStyle({ width: "270px" });
+
+    fireEvent.keyDown(resizePosition, { key: "ArrowLeft", shiftKey: true });
+    expect(table.querySelector('col[data-column-id="position"]')).toHaveStyle({ width: "238px" });
+    fireEvent.keyDown(resizePosition, { key: "Home" });
+    expect(table.querySelector('col[data-column-id="position"]')).toHaveStyle({ width: "192px" });
+    fireEvent.keyDown(resizePosition, { key: "ArrowLeft" });
+    expect(table.querySelector('col[data-column-id="position"]')).toHaveStyle({ width: "192px" });
+    fireEvent.keyDown(resizePosition, { key: "End" });
+    expect(table.querySelector('col[data-column-id="position"]')).toHaveStyle({ width: "520px" });
+    fireEvent.keyDown(resizePosition, { key: "Home" });
+
+    await waitFor(() => {
+      const preferences = JSON.parse(
+        window.localStorage.getItem(JOB_TABLE_COLUMN_PREFERENCES_KEY) ?? "{}",
+      ) as { widths?: { position?: number } };
+      expect(preferences.widths?.position).toBe(192);
+    });
+    expect(screen.getByText("Position column width set to 192 pixels.")).toBeInTheDocument();
+  });
+
+  it("preserves an in-progress resize when equivalent column props are recreated", async () => {
+    const { rerender } = render(<JobTable jobs={jobs} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const resizePosition = screen.getByRole("separator", {
+      name: "Resize Position column",
+    });
+
+    fireEvent.pointerDown(resizePosition, { button: 0, clientX: 200, pointerId: 1 });
+    fireEvent.pointerMove(resizePosition, { clientX: 260, pointerId: 1 });
+    expect(
+      screen.getByTestId("job-list").querySelector('col[data-column-id="position"]'),
+    ).toHaveStyle({ width: "270px" });
+
+    rerender(<JobTable jobs={[...jobs]} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(
+      screen.getByTestId("job-list").querySelector('col[data-column-id="position"]'),
+    ).toHaveStyle({ width: "270px" });
+    fireEvent.pointerUp(
+      screen.getByRole("separator", { name: "Resize Position column" }),
+      { clientX: 260, pointerId: 1 },
+    );
+  });
+
+  it("reorders every row with drag and keyboard controls while preserving date sorting", async () => {
+    render(
+      <JobTable
+        jobs={jobs}
+        sort={{ key: "deadline", direction: "asc" }}
+        sortLinks={{
+          deadline: "/seasons/2026?sort=deadline&direction=desc",
+          posted: "/seasons/2026?sort=posted&direction=desc",
+          added: "/seasons/2026?sort=added&direction=desc",
+        }}
+      />,
+    );
+
+    act(() => {
+      dndKit.onDragEnd?.({
+        canceled: true,
+        operation: {
+          source: { id: "position", initialIndex: 0, index: 2 },
+          target: { id: "position" },
+        },
+      });
+    });
+    expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 3)).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+    ]);
+
+    act(() => {
+      dndKit.onDragStart?.({ operation: { source: { id: "deadline" } } });
+    });
+    expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 3)).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+    ]);
+
+    act(() => {
+      dndKit.onDragEnd?.({
+        operation: {
+          source: { id: "deadline", initialIndex: 4, index: 4 },
+          target: { id: "institution" },
+        },
+      });
+    });
+
+    const table = screen.getByTestId("job-list");
+    expect(getColumnLabels(table).slice(0, 4)).toEqual([
+      "Position",
+      "Deadline",
+      "Institution",
+      "Region",
+    ]);
+    const firstRowCells = within(screen.getByTestId("job-row-job_1")).getAllByRole("cell");
+    expect(firstRowCells[0]).toHaveTextContent("Assistant Professor in Information Systems");
+    expect(firstRowCells[1]).toHaveTextContent("Oct 1, 2026");
+    expect(firstRowCells[2]).toHaveTextContent("University of Minnesota");
+    const deadlineHeader = screen.getByRole("columnheader", { name: "Deadline" });
+    expect(deadlineHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(within(deadlineHeader).getByRole("link", { name: /Deadline/ })).toHaveAttribute(
+      "href",
+      "/seasons/2026?sort=deadline&direction=desc",
+    );
+
+    fireEvent.keyDown(screen.getByRole("button", { name: /Move Position column/ }), {
+      key: "ArrowRight",
+    });
+    expect(getColumnLabels(table).slice(0, 3)).toEqual([
+      "Deadline",
+      "Position",
+      "Institution",
+    ]);
+    expect(
+      within(screen.getByTestId("job-row-job_1")).getAllByRole("cell")[0],
+    ).toHaveTextContent("Oct 1, 2026");
+    expect(screen.getByText("Moved Position column to position 2 of 9.")).toBeInTheDocument();
+
+    await waitFor(() => {
+      const preferences = JSON.parse(
+        window.localStorage.getItem(JOB_TABLE_COLUMN_PREFERENCES_KEY) ?? "{}",
+      ) as { order?: string[] };
+      expect(preferences.order?.slice(0, 3)).toEqual(["deadline", "position", "institution"]);
+    });
+  });
+
+  it("restores saved column preferences and resets to the content-aware layout", async () => {
+    window.localStorage.setItem(
+      JOB_TABLE_COLUMN_PREFERENCES_KEY,
+      JSON.stringify({
+        version: 1,
+        order: [
+          "contributor",
+          "position",
+          "institution",
+          "region",
+          "track",
+          "deadline",
+          "posted",
+          "added",
+          "actions",
+        ],
+        widths: { contributor: 180, position: 260 },
+      }),
+    );
+
+    render(<JobTable jobs={jobs} />);
+
+    const table = screen.getByTestId("job-list");
+    await waitFor(() => {
+      expect(getColumnLabels(table)[0]).toBe("Contributor");
+    });
+    expect(table).toHaveClass("table-fixed");
+    expect(table.querySelector('col[data-column-id="contributor"]')).toHaveStyle({ width: "180px" });
+    expect(table.querySelector('col[data-column-id="position"]')).toHaveStyle({ width: "260px" });
+    expect(within(screen.getByTestId("job-row-job_1")).getAllByRole("cell")[0]).toHaveTextContent(
+      "Ada Lovelace",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset columns" }));
+    expect(getColumnLabels(table).slice(0, 3)).toEqual(["Position", "Institution", "Region"]);
+    expect(table).toHaveClass("table-auto");
+    expect(table.querySelector("colgroup")).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(JOB_TABLE_COLUMN_PREFERENCES_KEY)).toBeNull();
+  });
+
+  it("loads saved column preferences in React Strict Mode", async () => {
+    window.localStorage.setItem(
+      JOB_TABLE_COLUMN_PREFERENCES_KEY,
+      JSON.stringify({
+        version: 1,
+        order: [
+          "contributor",
+          "position",
+          "institution",
+          "region",
+          "track",
+          "deadline",
+          "posted",
+          "added",
+          "actions",
+        ],
+        widths: { contributor: 180 },
+      }),
+    );
+
+    render(
+      <StrictMode>
+        <JobTable jobs={jobs} />
+      </StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(getColumnLabels(screen.getByTestId("job-list"))[0]).toBe("Contributor");
+    });
+    expect(
+      screen.getByTestId("job-list").querySelector('col[data-column-id="contributor"]'),
+    ).toHaveStyle({ width: "180px" });
+  });
+
+  it("normalizes saved order across the optional Tracker and Actions column", async () => {
+    window.localStorage.setItem(
+      JOB_TABLE_COLUMN_PREFERENCES_KEY,
+      JSON.stringify({
+        version: 1,
+        order: [
+          "actions",
+          "position",
+          "unknown-column",
+          "position",
+          "institution",
+          "region",
+          "track",
+          "deadline",
+          "posted",
+          "added",
+          "contributor",
+        ],
+        widths: null,
+      }),
+    );
+
+    const { rerender } = render(<JobTable jobs={jobs} showTrackerAction={false} />);
+    await waitFor(() => {
+      expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
+        "Position",
+        "Institution",
+      ]);
+    });
+    expect(screen.queryByRole("columnheader", { name: "Tracker" })).not.toBeInTheDocument();
+
+    rerender(<JobTable jobs={jobs} />);
+    await waitFor(() => {
+      expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
+        "Tracker",
+        "Position",
+      ]);
+    });
+    expect(within(screen.getByTestId("job-row-job_1")).getAllByRole("cell")[0]).toHaveTextContent(
+      "Sign in to track",
+    );
+  });
+
+  it("falls back safely when saved column preferences are malformed or stale", async () => {
+    window.localStorage.setItem(
+      JOB_TABLE_COLUMN_PREFERENCES_KEY,
+      JSON.stringify({
+        version: 99,
+        order: ["actions", "position"],
+        widths: { position: "very wide" },
+      }),
+    );
+
+    render(<JobTable jobs={jobs} />);
+
+    await waitFor(() => {
+      expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 3)).toEqual([
+        "Position",
+        "Institution",
+        "Region",
+      ]);
+    });
+    expect(screen.getByTestId("job-list")).toHaveClass("table-auto");
+    expect(screen.queryByRole("button", { name: "Reset columns" })).not.toBeInTheDocument();
   });
 
   it("links editable public jobs to the role-appropriate editor", () => {
@@ -332,4 +714,15 @@ function getColumnLabels(table: HTMLElement): string[] {
   return Array.from(table.querySelectorAll("thead th"), (header) =>
     header.textContent?.trim() ?? "",
   );
+}
+
+function getDndPluginName(plugin: unknown): string | undefined {
+  if (typeof plugin === "function") {
+    return plugin.name;
+  }
+  if (plugin && typeof plugin === "object" && "plugin" in plugin) {
+    const configuredPlugin = (plugin as { plugin?: unknown }).plugin;
+    return typeof configuredPlugin === "function" ? configuredPlugin.name : undefined;
+  }
+  return undefined;
 }
