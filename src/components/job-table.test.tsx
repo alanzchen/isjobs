@@ -17,6 +17,20 @@ type DndKitEvent = {
 const dndKit = vi.hoisted(() => ({
   onDragStart: null as ((event: DndKitEvent) => void) | null,
   onDragEnd: null as ((event: DndKitEvent) => void) | null,
+  sortablePlugins: [] as unknown[][],
+}));
+
+vi.mock("@dnd-kit/dom", () => {
+  class Feedback {
+    static configure(options: { feedback: string }) {
+      return { plugin: Feedback, options };
+    }
+  }
+  return { Feedback };
+});
+
+vi.mock("@dnd-kit/dom/sortable", () => ({
+  SortableKeyboardPlugin: class SortableKeyboardPlugin {},
 }));
 
 vi.mock("@dnd-kit/react", () => ({
@@ -38,12 +52,17 @@ vi.mock("@dnd-kit/react", () => ({
 vi.mock("@dnd-kit/react/sortable", () => ({
   isSortable: (source: { index?: number; initialIndex?: number } | null | undefined) =>
     typeof source?.index === "number" && typeof source.initialIndex === "number",
-  useSortable: () => ({
-    handleRef: vi.fn(),
-    isDragSource: false,
-    isDropTarget: false,
-    ref: vi.fn(),
-  }),
+  useSortable: ({ plugins }: { plugins?: unknown[] }) => {
+    if (plugins) {
+      dndKit.sortablePlugins.push(plugins);
+    }
+    return {
+      handleRef: vi.fn(),
+      isDragSource: false,
+      isDropTarget: false,
+      ref: vi.fn(),
+    };
+  },
 }));
 
 vi.mock("@/app/actions/applications", () => ({
@@ -121,6 +140,7 @@ describe("JobTable", () => {
     window.localStorage.clear();
     dndKit.onDragStart = null;
     dndKit.onDragEnd = null;
+    dndKit.sortablePlugins = [];
   });
 
   it("renders each job once in a horizontally scrollable table", () => {
@@ -233,6 +253,17 @@ describe("JobTable", () => {
     expect(screen.getByRole("separator", { name: "Resize Deadline column" })).toHaveClass(
       "justify-end",
     );
+    expect(
+      screen.queryByText("Drag column grips to reorder. Drag dividers to resize."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset columns" })).not.toBeInTheDocument();
+
+    const sortablePlugins = dndKit.sortablePlugins[0] ?? [];
+    expect(sortablePlugins.map(getDndPluginName)).toContain("SortableKeyboardPlugin");
+    expect(sortablePlugins.map(getDndPluginName)).not.toContain("OptimisticSortingPlugin");
+    expect(sortablePlugins).toContainEqual(
+      expect.objectContaining({ options: { feedback: "clone" } }),
+    );
   });
 
   it("resizes columns with pointer and keyboard controls and saves the widths", async () => {
@@ -253,6 +284,7 @@ describe("JobTable", () => {
     expect(table).not.toHaveClass("table-auto");
     expect(table.querySelector('col[data-column-id="position"]')).toHaveStyle({ width: "270px" });
     expect(resizePosition).toHaveAttribute("aria-valuenow", "270");
+    expect(screen.getByRole("button", { name: "Reset columns" })).toBeInTheDocument();
 
     fireEvent.pointerUp(resizePosition, { clientX: 260, pointerId: 1 });
     fireEvent.pointerMove(resizePosition, { clientX: 320, pointerId: 1 });
@@ -336,10 +368,18 @@ describe("JobTable", () => {
 
     act(() => {
       dndKit.onDragStart?.({ operation: { source: { id: "deadline" } } });
+    });
+    expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 3)).toEqual([
+      "Position",
+      "Institution",
+      "Region",
+    ]);
+
+    act(() => {
       dndKit.onDragEnd?.({
         operation: {
-          source: { id: "deadline", initialIndex: 4, index: 1 },
-          target: { id: "deadline" },
+          source: { id: "deadline", initialIndex: 4, index: 4 },
+          target: { id: "institution" },
         },
       });
     });
@@ -674,4 +714,15 @@ function getColumnLabels(table: HTMLElement): string[] {
   return Array.from(table.querySelectorAll("thead th"), (header) =>
     header.textContent?.trim() ?? "",
   );
+}
+
+function getDndPluginName(plugin: unknown): string | undefined {
+  if (typeof plugin === "function") {
+    return plugin.name;
+  }
+  if (plugin && typeof plugin === "object" && "plugin" in plugin) {
+    const configuredPlugin = (plugin as { plugin?: unknown }).plugin;
+    return typeof configuredPlugin === "function" ? configuredPlugin.name : undefined;
+  }
+  return undefined;
 }

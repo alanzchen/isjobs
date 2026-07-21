@@ -1,5 +1,7 @@
 "use client";
 
+import { Feedback } from "@dnd-kit/dom";
+import { SortableKeyboardPlugin } from "@dnd-kit/dom/sortable";
 import {
   DragDropProvider,
   type DragEndEvent,
@@ -68,6 +70,10 @@ type StoredColumnPreferences = {
 };
 
 const COLUMN_DND_GROUP = "job-table-columns";
+const COLUMN_SORTABLE_PLUGINS = [
+  SortableKeyboardPlugin,
+  Feedback.configure({ feedback: "clone" }),
+];
 const RESIZE_STEP = 8;
 export const JOB_TABLE_COLUMN_PREFERENCES_KEY = "isjobs:job-table-columns:v1";
 
@@ -279,19 +285,26 @@ export function JobTableGrid({
 
   function handleDragEnd(event: DragEndEvent) {
     const source = event.operation.source;
+    const target = event.operation.target;
     setActiveColumnId(null);
 
     if (event.canceled) {
       return;
     }
-    if (!source || !isSortable(source)) {
+    if (!source || !target || !isSortable(source)) {
       return;
     }
     const sourceId = toJobTableColumnId(source.id, defaultOrder);
-    if (sourceId) {
+    const targetId = toJobTableColumnId(target.id, defaultOrder);
+    if (sourceId && targetId) {
+      const currentOrder = normalizeJobTableColumnOrder(columnOrderRef.current, defaultOrder);
+      const targetIndex = currentOrder.indexOf(targetId);
+      if (targetIndex < 0) {
+        return;
+      }
       // dnd-kit's Accessibility plugin announces drag completion. Avoid a
       // second live-region message for the same pointer or keyboard drop.
-      moveColumn(sourceId, source.index, false);
+      moveColumn(sourceId, targetIndex, false);
     }
   }
 
@@ -385,15 +398,6 @@ export function JobTableGrid({
 
   return (
     <div className="overflow-hidden rounded-md border bg-card">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b bg-muted/25 px-3 py-1.5 text-xs text-muted-foreground">
-        <p>Drag column grips to reorder. Drag dividers to resize.</p>
-        {hasCustomization ? (
-          <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={resetColumns}>
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset columns
-          </Button>
-        ) : null}
-      </div>
       <p id={resizeInstructionsId} className="sr-only">
         Use the left and right arrow keys on a resize divider to adjust its column width. Hold Shift
         for a larger step, or use Home and End for the minimum and maximum width.
@@ -473,6 +477,14 @@ export function JobTableGrid({
           </table>
         </div>
       </DragDropProvider>
+      {hasCustomization ? (
+        <div className="flex justify-end border-t bg-muted/25 px-3 py-1.5">
+          <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={resetColumns}>
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Reset columns
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -516,6 +528,7 @@ function SortableColumnHeader({
     id: column.id,
     index,
     group: COLUMN_DND_GROUP,
+    plugins: COLUMN_SORTABLE_PLUGINS,
     type: COLUMN_DND_GROUP,
   });
 
