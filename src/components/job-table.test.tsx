@@ -227,6 +227,12 @@ describe("JobTable", () => {
     expect(screen.getByRole("columnheader", { name: "Position" })).toHaveClass("min-w-48");
     expect(screen.getByRole("columnheader", { name: "Institution" })).toHaveClass("max-w-72");
     expect(screen.getByRole("columnheader", { name: "Contributor" })).toHaveClass("max-w-48");
+    expect(screen.getByRole("columnheader", { name: "Deadline" }).firstElementChild).toHaveClass(
+      "pr-4",
+    );
+    expect(screen.getByRole("separator", { name: "Resize Deadline column" })).toHaveClass(
+      "justify-end",
+    );
   });
 
   it("resizes columns with pointer and keyboard controls and saves the widths", async () => {

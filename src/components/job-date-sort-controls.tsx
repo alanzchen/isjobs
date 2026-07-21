@@ -102,7 +102,7 @@ export function JobDateTableHeadContent({
   const nextSort = nextJobSort(sort, field);
   const content = (
     <>
-      <span>{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
       {href || active ? <SortIcon active={active} direction={sort.direction} /> : null}
     </>
   );
@@ -111,12 +111,14 @@ export function JobDateTableHeadContent({
     <JobResultsLink
       href={href}
       aria-label={sortLinkLabel(accessibleLabel, sort, nextSort, active)}
-      className="inline-flex min-h-9 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex min-h-9 min-w-0 max-w-full items-center gap-1 overflow-hidden rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {content}
     </JobResultsLink>
   ) : (
-    <span className="inline-flex items-center gap-1">{content}</span>
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1 overflow-hidden">
+      {content}
+    </span>
   );
 }
 

@@ -68,6 +68,10 @@ describe("job date sort controls", () => {
     expect(
       screen.getByRole("link", { name: "Deadline, currently ascending; sort descending" }),
     ).toHaveAttribute("href", "/seasons/2026?sort=deadline&direction=desc");
+    expect(
+      screen.getByRole("link", { name: "Deadline, currently ascending; sort descending" }),
+    ).toHaveClass("min-w-0", "max-w-full", "overflow-hidden");
+    expect(screen.getByText("Deadline")).toHaveClass("min-w-0", "truncate");
     expect(screen.getByRole("columnheader", { name: /Job posted/ })).not.toHaveAttribute(
       "aria-sort",
     );

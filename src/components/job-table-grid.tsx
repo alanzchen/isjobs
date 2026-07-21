@@ -552,7 +552,7 @@ function SortableColumnHeader({
         isDropTarget && !isDragSource && "bg-primary/10 after:absolute after:inset-y-0 after:left-0 after:w-0.5 after:bg-primary",
       )}
     >
-      <div className="flex min-h-11 min-w-0 items-center gap-0.5 pr-3">
+      <div className="flex min-h-11 min-w-0 items-center gap-0.5 pr-4">
         <button
           ref={handleRef}
           type="button"
@@ -661,7 +661,7 @@ function ColumnResizeHandle({
       aria-valuenow={roundedWidth}
       aria-valuetext={`${roundedWidth} pixels`}
       tabIndex={0}
-      className="group absolute inset-y-0 right-0 z-20 flex w-4 touch-none cursor-col-resize select-none items-stretch justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="group absolute inset-y-0 right-0 z-20 flex w-4 touch-none cursor-col-resize select-none items-stretch justify-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointerResize}
