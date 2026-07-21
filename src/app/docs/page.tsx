@@ -28,6 +28,7 @@ const pageSections = [
   { href: "#find-jobs", label: "Find a job" },
   { href: "#tracker", label: "Track applications" },
   { href: "#contribute", label: "Add or correct a listing" },
+  { href: "#moderators", label: "Moderators" },
   { href: "#permissions", label: "Accounts & sign-in" },
   { href: "#mcp-api-setup", label: "Connect another tool (optional)" },
   { href: "#privacy-security", label: "Privacy & security" },
@@ -347,6 +348,95 @@ export default function DocsPage() {
               >
                 Find the relevant season <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
+            </div>
+          </section>
+
+          <section id="moderators" className="scroll-mt-6 py-10 sm:py-12">
+            <SectionHeading
+              icon={ShieldCheck}
+              eyebrow="For moderators"
+              title="Moderate public listings"
+              description="Moderators keep the shared job list accurate without gaining access to candidates’ private account data. Sign in with the account that has your moderator permission to open the moderation queue."
+            />
+
+            <div className="mt-6">
+              <h3 className="font-semibold">Who can moderate?</h3>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <article className="rounded-md border bg-card p-4 sm:p-5">
+                  <h4 className="font-semibold">Season moderator</h4>
+                  <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+                    Season moderators can manage public listings only for seasons assigned to their
+                    account. The moderation queue automatically limits them to jobs within those
+                    seasons.
+                  </p>
+                </article>
+                <article className="rounded-md border bg-card p-4 sm:p-5">
+                  <h4 className="font-semibold">Global moderator or administrator</h4>
+                  <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+                    Global moderators and administrators can manage listings across every season.
+                    Administrators can separately manage accounts; the global moderator role cannot.
+                  </p>
+                </article>
+              </div>
+            </div>
+
+            <div className="mt-8">
+              <h3 className="font-semibold">Use the moderation queue</h3>
+              <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Search the queue or filter it by season and status. Open the employer’s source
+                posting before changing a record, then choose the action that matches its current
+                state.
+              </p>
+              <div className="mt-3 divide-y rounded-md border bg-card">
+                <InfoRow
+                  title="Pending listing"
+                  description="Verify the source posting, then approve the listing for publication or reject it."
+                />
+                <InfoRow
+                  title="Published listing"
+                  description="Edit incorrect details or archive a stale or invalid opening. Archiving removes it from public views and archives the record instead of deleting it."
+                />
+                <InfoRow
+                  title="Archived or rejected listing"
+                  description="Republish an archived listing, or reopen a rejected listing so it can be reviewed again."
+                />
+              </div>
+              <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Moving a listing to another season requires authority for the destination season as
+                well as its current season. A season moderator cannot use a move to extend their
+                access beyond assigned seasons.
+              </p>
+              <Button asChild variant="outline" className="mt-5 w-full sm:w-auto">
+                <Link href="/moderation/jobs">
+                  Open job moderation <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+
+            <div className="mt-8 grid gap-3 lg:grid-cols-2">
+              <article className="rounded-md border bg-card p-4 sm:p-5">
+                <h3 className="font-semibold">How moderator credits appear</h3>
+                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+                  Each public season page credits its assigned season moderators. It also credits
+                  global moderators after they record a moderation action on a job in that season.
+                </p>
+              </article>
+              <article className="rounded-md border border-primary/20 bg-primary/5 p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <LockKeyhole
+                    className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <h3 className="font-semibold">Moderation does not include account access</h3>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                      Moderator permission does not reveal account information, private trackers,
+                      or saved searches. It also does not allow account management, which is
+                      restricted to administrators.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
           </section>
 
