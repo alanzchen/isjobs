@@ -206,9 +206,19 @@ describe("TrackerView", () => {
     );
     expect(preview).toHaveAttribute("aria-hidden", "true");
     expect(preview).toHaveAttribute("inert");
-    expect(preview.querySelector(".lucide-grip-vertical")).toBeInTheDocument();
-    expect(preview.querySelector("select")).toHaveValue("saved");
-    expect(preview.querySelector("select")).toHaveAttribute(
+    expect(
+      within(preview).getByRole("button", {
+        hidden: true,
+        name: "Move Assistant Professor in Information Systems",
+      }),
+    ).toBeInTheDocument();
+    const statusSelect = within(preview).getByRole("combobox", {
+      hidden: true,
+      name: "Change status for Assistant Professor in Information Systems",
+    });
+    expect(statusSelect).toBeDisabled();
+    expect(statusSelect).toHaveValue("saved");
+    expect(statusSelect).toHaveAttribute(
       "id",
       "tracker-status-app_public-drag-preview",
     );

@@ -96,7 +96,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
           <Select
             id={`tracker-status-${application.id}${isDragPreview ? "-drag-preview" : ""}`}
             value={application.status}
-            disabled={statusDisabled}
+            disabled={statusDisabled || isDragPreview}
             onChange={(event) =>
               onStatusChange?.(event.currentTarget.value as ApplicationStatus)
             }
