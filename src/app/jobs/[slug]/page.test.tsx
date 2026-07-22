@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   generateMetadata,
   JobDetailPageContent,
+  JobMoreActions,
   JobTrackerButton,
 } from "@/app/jobs/[slug]/page";
 import { PersonalizedJobEditButton } from "@/components/job-edit-button";
@@ -114,8 +115,17 @@ describe("JobDetailPage", () => {
       screen.getByRole("link", { name: /Open original post \(opens in a new tab\)/i }),
     ).toHaveAttribute("href", job.url);
     expect(
-      screen.getByRole("link", { name: /Original posting \(opens in a new tab\)/i }),
+      screen.getByRole("link", { name: /^Original posting \(opens in a new tab\)$/i }),
     ).toHaveAttribute("href", job.url);
+    expect(screen.getByRole("link", { name: "Back to 2026 jobs" })).toHaveAttribute(
+      "href",
+      "/seasons/2026",
+    );
+    expect(screen.getByRole("region", { name: "Job actions" })).toBeInTheDocument();
+    expect(screen.getByText("Apply on employer site").closest("a")).toHaveAttribute(
+      "href",
+      job.applicationUrl,
+    );
     expect(screen.getByRole("link", { name: /season maintainers/i })).toHaveAttribute(
       "href",
       "/seasons/2026#maintainers",
@@ -147,6 +157,23 @@ describe("JobDetailPage", () => {
     );
 
     expect(screen.queryByText(/Contributed by/)).not.toBeInTheDocument();
+  });
+
+  it("uses general navigation and omits season contacts for an unassigned job", async () => {
+    vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({
+      ...job,
+      seasonSlug: "",
+      seasonName: "Unassigned season",
+    });
+
+    render(
+      await JobDetailPageContent({
+        params: Promise.resolve({ slug: job.slug }),
+      }),
+    );
+
+    expect(screen.getByRole("link", { name: "Back to jobs" })).toHaveAttribute("href", "/jobs");
+    expect(screen.queryByRole("link", { name: /season maintainers/i })).not.toBeInTheDocument();
   });
 
   it("omits the application action when no direct application URL is available", async () => {
@@ -191,7 +218,7 @@ describe("JobDetailPage", () => {
 
     render(await PersonalizedJobEditButton({ jobId: job.id }));
 
-    expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute("href", href);
+    expect(screen.getByRole("link", { name: "Edit listing" })).toHaveAttribute("href", href);
     expect(mocks.listPublicJobEditAccessForUser).toHaveBeenCalledWith("user_1", [job.id]);
   });
 
@@ -233,6 +260,44 @@ describe("JobDetailPage", () => {
       "href",
       "/dashboard/tracker/application_1?season=2026",
     );
+  });
+
+  it("presents a touch-friendly save action for a signed-in untracked job", () => {
+    render(
+      <JobTrackerButton
+        jobId="job_1"
+        jobSlug={job.slug}
+        seasonSlug="2026"
+        signedIn
+      />,
+    );
+
+    const saveButton = screen.getByRole("button", { name: "Save to tracker" });
+    expect(saveButton).toHaveClass("min-h-11");
+    expect(saveButton.closest("form")).toHaveFormValues({ jobId: "job_1" });
+  });
+
+  it("groups original-posting and authorized edit links under mobile more actions", () => {
+    render(
+      <JobMoreActions
+        originalUrl={job.url}
+        editHref="/dashboard/submissions/job_1/edit"
+      />,
+    );
+
+    const summary = screen.getByText("More actions", { selector: "summary" });
+    expect(summary).toHaveClass("min-h-11");
+    const details = summary.closest("details");
+    expect(details).not.toBeNull();
+    expect(
+      within(details!).getByRole("link", {
+        name: "View original posting (opens in a new tab)",
+        hidden: true,
+      }),
+    ).toHaveAttribute("href", job.url);
+    expect(
+      within(details!).getByRole("link", { name: "Edit listing", hidden: true }),
+    ).toHaveAttribute("href", "/dashboard/submissions/job_1/edit");
   });
 
   it("returns not found from blocking metadata for an unknown job", async () => {
