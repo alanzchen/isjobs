@@ -47,8 +47,8 @@ const config: Config = {
       },
       keyframes: {
         "tracker-card-pending": {
-          "0%, 100%": { opacity: "1" },
-          "50%": { opacity: "0.65" },
+          "0%, 100%": { opacity: "0.65" },
+          "50%": { opacity: "1" },
         },
       },
       animation: {
