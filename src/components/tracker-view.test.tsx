@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useEffect, type ReactNode } from "react";
+import { Suspense, startTransition, useEffect, useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TrackerView } from "@/components/tracker-view";
@@ -432,6 +432,67 @@ describe("TrackerView", () => {
       expect(movedCard).not.toHaveAttribute("aria-busy");
       expect(movedCard).not.toHaveClass("animate-tracker-card-pending");
     });
+  });
+
+  it("clears the drag overlay before a suspending status save settles", async () => {
+    let resolveMove: (() => void) | undefined;
+    const moveSettled = new Promise<void>((resolve) => {
+      resolveMove = resolve;
+    });
+
+    function SuspendedStatusMove() {
+      const [isSaving, setIsSaving] = useState(false);
+
+      if (isSaving) {
+        throw moveSettled;
+      }
+
+      return trackerViewElement({
+        onMoveStatus: async () => {
+          setIsSaving(true);
+          await moveSettled;
+          setIsSaving(false);
+          return { ok: true };
+        },
+      });
+    }
+
+    render(
+      <Suspense fallback={<div>Saving route…</div>}>
+        <SuspendedStatusMove />
+      </Suspense>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
+
+    act(() => {
+      dndKit.providerProps.at(-1)?.onDragStart?.(createDndKitEvent("app_public"));
+    });
+    expect(
+      screen.getByTestId("tracker-card-app_public-drag-preview"),
+    ).toBeInTheDocument();
+
+    act(() => {
+      startTransition(() => {
+        dndKit.providerProps.at(-1)?.onDragEnd?.(
+          createDndKitEvent("app_public", "submitted"),
+        );
+      });
+    });
+
+    const overlayClearedBeforeSave =
+      screen.queryByTestId("tracker-card-app_public-drag-preview") === null;
+    const cardMovedBeforeSave = within(
+      screen.getByRole("region", { name: "Submitted" }),
+    ).queryByTestId("tracker-card-app_public") !== null;
+
+    await act(async () => {
+      resolveMove?.();
+      await moveSettled;
+    });
+
+    expect(overlayClearedBeforeSave).toBe(true);
+    expect(cardMovedBeforeSave).toBe(true);
   });
 
   it("rolls back only the affected card and announces rejected requests", async () => {
