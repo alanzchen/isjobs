@@ -45,6 +45,15 @@ const config: Config = {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
+      keyframes: {
+        "tracker-card-pending": {
+          "0%, 100%": { opacity: "1" },
+          "50%": { opacity: "0.65" },
+        },
+      },
+      animation: {
+        "tracker-card-pending": "tracker-card-pending 1.5s ease-in-out infinite",
+      },
     },
   },
   plugins: [],

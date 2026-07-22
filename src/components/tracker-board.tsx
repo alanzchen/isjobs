@@ -364,8 +364,8 @@ function TrackerLaneColumn({
             key={application.id}
             activeApplicationId={activeApplicationId}
             application={application}
+            isPending={pendingApplicationIds.has(application.id)}
             onMoveStatus={onMoveStatus}
-            statusDisabled={pendingApplicationIds.has(application.id)}
             seasonSlug={seasonSlug}
             titlePreference={titlePreference}
           />
@@ -383,21 +383,22 @@ function TrackerLaneColumn({
 function DraggableTrackerCard({
   activeApplicationId,
   application,
+  isPending,
   onMoveStatus,
-  statusDisabled,
   seasonSlug,
   titlePreference,
 }: {
   activeApplicationId: string | null;
   application: ApplicationRecord;
+  isPending: boolean;
   onMoveStatus: (applicationId: string, status: ApplicationStatus) => void;
-  statusDisabled: boolean;
   seasonSlug: string;
   titlePreference: TrackerTitlePreference;
 }) {
   const { handleRef, isDragSource, ref } = useDraggable({
     id: application.id,
     type: TRACKER_CARD_DND_TYPE,
+    disabled: isPending,
   });
 
   return (
@@ -406,8 +407,9 @@ function DraggableTrackerCard({
       application={application}
       dragHandleRef={handleRef}
       isDragging={isDragSource || activeApplicationId === application.id}
+      isPending={isPending}
       onStatusChange={(status) => onMoveStatus(application.id, status)}
-      statusDisabled={statusDisabled}
+      statusDisabled={isPending}
       seasonSlug={seasonSlug}
       titlePreference={titlePreference}
     />
