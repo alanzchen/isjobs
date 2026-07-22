@@ -1,8 +1,11 @@
 import Link from "next/link";
-import { CheckCircle2, ListPlus, LogIn, Pencil } from "lucide-react";
+import { CheckCircle2, LoaderCircle, LogIn, Pencil } from "lucide-react";
 import { cache, Suspense } from "react";
 
-import { trackPublicJobFromListingAction } from "@/app/actions/applications";
+import {
+  JobActionTooltip,
+  jobActionControlClassName,
+} from "@/components/job-action-tooltip";
 import { JobDateTableHeadContent } from "@/components/job-date-sort-controls";
 import { JobResultsLink } from "@/components/job-results-navigation";
 import {
@@ -10,6 +13,7 @@ import {
   type JobTableColumn,
   type JobTableGridRow,
 } from "@/components/job-table-grid";
+import { JobTableTrackerSubmitAction } from "@/components/job-table-tracker-submit-action";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
@@ -314,10 +318,12 @@ function JobActionsLoading({ positionName }: { positionName: string }) {
         type="button"
         variant="outline"
         size="sm"
+        className={jobActionControlClassName}
         aria-label={`Loading actions for ${positionName}`}
+        aria-busy="true"
         disabled
       >
-        Loading…
+        <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
       </Button>
     </div>
   );
@@ -437,32 +443,6 @@ function JobActions({
   );
 }
 
-const jobActionControlClassName =
-  "relative h-9 w-9 shrink-0 px-0 focus-visible:z-10";
-
-function JobActionTooltip({
-  align = "center",
-  id,
-  label,
-}: {
-  align?: "center" | "right";
-  id: string;
-  label: string;
-}) {
-  return (
-    <span
-      id={id}
-      role="tooltip"
-      className={cn(
-        "pointer-events-none invisible absolute bottom-full z-30 mb-2 whitespace-nowrap rounded-md bg-foreground px-2 py-1.5 text-xs font-medium leading-none text-background opacity-0 shadow-md transition-opacity group-hover/action:visible group-hover/action:opacity-100 group-focus-within/action:visible group-focus-within/action:opacity-100",
-        align === "right" ? "right-0" : "left-1/2 -translate-x-1/2",
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
 function JobDate({ value, fallback }: { value: string; fallback: string }) {
   if (!value) {
     return fallback;
@@ -544,22 +524,10 @@ function TrackerAction({
   }
 
   return (
-    <div className="group/action relative inline-flex">
-      <form action={trackPublicJobFromListingAction} className="inline-flex">
-        <input type="hidden" name="jobId" value={jobId} />
-        <input type="hidden" name="listingPath" value={listingPath} />
-        <Button
-          type="submit"
-          variant="outline"
-          size="sm"
-          className={controlClassName}
-          aria-label="Track"
-          aria-describedby={tooltipId}
-        >
-          <ListPlus aria-hidden="true" className="h-4 w-4" />
-        </Button>
-      </form>
-      <JobActionTooltip id={tooltipId} label="Add to tracker" align="right" />
-    </div>
+    <JobTableTrackerSubmitAction
+      connected={connected}
+      jobId={jobId}
+      listingPath={listingPath}
+    />
   );
 }
