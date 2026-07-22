@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -19,7 +19,6 @@ import {
   trackerTitlePreferences,
   uuidSchema,
 } from "@/lib/domain";
-import { safeJobBasePath } from "@/lib/job-filter-utils";
 import { createPublicJobApplicationDraft } from "@/lib/workflows";
 
 export type MoveApplicationStatusResult =
@@ -46,10 +45,9 @@ export async function trackPublicJobAction(formData: FormData): Promise<void> {
 
 export async function trackPublicJobFromListingAction(formData: FormData): Promise<void> {
   await trackPublicJob(formData);
-  const requestedListingPath = String(formData.get("listingPath") ?? "");
-  const listingPath = requestedListingPath === "/" ? "/" : safeJobBasePath(requestedListingPath);
   revalidatePath("/dashboard/tracker");
-  revalidatePath(listingPath);
+  // Refresh personalized tracker controls without invalidating the shared public listing cache.
+  refresh();
 }
 
 export async function updateApplicationStatusAction(
