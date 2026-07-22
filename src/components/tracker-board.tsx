@@ -11,7 +11,8 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/react";
 import { AlertCircle } from "lucide-react";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 
 import type { MoveApplicationStatusResult } from "@/app/actions/applications";
 import { TrackerCard } from "@/components/tracker-card";
@@ -60,7 +61,6 @@ export function TrackerBoard({
   const [error, setError] = useState<string | null>(null);
   const [pendingTerminalMove, setPendingTerminalMove] = useState<PendingTerminalMove | null>(null);
   const [pendingApplicationIds, setPendingApplicationIds] = useState<Set<string>>(() => new Set());
-  const [isPending, startTransition] = useTransition();
 
   if (!haveSameApplicationVersions(sourceApplications, initialApplications)) {
     setSourceApplications(initialApplications);
@@ -100,12 +100,14 @@ export function TrackerBoard({
     const applicationId = toApplicationId(event.operation.source?.id);
     const laneId = toLaneId(event.operation.target?.id);
 
+    flushSync(() => {
+      setActiveApplicationId(null);
+      setHoverLaneId(null);
+    });
+
     if (!event.canceled && applicationId && laneId) {
       handleDrop(laneId, applicationId);
     }
-
-    setActiveApplicationId(null);
-    setHoverLaneId(null);
   }
 
   function handleDrop(laneId: TrackerLaneId, applicationId: string) {
@@ -116,15 +118,11 @@ export function TrackerBoard({
 
     const currentLane = getLaneForApplicationStatus(application.status).id;
     if (currentLane === laneId) {
-      setActiveApplicationId(null);
-      setHoverLaneId(null);
       return;
     }
 
     if (requiresTerminalStatusChoice(laneId)) {
       setPendingTerminalMove({ application });
-      setActiveApplicationId(null);
-      setHoverLaneId(null);
       return;
     }
 
@@ -132,8 +130,6 @@ export function TrackerBoard({
     if (requestedStatus) {
       void commitMove(application.id, requestedStatus);
     }
-    setActiveApplicationId(null);
-    setHoverLaneId(null);
   }
 
   async function commitMove(applicationId: string, requestedStatus: ApplicationStatus) {
@@ -143,12 +139,14 @@ export function TrackerBoard({
     }
     const previousStatus = application.status;
 
-    setError(null);
-    setPendingApplicationIds((current) => new Set(current).add(applicationId));
-    setApplications((currentApplications) => {
-      return currentApplications.map((candidate) =>
-        candidate.id === applicationId ? { ...candidate, status: requestedStatus } : candidate,
-      );
+    flushSync(() => {
+      setError(null);
+      setPendingApplicationIds((current) => new Set(current).add(applicationId));
+      setApplications((currentApplications) => {
+        return currentApplications.map((candidate) =>
+          candidate.id === applicationId ? { ...candidate, status: requestedStatus } : candidate,
+        );
+      });
     });
 
     try {
@@ -181,9 +179,7 @@ export function TrackerBoard({
     const move = pendingTerminalMove;
     setPendingTerminalMove(null);
     if (move) {
-      startTransition(async () => {
-        await commitMove(move.application.id, requestedStatus);
-      });
+      void commitMove(move.application.id, requestedStatus);
     }
   }
 
@@ -227,7 +223,6 @@ export function TrackerBoard({
                   size="sm"
                   variant="outline"
                   className="h-11 text-sm sm:h-8 sm:text-xs"
-                  disabled={isPending}
                   onClick={() => confirmTerminalMove(status)}
                 >
                   {titleize(status)}
@@ -239,7 +234,6 @@ export function TrackerBoard({
                   size="sm"
                   variant="ghost"
                   className="h-11 text-sm sm:h-8 sm:text-xs"
-                  disabled={isPending}
                 >
                   Cancel
                 </Button>
