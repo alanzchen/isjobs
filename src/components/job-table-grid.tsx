@@ -5,6 +5,8 @@ import {
   DragDropProvider,
   DragOverlay,
   type DragEndEvent,
+  type DragMoveEvent,
+  type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
@@ -63,6 +65,10 @@ export type JobTableGridRow = {
 
 type ColumnWidths = Partial<Record<JobTableColumnId, number>>;
 type ColumnDropIndicatorSide = "left" | "right";
+type ColumnDropPlacement = {
+  targetId: JobTableColumnId;
+  side: ColumnDropIndicatorSide;
+};
 
 type StoredColumnPreferences = {
   version: 1;
@@ -98,6 +104,8 @@ export function JobTableGrid({
   const resizeInstructionsId = useId();
   const columnOrderRef = useRef(columnOrder);
   const columnWidthsRef = useRef(columnWidths);
+  const dropPlacementRef = useRef<ColumnDropPlacement | null>(null);
+  const pointerDragRef = useRef(false);
   const headerElementsRef = useRef(new Map<JobTableColumnId, HTMLTableCellElement>());
   const resizeSessionRef = useRef<{
     columnId: JobTableColumnId;
@@ -114,7 +122,6 @@ export function JobTableGrid({
     return column ? [column] : [];
   });
   const activeColumn = activeColumnId ? columnsById.get(activeColumnId) ?? null : null;
-  const activeColumnIndex = activeColumnId ? effectiveOrder.indexOf(activeColumnId) : -1;
 
   const applyColumnOrder = useCallback((nextOrder: JobTableColumnId[]) => {
     columnOrderRef.current = nextOrder;
@@ -124,6 +131,27 @@ export function JobTableGrid({
   const applyColumnWidths = useCallback((nextWidths: ColumnWidths | null) => {
     columnWidthsRef.current = nextWidths;
     setColumnWidths(nextWidths);
+  }, []);
+
+  const applyDropPlacement = useCallback((nextPlacement: ColumnDropPlacement | null) => {
+    const currentPlacement = dropPlacementRef.current;
+    if (
+      currentPlacement?.targetId === nextPlacement?.targetId &&
+      currentPlacement?.side === nextPlacement?.side
+    ) {
+      return;
+    }
+    if (currentPlacement) {
+      headerElementsRef.current
+        .get(currentPlacement.targetId)
+        ?.removeAttribute("data-column-drop-side");
+    }
+    dropPlacementRef.current = nextPlacement;
+    if (nextPlacement) {
+      headerElementsRef.current
+        .get(nextPlacement.targetId)
+        ?.setAttribute("data-column-drop-side", nextPlacement.side);
+    }
   }, []);
 
   const measureColumnWidths = useCallback((): ColumnWidths => {
@@ -238,6 +266,38 @@ export function JobTableGrid({
     headerElementsRef.current.delete(columnId);
   }, []);
 
+  const getPointerDropSide = useCallback((
+    targetId: JobTableColumnId,
+    clientX: number,
+  ): ColumnDropIndicatorSide | null => {
+    const targetRect = headerElementsRef.current.get(targetId)?.getBoundingClientRect();
+    if (!targetRect || targetRect.width <= 0 || !Number.isFinite(clientX)) {
+      return null;
+    }
+    return clientX < targetRect.left + targetRect.width / 2 ? "left" : "right";
+  }, []);
+
+  const updateDropPlacement = useCallback((
+    operation: DragMoveEvent["operation"],
+    pointerX: number | null,
+  ) => {
+    const sourceId = toJobTableColumnId(operation.source?.id, defaultOrder);
+    const targetId = toJobTableColumnId(operation.target?.id, defaultOrder);
+    if (!sourceId || !targetId) {
+      applyDropPlacement(null);
+      return;
+    }
+
+    const currentOrder = normalizeJobTableColumnOrder(columnOrderRef.current, defaultOrder);
+    const pointerSide = pointerX === null
+      ? null
+      : getPointerDropSide(targetId, pointerX);
+    applyDropPlacement({
+      targetId,
+      side: pointerSide ?? getDirectionalDropSide(currentOrder, sourceId, targetId),
+    });
+  }, [applyDropPlacement, defaultOrder, getPointerDropSide]);
+
   const announceColumnPosition = useCallback((columnId: JobTableColumnId, order: JobTableColumnId[]) => {
     const column = columnsById.get(columnId);
     const position = order.indexOf(columnId);
@@ -280,12 +340,35 @@ export function JobTableGrid({
     if (!columnId) {
       return;
     }
+    pointerDragRef.current = isPointerDragEvent(event.operation.activatorEvent);
+    applyDropPlacement(null);
     setActiveColumnId(columnId);
+  }
+
+  function handleDragMove(event: DragMoveEvent) {
+    if (isPointerDragEvent(event.nativeEvent)) {
+      pointerDragRef.current = true;
+    }
+    const pointerX = pointerDragRef.current
+      ? event.to?.x ?? event.operation.position.current.x + (event.by?.x ?? 0)
+      : null;
+    updateDropPlacement(event.operation, pointerX);
+  }
+
+  function handleDragOver(event: DragOverEvent) {
+    updateDropPlacement(
+      event.operation,
+      pointerDragRef.current ? event.operation.position.current.x : null,
+    );
   }
 
   function handleDragEnd(event: DragEndEvent) {
     const source = event.operation.source;
     const target = event.operation.target;
+    const finalPlacement = dropPlacementRef.current;
+    const wasPointerDrag = pointerDragRef.current;
+    pointerDragRef.current = false;
+    applyDropPlacement(null);
     setActiveColumnId(null);
 
     if (event.canceled) {
@@ -298,8 +381,14 @@ export function JobTableGrid({
     const targetId = toJobTableColumnId(target.id, defaultOrder);
     if (sourceId && targetId) {
       const currentOrder = normalizeJobTableColumnOrder(columnOrderRef.current, defaultOrder);
-      const targetIndex = currentOrder.indexOf(targetId);
-      if (targetIndex < 0) {
+      const pointerSide = wasPointerDrag
+        ? getPointerDropSide(targetId, event.operation.position.current.x)
+        : null;
+      const side = pointerSide ?? (
+        finalPlacement?.targetId === targetId ? finalPlacement.side : null
+      ) ?? getDirectionalDropSide(currentOrder, sourceId, targetId);
+      const targetIndex = getColumnDropIndex(currentOrder, sourceId, targetId, side);
+      if (targetIndex === null) {
         return;
       }
       // dnd-kit's Accessibility plugin announces drag completion. Avoid a
@@ -379,6 +468,8 @@ export function JobTableGrid({
 
   function resetColumns() {
     resizeSessionRef.current = null;
+    pointerDragRef.current = false;
+    applyDropPlacement(null);
     setActiveColumnId(null);
     setResizingColumnId(null);
     applyColumnOrder(defaultOrder);
@@ -406,7 +497,12 @@ export function JobTableGrid({
         {announcement}
       </div>
 
-      <DragDropProvider onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <DragDropProvider
+        onDragStart={handleDragStart}
+        onDragMove={handleDragMove}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+      >
         <div
           role="region"
           aria-label={`${caption} table; horizontally scrollable`}
@@ -443,9 +539,6 @@ export function JobTableGrid({
                     columnCount={orderedColumns.length}
                     columnWidth={columnWidths?.[column.id] ?? column.defaultWidth}
                     customizedWidths={columnWidths !== null}
-                    dropIndicatorSide={
-                      activeColumnIndex >= 0 && activeColumnIndex < index ? "right" : "left"
-                    }
                     index={index}
                     isResizing={resizingColumnId === column.id}
                     onMove={(offset) => moveColumn(column.id, index + offset)}
@@ -520,7 +613,6 @@ function SortableColumnHeader({
   columnCount,
   columnWidth,
   customizedWidths,
-  dropIndicatorSide,
   index,
   isResizing,
   onMove,
@@ -536,7 +628,6 @@ function SortableColumnHeader({
   columnCount: number;
   columnWidth: number;
   customizedWidths: boolean;
-  dropIndicatorSide: ColumnDropIndicatorSide;
   index: number;
   isResizing: boolean;
   onMove: (offset: -1 | 1) => void;
@@ -590,9 +681,7 @@ function SortableColumnHeader({
         !customizedWidths && column.initialHeaderClassName,
         isDragSource && "z-10 bg-card opacity-60",
         isDropTarget && !isDragSource &&
-          "bg-primary/10 after:absolute after:inset-y-0 after:w-0.5 after:bg-primary",
-        isDropTarget && !isDragSource && dropIndicatorSide === "left" && "after:left-0",
-        isDropTarget && !isDragSource && dropIndicatorSide === "right" && "after:right-0",
+          "bg-primary/10 after:absolute after:inset-y-0 after:w-0.5 after:bg-primary data-[column-drop-side=left]:after:left-0 data-[column-drop-side=right]:after:right-0",
       )}
     >
       <div className="flex min-h-11 min-w-0 items-center gap-0.5 pr-4">
@@ -807,6 +896,46 @@ function ordersMatch(
   right: readonly JobTableColumnId[],
 ): boolean {
   return left.length === right.length && left.every((columnId, index) => columnId === right[index]);
+}
+
+function isPointerDragEvent(event: Event | null | undefined): boolean {
+  return event !== null && event !== undefined && (
+    event.type.startsWith("pointer") ||
+    event.type.startsWith("mouse") ||
+    event.type.startsWith("touch")
+  );
+}
+
+function getDirectionalDropSide(
+  order: readonly JobTableColumnId[],
+  sourceId: JobTableColumnId,
+  targetId: JobTableColumnId,
+): ColumnDropIndicatorSide {
+  const sourceIndex = order.indexOf(sourceId);
+  const targetIndex = order.indexOf(targetId);
+  return sourceIndex >= 0 && sourceIndex < targetIndex ? "right" : "left";
+}
+
+function getColumnDropIndex(
+  order: readonly JobTableColumnId[],
+  sourceId: JobTableColumnId,
+  targetId: JobTableColumnId,
+  side: ColumnDropIndicatorSide,
+): number | null {
+  const sourceIndex = order.indexOf(sourceId);
+  if (sourceIndex < 0) {
+    return null;
+  }
+  if (sourceId === targetId) {
+    return sourceIndex;
+  }
+
+  const remainingOrder = order.filter((columnId) => columnId !== sourceId);
+  const targetIndex = remainingOrder.indexOf(targetId);
+  if (targetIndex < 0) {
+    return null;
+  }
+  return targetIndex + (side === "right" ? 1 : 0);
 }
 
 function toJobTableColumnId(

@@ -6,9 +6,16 @@ import { JobTable } from "@/components/job-table";
 import { JOB_TABLE_COLUMN_PREFERENCES_KEY } from "@/components/job-table-grid";
 import type { JobRecord, PublicUser } from "@/lib/db/types";
 
+type DndKitCoordinates = { x: number; y: number };
+
 type DndKitEvent = {
   canceled?: boolean;
+  nativeEvent?: Event;
+  to?: DndKitCoordinates;
+  by?: DndKitCoordinates;
   operation: {
+    activatorEvent?: Event | null;
+    position?: { current: DndKitCoordinates };
     source?: { id: string; index?: number; initialIndex?: number };
     target?: { id: string };
   };
@@ -16,6 +23,8 @@ type DndKitEvent = {
 
 const dndKit = vi.hoisted(() => ({
   onDragStart: null as ((event: DndKitEvent) => void) | null,
+  onDragMove: null as ((event: DndKitEvent) => void) | null,
+  onDragOver: null as ((event: DndKitEvent) => void) | null,
   onDragEnd: null as ((event: DndKitEvent) => void) | null,
   dragOverlayDropAnimation: undefined as unknown,
   dropTargetId: null as string | null,
@@ -30,13 +39,19 @@ vi.mock("@dnd-kit/react", () => ({
   DragDropProvider: ({
     children,
     onDragStart,
+    onDragMove,
+    onDragOver,
     onDragEnd,
   }: {
     children: ReactNode;
     onDragStart?: (event: DndKitEvent) => void;
+    onDragMove?: (event: DndKitEvent) => void;
+    onDragOver?: (event: DndKitEvent) => void;
     onDragEnd?: (event: DndKitEvent) => void;
   }) => {
     dndKit.onDragStart = onDragStart ?? null;
+    dndKit.onDragMove = onDragMove ?? null;
+    dndKit.onDragOver = onDragOver ?? null;
     dndKit.onDragEnd = onDragEnd ?? null;
     return <>{children}</>;
   },
@@ -142,6 +157,8 @@ describe("JobTable", () => {
   beforeEach(() => {
     window.localStorage.clear();
     dndKit.onDragStart = null;
+    dndKit.onDragMove = null;
+    dndKit.onDragOver = null;
     dndKit.onDragEnd = null;
     dndKit.dragOverlayDropAnimation = undefined;
     dndKit.dropTargetId = null;
@@ -313,49 +330,107 @@ describe("JobTable", () => {
     expect(screen.getByText("Position column width set to 192 pixels.")).toBeInTheDocument();
   });
 
-  it("places the drop marker on the side that matches the final insertion", () => {
+  it("adapts the drop marker and insertion to the hovered column midpoint", () => {
     dndKit.dropTargetId = "institution";
-    const firstRender = render(<JobTable jobs={jobs} />);
-
-    act(() => {
-      dndKit.onDragStart?.({ operation: { source: { id: "position" } } });
-    });
+    render(<JobTable jobs={jobs} />);
 
     const institutionHeader = screen.getByRole("columnheader", { name: "Institution" });
-    expect(institutionHeader).toHaveClass("after:right-0");
-    expect(institutionHeader).not.toHaveClass("after:left-0");
+    vi.spyOn(institutionHeader, "getBoundingClientRect").mockReturnValue({
+      bottom: 40,
+      height: 40,
+      left: 100,
+      right: 300,
+      top: 0,
+      width: 200,
+      x: 100,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    act(() => {
+      dndKit.onDragStart?.({
+        operation: {
+          activatorEvent: new Event("pointerdown"),
+          source: { id: "position" },
+        },
+      });
+      dndKit.onDragOver?.({
+        operation: {
+          position: { current: { x: 199, y: 20 } },
+          source: { id: "position" },
+          target: { id: "institution" },
+        },
+      });
+    });
+
+    expect(institutionHeader).toHaveAttribute("data-column-drop-side", "left");
+
+    act(() => {
+      dndKit.onDragMove?.({
+        nativeEvent: new Event("pointermove"),
+        operation: {
+          position: { current: { x: 199, y: 20 } },
+          source: { id: "position" },
+          target: { id: "institution" },
+        },
+        to: { x: 201, y: 20 },
+      });
+    });
+
+    expect(institutionHeader).toHaveAttribute("data-column-drop-side", "right");
+
+    act(() => {
+      dndKit.onDragMove?.({
+        nativeEvent: new Event("pointermove"),
+        operation: {
+          position: { current: { x: 201, y: 20 } },
+          source: { id: "position" },
+          target: { id: "institution" },
+        },
+        to: { x: 199, y: 20 },
+      });
+    });
+
+    expect(institutionHeader).toHaveAttribute("data-column-drop-side", "left");
 
     act(() => {
       dndKit.onDragEnd?.({
         operation: {
+          position: { current: { x: 199, y: 20 } },
           source: { id: "position", initialIndex: 0, index: 0 },
           target: { id: "institution" },
         },
       });
     });
     expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
-      "Institution",
       "Position",
+      "Institution",
     ]);
 
-    firstRender.unmount();
-    window.localStorage.clear();
-    dndKit.dropTargetId = "position";
-    render(<JobTable jobs={jobs} />);
-
     act(() => {
-      dndKit.onDragStart?.({ operation: { source: { id: "institution" } } });
+      dndKit.onDragStart?.({
+        operation: {
+          activatorEvent: new Event("pointerdown"),
+          source: { id: "position" },
+        },
+      });
+      dndKit.onDragOver?.({
+        operation: {
+          position: { current: { x: 201, y: 20 } },
+          source: { id: "position" },
+          target: { id: "institution" },
+        },
+      });
     });
 
-    const positionHeader = screen.getByRole("columnheader", { name: "Position" });
-    expect(positionHeader).toHaveClass("after:left-0");
-    expect(positionHeader).not.toHaveClass("after:right-0");
+    expect(institutionHeader).toHaveAttribute("data-column-drop-side", "right");
 
     act(() => {
       dndKit.onDragEnd?.({
         operation: {
-          source: { id: "institution", initialIndex: 1, index: 1 },
-          target: { id: "position" },
+          position: { current: { x: 201, y: 20 } },
+          source: { id: "position", initialIndex: 0, index: 0 },
+          target: { id: "institution" },
         },
       });
     });
