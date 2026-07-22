@@ -1,4 +1,4 @@
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +18,7 @@ import {
 } from "@/lib/db/queries";
 
 vi.mock("next/cache", () => ({
+  refresh: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -68,7 +69,7 @@ describe("trackPublicJobFromListingAction", () => {
     });
   });
 
-  it("refreshes the current listing after tracking without redirecting", async () => {
+  it("refreshes personalized listing controls without invalidating the public route", async () => {
     const formData = new FormData();
     formData.set("jobId", jobId);
     formData.set("listingPath", "/seasons/2026");
@@ -79,7 +80,8 @@ describe("trackPublicJobFromListingAction", () => {
       expect.objectContaining({ userId: "user_1", jobId }),
     );
     expect(revalidatePath).toHaveBeenCalledWith("/dashboard/tracker");
-    expect(revalidatePath).toHaveBeenCalledWith("/seasons/2026");
+    expect(revalidatePath).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledOnce();
     expect(redirect).not.toHaveBeenCalled();
   });
 
@@ -95,15 +97,17 @@ describe("trackPublicJobFromListingAction", () => {
     );
   });
 
-  it("does not revalidate an untrusted listing path", async () => {
+  it("does not invalidate the shared homepage after tracking from it", async () => {
     const formData = new FormData();
     formData.set("jobId", jobId);
-    formData.set("listingPath", "//evil.example");
+    formData.set("listingPath", "/");
 
     await trackPublicJobFromListingAction(formData);
 
-    expect(revalidatePath).toHaveBeenCalledWith("/jobs");
-    expect(revalidatePath).not.toHaveBeenCalledWith("//evil.example");
+    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/tracker");
+    expect(revalidatePath).not.toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledOnce();
     expect(redirect).not.toHaveBeenCalled();
   });
 });
