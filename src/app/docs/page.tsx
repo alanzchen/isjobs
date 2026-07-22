@@ -226,7 +226,7 @@ export default function DocsPage() {
                 <TrackerPath
                   eyebrow="Already listed on IS Jobs"
                   title="Add it from the public listing"
-                  description="Open the job and select Add to tracker. If you are not signed in, select Sign in to track. After signing in, you will return to the listing; select Add to tracker once more."
+                  description="Open the job and select Save to tracker. If you are not signed in, select Sign in to track. After signing in, you will return to the listing; select Save to tracker once more."
                   href="/jobs"
                   linkLabel="Browse public jobs"
                 />
