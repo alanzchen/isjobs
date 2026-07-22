@@ -1,9 +1,9 @@
 "use client";
 
-import { Feedback } from "@dnd-kit/dom";
 import { SortableKeyboardPlugin } from "@dnd-kit/dom/sortable";
 import {
   DragDropProvider,
+  DragOverlay,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/react";
@@ -70,10 +70,7 @@ type StoredColumnPreferences = {
 };
 
 const COLUMN_DND_GROUP = "job-table-columns";
-const COLUMN_SORTABLE_PLUGINS = [
-  SortableKeyboardPlugin,
-  Feedback.configure({ feedback: "clone" }),
-];
+const COLUMN_SORTABLE_PLUGINS = [SortableKeyboardPlugin];
 const RESIZE_STEP = 8;
 export const JOB_TABLE_COLUMN_PREFERENCES_KEY = "isjobs:job-table-columns:v1";
 
@@ -115,6 +112,7 @@ export function JobTableGrid({
     const column = columnsById.get(columnId);
     return column ? [column] : [];
   });
+  const activeColumn = activeColumnId ? columnsById.get(activeColumnId) ?? null : null;
 
   const applyColumnOrder = useCallback((nextOrder: JobTableColumnId[]) => {
     columnOrderRef.current = nextOrder;
@@ -476,6 +474,9 @@ export function JobTableGrid({
             </TableBody>
           </table>
         </div>
+        <DragOverlay dropAnimation={null}>
+          {activeColumn ? <ColumnDragOverlay column={activeColumn} /> : null}
+        </DragOverlay>
       </DragDropProvider>
       {hasCustomization ? (
         <div className="flex justify-end border-t bg-muted/25 px-3 py-1.5">
@@ -485,6 +486,25 @@ export function JobTableGrid({
           </Button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function ColumnDragOverlay({ column }: { column: JobTableColumn }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "flex h-full min-h-11 w-full items-center gap-0.5 overflow-hidden rounded-sm border bg-card px-1 text-left text-xs font-semibold text-muted-foreground shadow-lg",
+        column.align === "right" && "text-right",
+      )}
+    >
+      <span className="flex h-10 w-7 shrink-0 items-center justify-center text-muted-foreground/70">
+        <GripVertical className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <span className={cn("min-w-0 flex-1 truncate px-0.5", column.align === "right" && "text-right")}>
+        {column.label}
+      </span>
     </div>
   );
 }

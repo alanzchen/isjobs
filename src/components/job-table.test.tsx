@@ -17,17 +17,9 @@ type DndKitEvent = {
 const dndKit = vi.hoisted(() => ({
   onDragStart: null as ((event: DndKitEvent) => void) | null,
   onDragEnd: null as ((event: DndKitEvent) => void) | null,
+  dragOverlayDropAnimation: undefined as unknown,
   sortablePlugins: [] as unknown[][],
 }));
-
-vi.mock("@dnd-kit/dom", () => {
-  class Feedback {
-    static configure(options: { feedback: string }) {
-      return { plugin: Feedback, options };
-    }
-  }
-  return { Feedback };
-});
 
 vi.mock("@dnd-kit/dom/sortable", () => ({
   SortableKeyboardPlugin: class SortableKeyboardPlugin {},
@@ -46,6 +38,16 @@ vi.mock("@dnd-kit/react", () => ({
     dndKit.onDragStart = onDragStart ?? null;
     dndKit.onDragEnd = onDragEnd ?? null;
     return <>{children}</>;
+  },
+  DragOverlay: ({
+    children,
+    dropAnimation,
+  }: {
+    children: ReactNode;
+    dropAnimation?: unknown;
+  }) => {
+    dndKit.dragOverlayDropAnimation = dropAnimation;
+    return <div data-testid="column-drag-overlay">{children}</div>;
   },
 }));
 
@@ -140,6 +142,7 @@ describe("JobTable", () => {
     window.localStorage.clear();
     dndKit.onDragStart = null;
     dndKit.onDragEnd = null;
+    dndKit.dragOverlayDropAnimation = undefined;
     dndKit.sortablePlugins = [];
   });
 
@@ -261,9 +264,8 @@ describe("JobTable", () => {
     const sortablePlugins = dndKit.sortablePlugins[0] ?? [];
     expect(sortablePlugins.map(getDndPluginName)).toContain("SortableKeyboardPlugin");
     expect(sortablePlugins.map(getDndPluginName)).not.toContain("OptimisticSortingPlugin");
-    expect(sortablePlugins).toContainEqual(
-      expect.objectContaining({ options: { feedback: "clone" } }),
-    );
+    expect(sortablePlugins.map(getDndPluginName)).not.toContain("Feedback");
+    expect(dndKit.dragOverlayDropAnimation).toBeNull();
   });
 
   it("resizes columns with pointer and keyboard controls and saves the widths", async () => {
@@ -369,6 +371,8 @@ describe("JobTable", () => {
     act(() => {
       dndKit.onDragStart?.({ operation: { source: { id: "deadline" } } });
     });
+    expect(screen.getByTestId("column-drag-overlay")).toHaveTextContent("Deadline");
+    expect(screen.getAllByRole("columnheader")).toHaveLength(9);
     expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 3)).toEqual([
       "Position",
       "Institution",
@@ -383,6 +387,7 @@ describe("JobTable", () => {
         },
       });
     });
+    expect(screen.getByTestId("column-drag-overlay")).toBeEmptyDOMElement();
 
     const table = screen.getByTestId("job-list");
     expect(getColumnLabels(table).slice(0, 4)).toEqual([
