@@ -3,9 +3,15 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { generateMetadata, SeasonPageContent } from "@/app/seasons/[year]/page";
+import { getCurrentUser } from "@/lib/auth";
+import {
+  listPublicJobEditAccessForUser,
+  listTrackedPublicApplicationsForUser,
+} from "@/lib/db/queries";
 import * as publicData from "@/lib/public-data";
-import type { SeasonRecord } from "@/lib/db/types";
+import type { PublicUser, SeasonRecord } from "@/lib/db/types";
 import type { NormalizedJobFilters } from "@/lib/job-filter-utils";
+import type { JobEditAccess } from "@/lib/job-edit-access";
 import type { JobSort, JobSortKey } from "@/lib/job-sort";
 import type { PublicJobRecord } from "@/lib/public-records";
 
@@ -19,13 +25,18 @@ vi.mock("@/components/job-table", () => ({
   JobTable: ({
     jobs: visibleJobs,
     caption,
+    currentUser,
+    editAccess,
     emptyState,
     personalizeActions,
     sort,
     sortLinks,
+    trackedApplications,
   }: {
     jobs: PublicJobRecord[];
     caption?: string;
+    currentUser?: PublicUser;
+    editAccess?: readonly JobEditAccess[];
     emptyState?: {
       title: string;
       action?: { label: string; href: string };
@@ -33,16 +44,20 @@ vi.mock("@/components/job-table", () => ({
     personalizeActions?: boolean;
     sort?: JobSort;
     sortLinks?: Record<JobSortKey, string>;
+    trackedApplications?: Array<{ jobId: string; applicationId: string }>;
   }) => (
     <div
       data-testid="job-table"
       data-job-count={visibleJobs.length}
       data-caption={caption}
+      data-current-user-id={currentUser?.id}
+      data-edit-access={JSON.stringify(editAccess)}
       data-empty-title={emptyState?.title}
       data-empty-action-href={emptyState?.action?.href}
       data-personalize-actions={String(personalizeActions)}
       data-sort={JSON.stringify(sort)}
       data-sort-links={JSON.stringify(sortLinks)}
+      data-tracked-applications={JSON.stringify(trackedApplications)}
     />
   ),
 }));
@@ -141,12 +156,17 @@ const jobs = Array.from({ length: 620 }, (_, index): PublicJobRecord => ({
 
 describe("SeasonPage", () => {
   beforeEach(() => {
+    vi.mocked(getCurrentUser).mockResolvedValue(undefined);
+    vi.mocked(listPublicJobEditAccessForUser).mockResolvedValue([]);
+    vi.mocked(listTrackedPublicApplicationsForUser).mockResolvedValue([]);
     vi.mocked(publicData.getPublicSeasonBySlug).mockResolvedValue(season);
     vi.mocked(publicData.listPublicJobsPageForSeason).mockResolvedValue({
       jobs: jobs.slice(0, 50),
       totalCount: 620,
     });
     vi.mocked(publicData.listPublicSeasonModeratorNames).mockResolvedValue([]);
+    vi.mocked(listPublicJobEditAccessForUser).mockClear();
+    vi.mocked(listTrackedPublicApplicationsForUser).mockClear();
     vi.mocked(publicData.listPublicJobsPageForSeason).mockClear();
   });
 
@@ -254,7 +274,7 @@ describe("SeasonPage", () => {
     expect(screen.getByTestId("job-table")).toHaveAttribute("data-job-count", "50");
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-personalize-actions",
-      "true",
+      "undefined",
     );
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-caption",
@@ -275,6 +295,52 @@ describe("SeasonPage", () => {
     expect(screen.getByTestId("job-pagination")).toHaveAttribute(
       "data-sort",
       JSON.stringify(sort),
+    );
+  });
+
+  it("resolves personalized table actions before rendering the season table", async () => {
+    const currentUser: PublicUser = {
+      id: "user_1",
+      name: "Maya Rao",
+      role: "member",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-05-01T00:00:00.000Z",
+    };
+    vi.mocked(getCurrentUser).mockResolvedValue(currentUser);
+    vi.mocked(listTrackedPublicApplicationsForUser).mockResolvedValue([
+      { jobId: "job_1", applicationId: "application_1" },
+    ]);
+    vi.mocked(listPublicJobEditAccessForUser).mockResolvedValue([
+      { jobId: "job_2", mode: "submission" },
+    ]);
+
+    render(
+      await SeasonPageContent({
+        params: Promise.resolve({ year: "2026" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const visibleJobIds = jobs.slice(0, 50).map((job) => job.id);
+    expect(listTrackedPublicApplicationsForUser).toHaveBeenCalledWith(
+      currentUser.id,
+      visibleJobIds,
+    );
+    expect(listPublicJobEditAccessForUser).toHaveBeenCalledWith(
+      currentUser.id,
+      visibleJobIds,
+    );
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-current-user-id",
+      currentUser.id,
+    );
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-tracked-applications",
+      JSON.stringify([{ jobId: "job_1", applicationId: "application_1" }]),
+    );
+    expect(screen.getByTestId("job-table")).toHaveAttribute(
+      "data-edit-access",
+      JSON.stringify([{ jobId: "job_2", mode: "submission" }]),
     );
   });
 

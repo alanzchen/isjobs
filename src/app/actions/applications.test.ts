@@ -69,20 +69,21 @@ describe("trackPublicJobFromListingAction", () => {
     });
   });
 
-  it("refreshes personalized listing controls without invalidating the public route", async () => {
+  it("returns the tracked application without refreshing the whole listing", async () => {
     const formData = new FormData();
     formData.set("jobId", jobId);
     formData.set("listingPath", "/seasons/2026");
 
-    await trackPublicJobFromListingAction(formData);
+    const result = await trackPublicJobFromListingAction(formData);
 
     expect(ensureApplicationForPublicJob).toHaveBeenCalledWith(
       expect.objectContaining({ userId: "user_1", jobId }),
     );
     expect(revalidatePath).toHaveBeenCalledWith("/dashboard/tracker");
     expect(revalidatePath).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledOnce();
+    expect(refresh).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
+    expect(result).toEqual({ applicationId, seasonSlug: "2026" });
   });
 
   it("preserves the tracker redirect for tracking from a job detail page", async () => {
@@ -102,13 +103,14 @@ describe("trackPublicJobFromListingAction", () => {
     formData.set("jobId", jobId);
     formData.set("listingPath", "/");
 
-    await trackPublicJobFromListingAction(formData);
+    const result = await trackPublicJobFromListingAction(formData);
 
     expect(revalidatePath).toHaveBeenCalledWith("/dashboard/tracker");
     expect(revalidatePath).not.toHaveBeenCalledWith("/");
     expect(revalidatePath).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledOnce();
+    expect(refresh).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
+    expect(result).toEqual({ applicationId, seasonSlug: "2026" });
   });
 });
 

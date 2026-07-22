@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { refresh, revalidatePath } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -29,6 +29,11 @@ export type UpdateTrackerTitlePreferenceResult =
   | { ok: true }
   | { ok: false; message: string };
 
+export type TrackPublicJobFromListingResult = {
+  applicationId: string;
+  seasonSlug: string;
+};
+
 const applicationStatusUpdateSchema = z.object({
   applicationId: uuidSchema,
   status: z.enum(applicationStatuses),
@@ -43,11 +48,15 @@ export async function trackPublicJobAction(formData: FormData): Promise<void> {
   );
 }
 
-export async function trackPublicJobFromListingAction(formData: FormData): Promise<void> {
-  await trackPublicJob(formData);
+export async function trackPublicJobFromListingAction(
+  formData: FormData,
+): Promise<TrackPublicJobFromListingResult> {
+  const savedApplication = await trackPublicJob(formData);
   revalidatePath("/dashboard/tracker");
-  // Refresh personalized tracker controls without invalidating the shared public listing cache.
-  refresh();
+  return {
+    applicationId: savedApplication.id,
+    seasonSlug: savedApplication.seasonSlug,
+  };
 }
 
 export async function updateApplicationStatusAction(

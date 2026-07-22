@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { StrictMode, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { trackPublicJobFromListingAction } from "@/app/actions/applications";
 import { JobTable } from "@/components/job-table";
 import { JOB_TABLE_COLUMN_PREFERENCES_KEY } from "@/components/job-table-grid";
 import type { JobRecord, PublicUser } from "@/lib/db/types";
@@ -155,6 +156,7 @@ const jobs: JobRecord[] = [
 
 describe("JobTable", () => {
   beforeEach(() => {
+    vi.mocked(trackPublicJobFromListingAction).mockReset();
     window.localStorage.clear();
     dndKit.onDragStart = null;
     dndKit.onDragMove = null;
@@ -258,6 +260,48 @@ describe("JobTable", () => {
       jobId: "job_2",
       listingPath: "/",
     });
+  });
+
+  it("spins only the submitted Track action, then links to the tracked application", async () => {
+    let resolveTrack: ((result: {
+      applicationId: string;
+      seasonSlug: string;
+    }) => void) | undefined;
+    vi.mocked(trackPublicJobFromListingAction).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveTrack = resolve;
+        }),
+    );
+
+    render(<JobTable jobs={jobs} currentUser={user} listingPath="/seasons/2026" />);
+
+    const trackButtons = screen.getAllByRole("button", { name: "Track" });
+    fireEvent.click(trackButtons[1]);
+
+    const pendingButton = await screen.findByRole("button", {
+      name: "Adding to tracker",
+    });
+    expect(pendingButton).toBeDisabled();
+    expect(pendingButton).toHaveAttribute("aria-busy", "true");
+    expect(pendingButton).toHaveAttribute("aria-disabled", "true");
+    expect(pendingButton.querySelector("svg")).toHaveClass("animate-spin");
+    expect(screen.getAllByRole("button", { name: "Track" })).toHaveLength(1);
+
+    await waitFor(() => expect(trackPublicJobFromListingAction).toHaveBeenCalledOnce());
+    const submittedFormData = vi.mocked(trackPublicJobFromListingAction).mock.calls[0][0];
+    expect(submittedFormData.get("jobId")).toBe("job_2");
+    expect(submittedFormData.get("listingPath")).toBe("/seasons/2026");
+
+    await act(async () => {
+      resolveTrack?.({ applicationId: "application_2", seasonSlug: "2026" });
+    });
+
+    expect(await screen.findByRole("link", { name: "Added" })).toHaveAttribute(
+      "href",
+      "/dashboard/tracker/application_2?season=2026",
+    );
+    expect(screen.queryByRole("button", { name: "Adding to tracker" })).not.toBeInTheDocument();
   });
 
   it("uses content-aware column sizing without fixed percentage tracks", () => {
