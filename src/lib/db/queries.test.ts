@@ -20,11 +20,16 @@ type MockSql = {
 const db = vi.hoisted(() => ({
   beginCalls: 0,
   calls: [] as Array<{ query: string; values: unknown[]; transaction: boolean }>,
+  deadlineCalls: [] as string[],
   rowQueue: [] as Array<Array<Record<string, unknown>> | Error>,
   useSampleData: false,
 }));
 
 vi.mock("@/lib/db/client", () => ({
+  executeQueryWithDeadline: (operation: string, query: Promise<MockRows>) => {
+    db.deadlineCalls.push(operation);
+    return query;
+  },
   hasDatabaseUrl: () => true,
   shouldUseSampleData: () => db.useSampleData,
   getSql: () => {
@@ -97,6 +102,7 @@ describe("db queries", () => {
   beforeEach(() => {
     db.beginCalls = 0;
     db.calls = [];
+    db.deadlineCalls = [];
     db.rowQueue = [];
     db.useSampleData = false;
   });
@@ -132,6 +138,7 @@ describe("db queries", () => {
       "job.republished",
       "job.updated",
     ]));
+    expect(db.deadlineCalls).toEqual(["public.season-moderators"]);
   });
 
   it("rejects a noncanonical season moderator lookup before reading storage", async () => {
@@ -152,17 +159,35 @@ describe("db queries", () => {
           ends_on: "2027-05-31",
           description: "",
           archive_note: "",
+          maintainers: [
+            {
+              id: "maintainer_1",
+              season_id: "season_2026",
+              name: "Maya Chen",
+              affiliation: "Example University",
+              url: "https://example.edu/people/maya",
+              display_order: 10,
+              user_id: null,
+            },
+          ],
           created_at: "2026-05-01T00:00:00.000Z",
           updated_at: "2026-05-01T00:00:00.000Z",
         },
       ],
-      [],
     ];
     const { getJobById, listPublishedJobs, listSeasons } = await import("@/lib/db/queries");
 
     await expect(listSeasons()).resolves.toMatchObject([
-      { slug: "2026", name: "2026-27 Job Market" },
+      {
+        slug: "2026",
+        name: "2026-27 Job Market",
+        maintainers: [{ id: "maintainer_1", name: "Maya Chen" }],
+      },
     ]);
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("jsonb_agg");
+    expect(db.calls[0].query).toContain("from season_maintainers");
+    expect(db.deadlineCalls).toEqual(["public.seasons"]);
 
     db.rowQueue = [[makeJobRow({ season_name: "Stored label" })]];
     await expect(listPublishedJobs()).resolves.toMatchObject([
@@ -187,11 +212,11 @@ describe("db queries", () => {
           ends_on: "2027-05-31",
           description: "",
           archive_note: "",
+          maintainers: [],
           created_at: "2026-05-01T00:00:00.000Z",
           updated_at: "2026-05-01T00:00:00.000Z",
         },
       ],
-      [],
     ];
     const { getJobById, listPublishedJobs, listSeasons } = await import("@/lib/db/queries");
 
@@ -294,6 +319,7 @@ describe("db queries", () => {
     );
     expect(db.calls[0].query).not.toContain("actor_id");
     expect(db.calls[0].query).not.toContain("where slug =");
+    expect(db.deadlineCalls).toEqual(["public.job-detail"]);
   });
 
   it("maps a missing original posting date to an empty date value", async () => {
@@ -339,6 +365,7 @@ describe("db queries", () => {
     expect(call.query).not.toContain("jobs.*");
     expect(call.query).toContain("jobs.posted_on");
     expect(call.values.slice(-2)).toEqual([25, 75]);
+    expect(db.deadlineCalls).toEqual(["public.jobs"]);
   });
 
   it("pages a filtered season query and returns the total match count", async () => {
@@ -375,6 +402,7 @@ describe("db queries", () => {
     expect(call.query).not.toContain("jobs.*");
     expect(call.query).toContain("jobs.posted_on");
     expect(call.values.slice(-2)).toEqual([50, 50]);
+    expect(db.deadlineCalls).toEqual(["public.jobs-page"]);
   });
 
   it("preserves the total count when a requested season page is out of range", async () => {
@@ -391,6 +419,7 @@ describe("db queries", () => {
     expect(db.calls[1].query).not.toContain("left join users as submitters");
     expect(db.calls[0].values).toContainEqual(["Europe"]);
     expect(db.calls[1].values).toContainEqual(["Europe"]);
+    expect(db.deadlineCalls).toEqual(["public.jobs-page", "public.jobs-page-count"]);
   });
 
   it("keeps the runtime full-text expression identical to the GIN index expression", async () => {
@@ -505,6 +534,34 @@ describe("db queries", () => {
     expect(call.values).toContain("Minn");
     expect(call.values).toContain("Minn%");
     expect(call.values).toContain("%Minn%");
+    expect(db.deadlineCalls).toEqual(["public.university-options"]);
+  });
+
+  it("bounds saved-filter reads used by personalized season pages", async () => {
+    db.rowQueue = [[{
+      id: "filter_1",
+      user_id: "user_1",
+      name: "Europe tenure track",
+      query: "systems",
+      job_types: ["tenure-track"],
+      regions: ["Europe"],
+      tenure_tracks: ["tenure-track"],
+      created_at: "2026-07-15T12:00:00.000Z",
+      updated_at: "2026-07-16T12:00:00.000Z",
+    }]];
+    const { listSavedJobFiltersForUser } = await import("@/lib/db/queries");
+
+    await expect(listSavedJobFiltersForUser("user_1")).resolves.toEqual([
+      expect.objectContaining({
+        id: "filter_1",
+        userId: "user_1",
+        name: "Europe tenure track",
+        q: "systems",
+      }),
+    ]);
+    expect(db.calls[0].query).toContain("from saved_job_filters");
+    expect(db.calls[0].values).toEqual(["user_1"]);
+    expect(db.deadlineCalls).toEqual(["personalization.saved-job-filters"]);
   });
 
   it("loads existing job identities only for the candidate season", async () => {
@@ -564,6 +621,7 @@ describe("db queries", () => {
     expect(db.calls[2].query).toContain(
       "order by application_events.occurred_at desc, application_events.id desc",
     );
+    expect(db.deadlineCalls).toEqual(["tracker.application-events"]);
   });
 
   it.each<{ sort: JobSort; orderBy: string }>([
@@ -1685,6 +1743,7 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("from users");
     expect(db.calls[0].query).toContain("where id =");
     expect(db.calls[0].values).toEqual(["user_1"]);
+    expect(db.deadlineCalls).toEqual(["tracker.title-preference"]);
   });
 
   it("updates a tracker title preference only for the selected user", async () => {
@@ -1831,6 +1890,19 @@ describe("db queries", () => {
     expect(db.calls[1].query).toContain(
       "sessions.auth_generation = users.auth_generation",
     );
+    expect(db.deadlineCalls).toEqual(["auth.session-user"]);
+  });
+
+  it("bounds the request-scoped season moderator grant lookup", async () => {
+    db.rowQueue = [[{ granted: 1 }]];
+    const { userHasSeasonModeratorGrant } = await import("@/lib/db/queries");
+
+    await expect(userHasSeasonModeratorGrant("user_1")).resolves.toBe(true);
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("from season_moderators");
+    expect(db.calls[0].query).toContain("where user_id =");
+    expect(db.deadlineCalls).toEqual(["auth.season-moderator-grant"]);
   });
 
   it("updates a passkey only when its owner and prior counter still match", async () => {
@@ -2164,6 +2236,11 @@ describe("db queries", () => {
       expect(call.query).toContain("jobs.status as job_status");
       expect(call.query).toContain("applications.user_id =");
     }
+    expect(db.deadlineCalls).toEqual([
+      "personalization.application-for-job",
+      "tracker.applications",
+      "tracker.application",
+    ]);
   });
 
   it("filters and paginates tracker applications in SQL", async () => {
@@ -2198,6 +2275,7 @@ describe("db queries", () => {
         50,
       ]),
     );
+    expect(db.deadlineCalls).toEqual(["tracker.applications"]);
   });
 
   it("uses count-only queries for dashboard totals", async () => {
@@ -2222,6 +2300,7 @@ describe("db queries", () => {
     ]);
     expect(db.calls[0].query).toContain("job_id = any");
     expect(db.calls[0].values).toContainEqual(jobIds);
+    expect(db.deadlineCalls).toEqual(["personalization.tracked-applications"]);
   });
 
   it("returns role-aware edit modes for editable public jobs", async () => {
@@ -2248,6 +2327,7 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("jobs.id = any");
     expect(db.calls[0].values).toContain("user_1");
     expect(db.calls[0].values).toContainEqual([ownedJobId, moderatedJobId]);
+    expect(db.deadlineCalls).toEqual(["personalization.job-edit-access"]);
   });
 
   it("skips the edit-access query when there are no visible jobs", async () => {
@@ -2255,6 +2335,7 @@ describe("db queries", () => {
 
     await expect(listPublicJobEditAccessForUser("user_1", [])).resolves.toEqual([]);
     expect(db.calls).toHaveLength(0);
+    expect(db.deadlineCalls).toHaveLength(0);
   });
 
   it("distinguishes an empty owned timeline from a missing application in one query", async () => {
@@ -2273,6 +2354,10 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain(
       "order by application_events.occurred_at desc, application_events.id desc",
     );
+    expect(db.deadlineCalls).toEqual([
+      "tracker.owned-application-events",
+      "tracker.owned-application-events",
+    ]);
   });
 
   it("checks tracker ownership before inserting an event", async () => {

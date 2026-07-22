@@ -1,9 +1,9 @@
-import { cacheLife, cacheTag } from "next/cache";
+import { unstable_cache } from "next/cache";
 import { connection } from "next/server";
 
 import {
   getPublishedJobBySlug,
-  listCurrentSeasonPublishedJobs,
+  listPublishedJobs,
   listPublishedJobsPageForSeason,
   listSeasonModeratorNames,
   listSeasons,
@@ -34,8 +34,80 @@ export {
   publicUniversitiesCacheTag,
 } from "@/lib/public-cache-tags";
 
-const publicJobsCacheLife = { stale: 60, revalidate: 60, expire: 300 };
-const publicReferenceCacheLife = { stale: 300, revalidate: 300, expire: 3600 };
+const publicJobsCacheRevalidate = 60;
+const publicReferenceCacheRevalidate = 300;
+
+const loadPublicSeasons = unstable_cache(
+  () => listSeasons(),
+  ["public-seasons"],
+  {
+    revalidate: publicReferenceCacheRevalidate,
+    tags: [publicSeasonsCacheTag],
+  },
+);
+
+const loadPublicSeasonModeratorNames = unstable_cache(
+  (slug: string) => listSeasonModeratorNames(slug),
+  ["public-season-moderator-names"],
+  {
+    revalidate: publicJobsCacheRevalidate,
+    tags: [publicJobsCacheTag, publicSeasonsCacheTag],
+  },
+);
+
+const loadPublicHomepageJobs = unstable_cache(
+  (seasonSlug?: string) =>
+    listPublishedJobs({
+      limit: 8,
+      seasonSlug,
+      sort: privateJobsDefaultSort,
+    }),
+  [
+    "public-homepage-jobs",
+    privateJobsDefaultSort.key,
+    privateJobsDefaultSort.direction,
+  ],
+  {
+    revalidate: publicJobsCacheRevalidate,
+    tags: [publicJobsCacheTag],
+  },
+);
+
+const loadPublicPublishedJobBySlug = unstable_cache(
+  (slug: string) => getPublishedJobBySlug(slug),
+  ["public-published-job-by-slug"],
+  {
+    revalidate: publicJobsCacheRevalidate,
+    tags: [publicJobsCacheTag],
+  },
+);
+
+const loadPublicUniversityOptions = unstable_cache(
+  () => listUniversityOptions(),
+  ["public-university-options"],
+  {
+    revalidate: publicReferenceCacheRevalidate,
+    tags: [publicUniversitiesCacheTag],
+  },
+);
+
+const loadDefaultPublishedJobsPage = unstable_cache(
+  (seasonSlug: string) =>
+    listPublishedJobsPageForSeason(
+      seasonSlug,
+      { sort: publicJobsDefaultSort },
+      1,
+    ),
+  [
+    "public-default-published-jobs-page",
+    publicJobsDefaultSort.key,
+    publicJobsDefaultSort.direction,
+  ],
+  {
+    revalidate: publicJobsCacheRevalidate,
+    tags: [publicJobsCacheTag],
+  },
+);
 
 export async function deferPublicDataToRequestWhenDatabaseUnavailable(): Promise<void> {
   if (!hasDatabaseUrl()) {
@@ -44,72 +116,46 @@ export async function deferPublicDataToRequestWhenDatabaseUnavailable(): Promise
 }
 
 export async function listPublicSeasons(): Promise<SeasonRecord[]> {
-  "use cache";
-  cacheLife(publicReferenceCacheLife);
-  cacheTag(publicSeasonsCacheTag);
-  return listSeasons();
+  return loadPublicSeasons();
 }
 
 export async function getPublicCurrentSeason(
   date?: Date,
 ): Promise<SeasonRecord | undefined> {
-  "use cache";
-  cacheLife(publicReferenceCacheLife);
-  cacheTag(publicSeasonsCacheTag);
-  return resolveCurrentSeason(await listPublicSeasons(), date ?? new Date());
+  return resolvePublicCurrentSeason(await listPublicSeasons(), date);
+}
+
+export function resolvePublicCurrentSeason(
+  seasons: SeasonRecord[],
+  date = new Date(),
+): SeasonRecord | undefined {
+  return resolveCurrentSeason(seasons, date);
 }
 
 export async function getPublicSeasonBySlug(
   slug: string,
 ): Promise<SeasonRecord | undefined> {
-  "use cache";
-  cacheLife(publicReferenceCacheLife);
-  cacheTag(publicSeasonsCacheTag);
-  return (await listSeasons()).find((season) => season.slug === slug);
+  return (await listPublicSeasons()).find((season) => season.slug === slug);
 }
 
 export async function listPublicSeasonModeratorNames(slug: string): Promise<string[]> {
-  "use cache";
-  cacheLife(publicJobsCacheLife);
-  cacheTag(publicJobsCacheTag);
-  cacheTag(publicSeasonsCacheTag);
-  return listSeasonModeratorNames(slug);
+  return loadPublicSeasonModeratorNames(slug);
 }
 
-export async function listPublicHomepageJobs(): Promise<PublicJobRecord[]> {
-  "use cache";
-  cacheLife(publicJobsCacheLife);
-  cacheTag(publicJobsCacheTag);
-  return listCurrentSeasonPublishedJobs({ limit: 8, sort: privateJobsDefaultSort });
+export async function listPublicHomepageJobs(
+  seasonSlug?: string,
+): Promise<PublicJobRecord[]> {
+  return loadPublicHomepageJobs(seasonSlug);
 }
 
 export async function getPublicPublishedJobBySlug(
   slug: string,
 ): Promise<PublicJobDetailRecord | undefined> {
-  "use cache";
-  cacheLife(publicJobsCacheLife);
-  cacheTag(publicJobsCacheTag);
-  return getPublishedJobBySlug(slug);
+  return loadPublicPublishedJobBySlug(slug);
 }
 
 export async function listPublicUniversityOptions(): Promise<UniversityOption[]> {
-  "use cache";
-  cacheLife(publicReferenceCacheLife);
-  cacheTag(publicUniversitiesCacheTag);
-  return listUniversityOptions();
-}
-
-async function loadDefaultPublishedJobsPage(
-  seasonSlug: string,
-): Promise<PublishedJobsPage> {
-  "use cache";
-  cacheLife(publicJobsCacheLife);
-  cacheTag(publicJobsCacheTag);
-  return listPublishedJobsPageForSeason(
-    seasonSlug,
-    { sort: publicJobsDefaultSort },
-    1,
-  );
+  return loadPublicUniversityOptions();
 }
 
 export async function listPublicJobsPageForSeason(

@@ -2,10 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const database = vi.hoisted(() => ({
   configured: true,
+  deadlineOperations: [] as string[],
   error: undefined as Error | undefined,
 }));
 
 vi.mock("@/lib/db/client", () => ({
+  executeQueryWithDeadline: (operation: string, query: Promise<unknown>) => {
+    database.deadlineOperations.push(operation);
+    return query;
+  },
   hasDatabaseUrl: () => database.configured,
   getSql: () => async () => {
     if (database.error) {
@@ -20,6 +25,7 @@ import { GET } from "@/app/api/health/route";
 describe("GET /api/health", () => {
   beforeEach(() => {
     database.configured = true;
+    database.deadlineOperations = [];
     database.error = undefined;
     vi.restoreAllMocks();
   });
@@ -30,6 +36,7 @@ describe("GET /api/health", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ status: "ok" });
     expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(database.deadlineOperations).toEqual(["health.readiness"]);
   });
 
   it("fails closed when database configuration is absent", async () => {

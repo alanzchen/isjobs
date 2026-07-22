@@ -2,6 +2,65 @@ import postgres from "postgres";
 
 let client: postgres.Sql | undefined;
 
+export const databaseQueryDeadlineMs = 10_000;
+
+type CancellableQuery<TResult> = PromiseLike<TResult> & {
+  cancel(): void;
+};
+
+export class DatabaseQueryTimeoutError extends Error {
+  readonly code = "DATABASE_QUERY_TIMEOUT";
+
+  constructor(
+    readonly operation: string,
+    readonly timeoutMs: number,
+  ) {
+    super(`Database query ${operation} exceeded its ${timeoutMs}ms deadline`);
+    this.name = "DatabaseQueryTimeoutError";
+  }
+}
+
+export async function executeQueryWithDeadline<TResult>(
+  operation: string,
+  query: CancellableQuery<TResult>,
+  timeoutMs = databaseQueryDeadlineMs,
+): Promise<TResult> {
+  const startedAt = Date.now();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timeout = setTimeout(() => {
+      const error = new DatabaseQueryTimeoutError(operation, timeoutMs);
+      console.error("Database query deadline exceeded", {
+        operation,
+        timeoutMs,
+        elapsedMs: Date.now() - startedAt,
+      });
+
+      // Settle the deadline first so callers consistently receive the safe,
+      // operation-scoped error even when cancel() immediately rejects a query
+      // that is still waiting for a pool slot.
+      reject(error);
+      try {
+        const cancellation = query.cancel() as unknown;
+        if (cancellation && typeof (cancellation as PromiseLike<void>).then === "function") {
+          void Promise.resolve(cancellation).catch(() => undefined);
+        }
+      } catch {
+        // Cancellation is best-effort. The deadline still releases the caller
+        // if the driver cannot cancel an in-flight connection.
+      }
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([query, deadline]);
+  } finally {
+    if (timeout !== undefined) {
+      clearTimeout(timeout);
+    }
+  }
+}
+
 export function hasDatabaseUrl(): boolean {
   return Boolean(process.env.DATABASE_URL);
 }
@@ -24,10 +83,12 @@ export function getSql(): postgres.Sql {
     // Vercel runtimes can serve concurrent requests from one process. Keep the
     // pool bounded, then retire idle clients promptly so instances cooperate
     // with Supabase's transaction pooler without serializing every query.
-    max: 5,
+    max: 2,
     prepare: false,
     idle_timeout: 20,
-    connect_timeout: 10,
+    // Connection startup must fail before the whole-query deadline so a
+    // cancellation cannot race a connection's initial query into a lost slot.
+    connect_timeout: 5,
     max_lifetime: 60 * 30,
   });
   return client;
