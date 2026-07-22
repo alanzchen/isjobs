@@ -159,6 +159,23 @@ describe("JobDetailPage", () => {
     expect(screen.queryByText(/Contributed by/)).not.toBeInTheDocument();
   });
 
+  it("uses general navigation and omits season contacts for an unassigned job", async () => {
+    vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({
+      ...job,
+      seasonSlug: "",
+      seasonName: "Unassigned season",
+    });
+
+    render(
+      await JobDetailPageContent({
+        params: Promise.resolve({ slug: job.slug }),
+      }),
+    );
+
+    expect(screen.getByRole("link", { name: "Back to jobs" })).toHaveAttribute("href", "/jobs");
+    expect(screen.queryByRole("link", { name: /season maintainers/i })).not.toBeInTheDocument();
+  });
+
   it("omits the application action when no direct application URL is available", async () => {
     vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({ ...job, applicationUrl: "" });
 

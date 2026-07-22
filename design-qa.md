@@ -2,11 +2,11 @@
 
 ## Comparison setup
 
-- Source visual truth: `/tmp/isjobs-option3-qa/source-option-3.png`
-- Desktop implementation: `/tmp/isjobs-option3-qa/implementation-desktop.png`
-- Mobile implementation: `/tmp/isjobs-option3-qa/implementation-mobile.png`
-- Mobile menu state: `/tmp/isjobs-option3-qa/implementation-mobile-menu.png`
-- Route: `http://127.0.0.1:4173/jobs/assistant-professor-information-systems-university-of-minnesota-sample-1`
+- Source visual truth: attached Option 3 desktop/mobile concept board, inspected as a temporary local QA artifact and not committed
+- Desktop implementation: temporary browser capture of the rendered job detail page, inspected during QA and not committed
+- Mobile implementation: temporary browser capture of the rendered responsive page, inspected during QA and not committed
+- Mobile menu state: temporary browser capture with the job action menu open, inspected during QA and not committed
+- Route: `/jobs/assistant-professor-information-systems-university-of-minnesota-sample-1`
 - Viewports: desktop `1440 x 1000` CSS px; mobile `390 x 844` CSS px
 - Pixels and density: source `1536 x 1024` px design board at 1x; desktop implementation `1440 x 1000` px at `devicePixelRatio: 1`; mobile implementation `390 x 844` px at `devicePixelRatio: 1`. The source is a combined desktop/mobile concept board rather than a browser capture, so comparison used its content frames and action regions instead of treating the board dimensions as a CSS viewport.
 - State: light theme. The implementation capture is signed out and uses a local sample listing; the source shows an authorized contributor with a different listing. Authentication-dependent labels (`Sign in to track` versus `Save to tracker`) and the absence of `Edit listing` in the signed-out capture are expected state differences. Unit coverage verifies the signed-in save and authorized edit states.

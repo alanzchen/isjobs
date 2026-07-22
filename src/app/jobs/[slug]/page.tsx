@@ -77,7 +77,7 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
       <Button asChild variant="ghost" size="sm" className="-ml-2">
         <Link href={job.seasonSlug ? `/seasons/${job.seasonSlug}` : "/jobs"}>
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          {formatBackLabel(job.seasonName)}
+          {job.seasonSlug ? formatBackLabel(job.seasonName) : "Back to jobs"}
         </Link>
       </Button>
       <div className="mt-4 rounded-md border bg-card">
@@ -181,16 +181,18 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
               <time dateTime={job.createdAt}>{formatTimestamp(job.createdAt)}</time>. Updated{" "}
               <time dateTime={job.updatedAt}>{formatTimestamp(job.updatedAt)}</time>.
             </p>
-            <p className="mt-1">
-              Is this listing outdated or incorrect? Contact the{" "}
-              <Link
-                href={`/seasons/${job.seasonSlug}#maintainers`}
-                className="font-medium text-primary hover:underline"
-              >
-                season maintainers
-              </Link>
-              .
-            </p>
+            {job.seasonSlug ? (
+              <p className="mt-1">
+                Is this listing outdated or incorrect? Contact the{" "}
+                <Link
+                  href={`/seasons/${job.seasonSlug}#maintainers`}
+                  className="font-medium text-primary hover:underline"
+                >
+                  season maintainers
+                </Link>
+                .
+              </p>
+            ) : null}
           </div>
           <JobEditHistory edits={job.editHistory} submitterName={job.submitterName} />
         </div>
