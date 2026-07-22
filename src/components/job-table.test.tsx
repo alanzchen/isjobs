@@ -731,6 +731,24 @@ describe("JobTable", () => {
       "Contributor",
       "Actions",
     ]);
+
+    const firstRow = screen.getByTestId("job-row-job_1");
+    const actionGroup = within(firstRow).getByRole("group", {
+      name: "Actions for Assistant Professor in Information Systems",
+    });
+    const editAction = within(actionGroup).getByRole("link", {
+      name: "Edit Assistant Professor in Information Systems",
+    });
+    const trackerAction = within(actionGroup).getByRole("button", { name: "Track" });
+
+    expect(actionGroup).toHaveClass("inline-flex", "flex-nowrap");
+    expect(editAction).toHaveClass("h-9", "w-9", "rounded-r-none");
+    expect(editAction.querySelector("svg")).toBeInTheDocument();
+    expect(editAction).toHaveAccessibleDescription("Edit listing");
+    expect(trackerAction).toHaveClass("h-9", "w-9", "-ml-px", "rounded-l-none");
+    expect(trackerAction.querySelector("svg")).toBeInTheDocument();
+    expect(trackerAction).toHaveAccessibleDescription("Add to tracker");
+    expect(within(actionGroup).getAllByRole("tooltip")).toHaveLength(2);
   });
 
   it("keeps an edit action visible when tracker actions are hidden", () => {

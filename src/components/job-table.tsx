@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2, ListPlus, LogIn } from "lucide-react";
+import { CheckCircle2, ListPlus, LogIn, Pencil } from "lucide-react";
 import { cache, Suspense } from "react";
 
 import { trackPublicJobFromListingAction } from "@/app/actions/applications";
@@ -28,7 +28,7 @@ import {
   type JobEditAccess,
 } from "@/lib/job-edit-access";
 import type { PublicJobRecord } from "@/lib/public-records";
-import { formatDate, titleize } from "@/lib/utils";
+import { cn, formatDate, titleize } from "@/lib/utils";
 
 export type JobTableEmptyState = {
   title: string;
@@ -387,17 +387,44 @@ function JobActions({
   showTrackerAction: boolean;
   trackedApplicationId?: string;
 }) {
+  const hasEditAction = Boolean(jobEditAccess);
+  const editTooltipId = `job-${job.id}-edit-action-tooltip`;
+
   return (
-    <div className="flex flex-wrap justify-end gap-2">
+    <div
+      role="group"
+      aria-label={
+        hasEditAction
+          ? `Actions for ${job.positionName}`
+          : `Tracker action for ${job.positionName}`
+      }
+      className="inline-flex flex-nowrap justify-end"
+    >
       {jobEditAccess ? (
-        <Button asChild variant="outline" size="sm">
-          <Link href={getJobEditHref(jobEditAccess)} aria-label={`Edit ${job.positionName}`}>
-            Edit
-          </Link>
-        </Button>
+        <div className="group/action relative inline-flex">
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className={cn(
+              jobActionControlClassName,
+              showTrackerAction && "rounded-r-none",
+            )}
+          >
+            <Link
+              href={getJobEditHref(jobEditAccess)}
+              aria-label={`Edit ${job.positionName}`}
+              aria-describedby={editTooltipId}
+            >
+              <Pencil aria-hidden="true" className="h-4 w-4" />
+            </Link>
+          </Button>
+          <JobActionTooltip id={editTooltipId} label="Edit listing" />
+        </div>
       ) : null}
       {showTrackerAction ? (
         <TrackerAction
+          connected={hasEditAction}
           currentUser={currentUser}
           jobId={job.id}
           listingPath={listingPath}
@@ -407,6 +434,32 @@ function JobActions({
         />
       ) : null}
     </div>
+  );
+}
+
+const jobActionControlClassName =
+  "relative h-9 w-9 shrink-0 px-0 focus-visible:z-10";
+
+function JobActionTooltip({
+  align = "center",
+  id,
+  label,
+}: {
+  align?: "center" | "right";
+  id: string;
+  label: string;
+}) {
+  return (
+    <span
+      id={id}
+      role="tooltip"
+      className={cn(
+        "pointer-events-none invisible absolute bottom-full z-30 mb-2 whitespace-nowrap rounded-md bg-foreground px-2 py-1.5 text-xs font-medium leading-none text-background opacity-0 shadow-md transition-opacity group-hover/action:visible group-hover/action:opacity-100 group-focus-within/action:visible group-focus-within/action:opacity-100",
+        align === "right" ? "right-0" : "left-1/2 -translate-x-1/2",
+      )}
+    >
+      {label}
+    </span>
   );
 }
 
@@ -429,6 +482,7 @@ function getColumnAriaSort(
 }
 
 function TrackerAction({
+  connected,
   currentUser,
   jobId,
   listingPath,
@@ -436,6 +490,7 @@ function TrackerAction({
   seasonSlug,
   trackedApplicationId,
 }: {
+  connected: boolean;
   currentUser?: PublicUser;
   jobId: string;
   listingPath: string;
@@ -443,50 +498,68 @@ function TrackerAction({
   seasonSlug: string;
   trackedApplicationId?: string;
 }) {
+  const tooltipId = `job-${jobId}-tracker-action-tooltip`;
+  const controlClassName = cn(
+    jobActionControlClassName,
+    connected && "-ml-px rounded-l-none",
+  );
+
   if (trackedApplicationId) {
     return (
-      <Button asChild variant="secondary" size="sm">
-        <Link
-          href={`/dashboard/tracker/${trackedApplicationId}?season=${encodeURIComponent(seasonSlug)}`}
-          aria-label="Added"
-          title="Open tracker"
+      <div className="group/action relative inline-flex">
+        <Button
+          asChild
+          variant="secondary"
+          size="sm"
+          className={cn(controlClassName, "border border-input")}
         >
-          <CheckCircle2 className="h-4 w-4" />
-          <span className="xl:sr-only 2xl:not-sr-only">Added</span>
-        </Link>
-      </Button>
+          <Link
+            href={`/dashboard/tracker/${trackedApplicationId}?season=${encodeURIComponent(seasonSlug)}`}
+            aria-label="Added"
+            aria-describedby={tooltipId}
+          >
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+          </Link>
+        </Button>
+        <JobActionTooltip id={tooltipId} label="Open tracker" align="right" />
+      </div>
     );
   }
 
   if (!currentUser) {
     return (
-      <Button asChild variant="outline" size="sm">
-        <Link
-          href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}
-          aria-label="Sign in to track"
-          title="Sign in to track"
-        >
-          <LogIn className="h-4 w-4" />
-          <span className="xl:sr-only 2xl:not-sr-only">Sign in to track</span>
-        </Link>
-      </Button>
+      <div className="group/action relative inline-flex">
+        <Button asChild variant="outline" size="sm" className={controlClassName}>
+          <Link
+            href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}
+            aria-label="Sign in to track"
+            aria-describedby={tooltipId}
+          >
+            <LogIn aria-hidden="true" className="h-4 w-4" />
+          </Link>
+        </Button>
+        <JobActionTooltip id={tooltipId} label="Sign in to track" align="right" />
+      </div>
     );
   }
 
   return (
-    <form action={trackPublicJobFromListingAction} className="inline-flex">
-      <input type="hidden" name="jobId" value={jobId} />
-      <input type="hidden" name="listingPath" value={listingPath} />
-      <Button
-        type="submit"
-        variant="outline"
-        size="sm"
-        aria-label="Track"
-        title="Track this job"
-      >
-        <ListPlus className="h-4 w-4" />
-        <span className="xl:sr-only 2xl:not-sr-only">Track</span>
-      </Button>
-    </form>
+    <div className="group/action relative inline-flex">
+      <form action={trackPublicJobFromListingAction} className="inline-flex">
+        <input type="hidden" name="jobId" value={jobId} />
+        <input type="hidden" name="listingPath" value={listingPath} />
+        <Button
+          type="submit"
+          variant="outline"
+          size="sm"
+          className={controlClassName}
+          aria-label="Track"
+          aria-describedby={tooltipId}
+        >
+          <ListPlus aria-hidden="true" className="h-4 w-4" />
+        </Button>
+      </form>
+      <JobActionTooltip id={tooltipId} label="Add to tracker" align="right" />
+    </div>
   );
 }
