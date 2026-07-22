@@ -287,6 +287,7 @@ export function TrackerBoard({
           {activeApplication ? (
             <TrackerCard
               application={activeApplication}
+              isDragPreview
               isDragging
               seasonSlug={seasonSlug}
               titlePreference={titlePreference}
