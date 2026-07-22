@@ -1,9 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HomePageContent } from "@/app/page";
 import type { SeasonRecord } from "@/lib/db/types";
 import type { JobSort } from "@/lib/job-sort";
+import { listPublicHomepageJobs, listPublicSeasons } from "@/lib/public-data";
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 
@@ -40,9 +41,9 @@ vi.mock("@/lib/db/queries", () => ({
 
 vi.mock("@/lib/public-data", () => ({
   deferPublicDataToRequestWhenDatabaseUnavailable: vi.fn(async () => undefined),
-  getPublicCurrentSeason: vi.fn(async () => season),
   listPublicHomepageJobs: vi.fn(async () => []),
   listPublicSeasons: vi.fn(async () => [season]),
+  resolvePublicCurrentSeason: vi.fn(() => season),
 }));
 
 const season: SeasonRecord = {
@@ -59,6 +60,18 @@ const season: SeasonRecord = {
 };
 
 describe("HomePage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("resolves the current season from one season load before loading its jobs", async () => {
+    render(await HomePageContent());
+
+    expect(listPublicSeasons).toHaveBeenCalledOnce();
+    expect(listPublicHomepageJobs).toHaveBeenCalledOnce();
+    expect(listPublicHomepageJobs).toHaveBeenCalledWith("2025");
+  });
+
   it("uses the product name as the hero heading", async () => {
     render(await HomePageContent());
 

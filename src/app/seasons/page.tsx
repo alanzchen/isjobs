@@ -6,8 +6,8 @@ import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import {
   deferPublicDataToRequestWhenDatabaseUnavailable,
-  getPublicCurrentSeason,
   listPublicSeasons,
+  resolvePublicCurrentSeason,
 } from "@/lib/public-data";
 
 export const metadata: Metadata = {
@@ -25,10 +25,8 @@ export default function SeasonsPage() {
 
 export async function SeasonsPageContent() {
   await deferPublicDataToRequestWhenDatabaseUnavailable();
-  const [seasons, currentSeason] = await Promise.all([
-    listPublicSeasons(),
-    getPublicCurrentSeason(),
-  ]);
+  const seasons = await listPublicSeasons();
+  const currentSeason = resolvePublicCurrentSeason(seasons);
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">

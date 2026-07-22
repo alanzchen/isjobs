@@ -22,7 +22,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
+  // Stable workaround for compressed Server Action/PPR resume failures.
+  // Revisit after https://github.com/vercel/next.js/issues/95214 ships in a stable release.
+  cacheComponents: false,
   poweredByHeader: false,
   experimental: {
     appNewScrollHandler: true,

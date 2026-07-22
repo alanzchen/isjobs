@@ -37,10 +37,10 @@ describe("Next configuration", () => {
     expect(nextConfig.experimental?.appNewScrollHandler).toBe(true);
   });
 
-  it("enables Cache Components for partial prerendering", async () => {
+  it("disables Cache Components to avoid partial prerender resume failures", async () => {
     const nextConfig = await loadNextConfig("production");
 
-    expect(nextConfig.cacheComponents).toBe(true);
+    expect(nextConfig.cacheComponents).toBe(false);
   });
 
   it("uses Next.js bot defaults so browser navigations receive HTML", async () => {

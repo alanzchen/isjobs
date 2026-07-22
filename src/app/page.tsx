@@ -7,9 +7,9 @@ import { JobTable } from "@/components/job-table";
 import { Button } from "@/components/ui/button";
 import {
   deferPublicDataToRequestWhenDatabaseUnavailable,
-  getPublicCurrentSeason,
   listPublicHomepageJobs,
   listPublicSeasons,
+  resolvePublicCurrentSeason,
 } from "@/lib/public-data";
 import { privateJobsDefaultSort } from "@/lib/job-sort";
 import { formatSeasonLabel } from "@/lib/seasons";
@@ -29,11 +29,9 @@ export default function HomePage() {
 
 export async function HomePageContent() {
   await deferPublicDataToRequestWhenDatabaseUnavailable();
-  const [jobs, seasons, currentSeason] = await Promise.all([
-    listPublicHomepageJobs(),
-    listPublicSeasons(),
-    getPublicCurrentSeason(),
-  ]);
+  const seasons = await listPublicSeasons();
+  const currentSeason = resolvePublicCurrentSeason(seasons);
+  const jobs = await listPublicHomepageJobs(currentSeason?.slug);
   const currentSeasonPath = currentSeason ? `/seasons/${currentSeason.slug}` : "/seasons";
 
   return (

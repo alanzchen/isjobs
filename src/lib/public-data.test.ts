@@ -4,21 +4,25 @@ import type { SeasonRecord } from "@/lib/db/types";
 import { privateJobsDefaultSort, publicJobsDefaultSort } from "@/lib/job-sort";
 
 const mocks = vi.hoisted(() => ({
-  cacheLife: vi.fn(),
-  cacheTag: vi.fn(),
   connection: vi.fn(async () => undefined),
   getPublishedJobBySlug: vi.fn(),
   hasDatabaseUrl: vi.fn(() => true),
-  listCurrentSeasonPublishedJobs: vi.fn(),
+  listPublishedJobs: vi.fn(),
   listPublishedJobsPageForSeason: vi.fn(),
   listSeasonModeratorNames: vi.fn(),
   listSeasons: vi.fn(),
   listUniversityOptions: vi.fn(),
+  unstableCache: vi.fn(
+    (...args: [
+      callback: unknown,
+      keyParts?: string[],
+      options?: { revalidate?: number | false; tags?: string[] },
+    ]) => args[0],
+  ),
 }));
 
 vi.mock("next/cache", () => ({
-  cacheLife: mocks.cacheLife,
-  cacheTag: mocks.cacheTag,
+  unstable_cache: mocks.unstableCache,
 }));
 
 vi.mock("next/server", () => ({ connection: mocks.connection }));
@@ -27,7 +31,7 @@ vi.mock("@/lib/db/client", () => ({ hasDatabaseUrl: mocks.hasDatabaseUrl }));
 
 vi.mock("@/lib/db/queries", () => ({
   getPublishedJobBySlug: mocks.getPublishedJobBySlug,
-  listCurrentSeasonPublishedJobs: mocks.listCurrentSeasonPublishedJobs,
+  listPublishedJobs: mocks.listPublishedJobs,
   listPublishedJobsPageForSeason: mocks.listPublishedJobsPageForSeason,
   listSeasonModeratorNames: mocks.listSeasonModeratorNames,
   listSeasons: mocks.listSeasons,
@@ -51,42 +55,77 @@ const seasons: SeasonRecord[] = [
 
 describe("public data cache", () => {
   beforeEach(() => {
+    vi.resetModules();
     vi.clearAllMocks();
     mocks.hasDatabaseUrl.mockReturnValue(true);
     mocks.listSeasons.mockResolvedValue(seasons);
-    mocks.listCurrentSeasonPublishedJobs.mockResolvedValue([]);
+    mocks.listPublishedJobs.mockResolvedValue([]);
     mocks.listPublishedJobsPageForSeason.mockResolvedValue({ jobs: [], totalCount: 0 });
     mocks.listSeasonModeratorNames.mockResolvedValue([]);
     mocks.listUniversityOptions.mockResolvedValue([]);
   });
 
-  it("registers bounded public cache entries with stable invalidation tags", async () => {
+  it("registers public cache entries with stable revalidation and invalidation tags", async () => {
     const {
-      listPublicHomepageJobs,
-      listPublicSeasons,
       publicJobsCacheTag,
       publicSeasonsCacheTag,
+      publicUniversitiesCacheTag,
     } = await import("@/lib/public-data");
 
-    await listPublicSeasons();
-    await listPublicHomepageJobs();
+    expect(mocks.unstableCache).toHaveBeenCalledTimes(6);
+    expect(mocks.unstableCache.mock.calls.map(([, keyParts, options]) => ({
+      keyParts,
+      options,
+    }))).toEqual(expect.arrayContaining([
+      {
+        keyParts: ["public-seasons"],
+        options: { revalidate: 300, tags: [publicSeasonsCacheTag] },
+      },
+      {
+        keyParts: ["public-season-moderator-names"],
+        options: {
+          revalidate: 60,
+          tags: [publicJobsCacheTag, publicSeasonsCacheTag],
+        },
+      },
+      {
+        keyParts: [
+          "public-homepage-jobs",
+          privateJobsDefaultSort.key,
+          privateJobsDefaultSort.direction,
+        ],
+        options: { revalidate: 60, tags: [publicJobsCacheTag] },
+      },
+      {
+        keyParts: ["public-published-job-by-slug"],
+        options: { revalidate: 60, tags: [publicJobsCacheTag] },
+      },
+      {
+        keyParts: ["public-university-options"],
+        options: { revalidate: 300, tags: [publicUniversitiesCacheTag] },
+      },
+      {
+        keyParts: [
+          "public-default-published-jobs-page",
+          publicJobsDefaultSort.key,
+          publicJobsDefaultSort.direction,
+        ],
+        options: { revalidate: 60, tags: [publicJobsCacheTag] },
+      },
+    ]));
+  });
 
-    expect(mocks.cacheLife).toHaveBeenCalledWith({
-      stale: 300,
-      revalidate: 300,
-      expire: 3600,
-    });
-    expect(mocks.cacheLife).toHaveBeenCalledWith({
-      stale: 60,
-      revalidate: 60,
-      expire: 300,
-    });
-    expect(mocks.cacheTag).toHaveBeenCalledWith(publicSeasonsCacheTag);
-    expect(mocks.cacheTag).toHaveBeenCalledWith(publicJobsCacheTag);
-    expect(mocks.listCurrentSeasonPublishedJobs).toHaveBeenCalledWith({
+  it("loads homepage jobs for the already-resolved season", async () => {
+    const { listPublicHomepageJobs } = await import("@/lib/public-data");
+
+    await listPublicHomepageJobs("2026");
+
+    expect(mocks.listPublishedJobs).toHaveBeenCalledWith({
       limit: 8,
+      seasonSlug: "2026",
       sort: privateJobsDefaultSort,
     });
+    expect(mocks.listSeasons).not.toHaveBeenCalled();
   });
 
   it("defers public database work when the build has no database URL", async () => {
@@ -98,12 +137,22 @@ describe("public data cache", () => {
     expect(mocks.connection).toHaveBeenCalledOnce();
   });
 
-  it("derives the current season from the cached season collection", async () => {
+  it("derives the current season from one loaded season collection", async () => {
+    const { listPublicSeasons, resolvePublicCurrentSeason } = await import("@/lib/public-data");
+    const loadedSeasons = await listPublicSeasons();
+
+    expect(
+      resolvePublicCurrentSeason(loadedSeasons, new Date("2026-07-15T12:00:00.000Z")),
+    ).toEqual(seasons[0]);
+    expect(mocks.listSeasons).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains the current-season loader for consumers that do not already have seasons", async () => {
     const { getPublicCurrentSeason } = await import("@/lib/public-data");
 
-    await expect(getPublicCurrentSeason(new Date("2026-07-15T12:00:00.000Z"))).resolves.toEqual(
-      seasons[0],
-    );
+    await expect(
+      getPublicCurrentSeason(new Date("2026-07-15T12:00:00.000Z")),
+    ).resolves.toEqual(seasons[0]);
     expect(mocks.listSeasons).toHaveBeenCalledTimes(1);
   });
 
@@ -117,9 +166,14 @@ describe("public data cache", () => {
 
     await expect(listPublicSeasonModeratorNames("2026")).resolves.toEqual(["Maya Chen"]);
 
-    expect(mocks.cacheLife).toHaveBeenCalledWith({ stale: 60, revalidate: 60, expire: 300 });
-    expect(mocks.cacheTag).toHaveBeenCalledWith(publicJobsCacheTag);
-    expect(mocks.cacheTag).toHaveBeenCalledWith(publicSeasonsCacheTag);
+    expect(mocks.unstableCache.mock.calls).toContainEqual([
+      expect.any(Function),
+      ["public-season-moderator-names"],
+      {
+        revalidate: 60,
+        tags: [publicJobsCacheTag, publicSeasonsCacheTag],
+      },
+    ]);
     expect(mocks.listSeasonModeratorNames).toHaveBeenCalledWith("2026");
   });
 

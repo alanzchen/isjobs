@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
-import { getSql, hasDatabaseUrl } from "@/lib/db/client";
+import {
+  executeQueryWithDeadline,
+  getSql,
+  hasDatabaseUrl,
+} from "@/lib/db/client";
 
 export async function GET() {
   if (!hasDatabaseUrl()) {
@@ -11,7 +15,7 @@ export async function GET() {
 
   try {
     const sql = getSql();
-    await sql`select 1 as ready`;
+    await executeQueryWithDeadline("health.readiness", sql`select 1 as ready`);
     return healthResponse({ status: "ok" }, 200);
   } catch (error) {
     const reference = randomUUID();
