@@ -15,7 +15,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  listPublicJobEditAccessForUser,
   listSavedJobFiltersForUser,
+  listTrackedPublicApplicationsForUser,
   publicJobsPageSize,
 } from "@/lib/db/queries";
 import {
@@ -84,7 +86,7 @@ export async function SeasonPageContent({
   });
   const page = normalizeJobPage(rawSearchParams.page);
   const archiveNote = getPublicSeasonArchiveNote(season);
-  const [{ jobs, totalCount }, moderatorNames] = await Promise.all([
+  const [{ jobs, totalCount }, moderatorNames, currentUser] = await Promise.all([
     listPublicJobsPageForSeason(
       season.slug,
       filters,
@@ -92,10 +94,24 @@ export async function SeasonPageContent({
       page,
     ),
     listPublicSeasonModeratorNames(season.slug),
+    getCurrentUser(),
   ]);
   if (page > 1 && jobs.length === 0) {
     notFound();
   }
+  const jobIds = jobs.map((job) => job.id);
+  const [trackedApplications, editAccess] = currentUser
+    ? await Promise.all([
+        listTrackedPublicApplicationsForUser(
+          currentUser.id,
+          jobIds,
+        ),
+        listPublicJobEditAccessForUser(
+          currentUser.id,
+          jobIds,
+        ),
+      ])
+    : [[], []];
   const basePath = `/seasons/${season.slug}`;
   const sortLinks = buildJobSortLinks(filters, sort, basePath);
   const sortDescription = describeJobSort(sort);
@@ -191,10 +207,12 @@ export async function SeasonPageContent({
           <JobResultsPendingRegion>
             <JobTable
               jobs={jobs}
+              currentUser={currentUser}
+              editAccess={editAccess}
+              trackedApplications={trackedApplications}
               caption={`${season.name} openings, sorted by ${sortDescription}`}
               emptyState={emptyState}
               listingPath={basePath}
-              personalizeActions
               sort={sort}
               sortLinks={sortLinks}
             />
