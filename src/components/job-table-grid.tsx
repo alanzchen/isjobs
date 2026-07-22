@@ -62,6 +62,7 @@ export type JobTableGridRow = {
 };
 
 type ColumnWidths = Partial<Record<JobTableColumnId, number>>;
+type ColumnDropIndicatorSide = "left" | "right";
 
 type StoredColumnPreferences = {
   version: 1;
@@ -113,6 +114,7 @@ export function JobTableGrid({
     return column ? [column] : [];
   });
   const activeColumn = activeColumnId ? columnsById.get(activeColumnId) ?? null : null;
+  const activeColumnIndex = activeColumnId ? effectiveOrder.indexOf(activeColumnId) : -1;
 
   const applyColumnOrder = useCallback((nextOrder: JobTableColumnId[]) => {
     columnOrderRef.current = nextOrder;
@@ -441,6 +443,9 @@ export function JobTableGrid({
                     columnCount={orderedColumns.length}
                     columnWidth={columnWidths?.[column.id] ?? column.defaultWidth}
                     customizedWidths={columnWidths !== null}
+                    dropIndicatorSide={
+                      activeColumnIndex >= 0 && activeColumnIndex < index ? "right" : "left"
+                    }
                     index={index}
                     isResizing={resizingColumnId === column.id}
                     onMove={(offset) => moveColumn(column.id, index + offset)}
@@ -515,6 +520,7 @@ function SortableColumnHeader({
   columnCount,
   columnWidth,
   customizedWidths,
+  dropIndicatorSide,
   index,
   isResizing,
   onMove,
@@ -530,6 +536,7 @@ function SortableColumnHeader({
   columnCount: number;
   columnWidth: number;
   customizedWidths: boolean;
+  dropIndicatorSide: ColumnDropIndicatorSide;
   index: number;
   isResizing: boolean;
   onMove: (offset: -1 | 1) => void;
@@ -582,7 +589,10 @@ function SortableColumnHeader({
         column.align === "right" && "text-right",
         !customizedWidths && column.initialHeaderClassName,
         isDragSource && "z-10 bg-card opacity-60",
-        isDropTarget && !isDragSource && "bg-primary/10 after:absolute after:inset-y-0 after:left-0 after:w-0.5 after:bg-primary",
+        isDropTarget && !isDragSource &&
+          "bg-primary/10 after:absolute after:inset-y-0 after:w-0.5 after:bg-primary",
+        isDropTarget && !isDragSource && dropIndicatorSide === "left" && "after:left-0",
+        isDropTarget && !isDragSource && dropIndicatorSide === "right" && "after:right-0",
       )}
     >
       <div className="flex min-h-11 min-w-0 items-center gap-0.5 pr-4">

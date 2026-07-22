@@ -18,6 +18,7 @@ const dndKit = vi.hoisted(() => ({
   onDragStart: null as ((event: DndKitEvent) => void) | null,
   onDragEnd: null as ((event: DndKitEvent) => void) | null,
   dragOverlayDropAnimation: undefined as unknown,
+  dropTargetId: null as string | null,
   sortablePlugins: [] as unknown[][],
 }));
 
@@ -54,14 +55,14 @@ vi.mock("@dnd-kit/react", () => ({
 vi.mock("@dnd-kit/react/sortable", () => ({
   isSortable: (source: { index?: number; initialIndex?: number } | null | undefined) =>
     typeof source?.index === "number" && typeof source.initialIndex === "number",
-  useSortable: ({ plugins }: { plugins?: unknown[] }) => {
+  useSortable: ({ id, plugins }: { id: string; plugins?: unknown[] }) => {
     if (plugins) {
       dndKit.sortablePlugins.push(plugins);
     }
     return {
       handleRef: vi.fn(),
       isDragSource: false,
-      isDropTarget: false,
+      isDropTarget: dndKit.dropTargetId === id,
       ref: vi.fn(),
     };
   },
@@ -143,6 +144,7 @@ describe("JobTable", () => {
     dndKit.onDragStart = null;
     dndKit.onDragEnd = null;
     dndKit.dragOverlayDropAnimation = undefined;
+    dndKit.dropTargetId = null;
     dndKit.sortablePlugins = [];
   });
 
@@ -309,6 +311,58 @@ describe("JobTable", () => {
       expect(preferences.widths?.position).toBe(192);
     });
     expect(screen.getByText("Position column width set to 192 pixels.")).toBeInTheDocument();
+  });
+
+  it("places the drop marker on the side that matches the final insertion", () => {
+    dndKit.dropTargetId = "institution";
+    const firstRender = render(<JobTable jobs={jobs} />);
+
+    act(() => {
+      dndKit.onDragStart?.({ operation: { source: { id: "position" } } });
+    });
+
+    const institutionHeader = screen.getByRole("columnheader", { name: "Institution" });
+    expect(institutionHeader).toHaveClass("after:right-0");
+    expect(institutionHeader).not.toHaveClass("after:left-0");
+
+    act(() => {
+      dndKit.onDragEnd?.({
+        operation: {
+          source: { id: "position", initialIndex: 0, index: 0 },
+          target: { id: "institution" },
+        },
+      });
+    });
+    expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
+      "Institution",
+      "Position",
+    ]);
+
+    firstRender.unmount();
+    window.localStorage.clear();
+    dndKit.dropTargetId = "position";
+    render(<JobTable jobs={jobs} />);
+
+    act(() => {
+      dndKit.onDragStart?.({ operation: { source: { id: "institution" } } });
+    });
+
+    const positionHeader = screen.getByRole("columnheader", { name: "Position" });
+    expect(positionHeader).toHaveClass("after:left-0");
+    expect(positionHeader).not.toHaveClass("after:right-0");
+
+    act(() => {
+      dndKit.onDragEnd?.({
+        operation: {
+          source: { id: "institution", initialIndex: 1, index: 1 },
+          target: { id: "position" },
+        },
+      });
+    });
+    expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
+      "Institution",
+      "Position",
+    ]);
   });
 
   it("preserves an in-progress resize when equivalent column props are recreated", async () => {
