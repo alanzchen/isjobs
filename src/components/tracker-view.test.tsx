@@ -191,6 +191,39 @@ describe("TrackerView", () => {
     expect(within(externalCard).getAllByText("Campus Visit")[0]).toBeInTheDocument();
   });
 
+  it("preserves the drag handle and status control in the lifted card preview", async () => {
+    render(trackerViewElement());
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
+
+    act(() => {
+      dndKit.providerProps[0]?.onDragStart?.(createDndKitEvent("app_public"));
+    });
+
+    const overlay = screen.getByTestId("dnd-kit-overlay");
+    const preview = within(overlay).getByTestId(
+      "tracker-card-app_public-drag-preview",
+    );
+    expect(preview).toHaveAttribute("aria-hidden", "true");
+    expect(preview).toHaveAttribute("inert");
+    expect(
+      within(preview).getByRole("button", {
+        hidden: true,
+        name: "Move Assistant Professor in Information Systems",
+      }),
+    ).toBeInTheDocument();
+    const statusSelect = within(preview).getByRole("combobox", {
+      hidden: true,
+      name: "Change status for Assistant Professor in Information Systems",
+    });
+    expect(statusSelect).toBeDisabled();
+    expect(statusSelect).toHaveValue("saved");
+    expect(statusSelect).toHaveAttribute(
+      "id",
+      "tracker-status-app_public-drag-preview",
+    );
+  });
+
   it("switches back to the table view", async () => {
     render(trackerViewElement());
 

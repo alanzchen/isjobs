@@ -17,6 +17,7 @@ import { cn, formatDate, titleize } from "@/lib/utils";
 export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function TrackerCard({
   application,
   dragHandleRef,
+  isDragPreview = false,
   isDragging = false,
   onStatusChange,
   statusDisabled = false,
@@ -30,9 +31,12 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
   return (
     <div
       ref={ref}
-      data-testid={`tracker-card-${application.id}`}
+      aria-hidden={isDragPreview || undefined}
+      data-testid={`tracker-card-${application.id}${isDragPreview ? "-drag-preview" : ""}`}
+      inert={isDragPreview || undefined}
       className={cn(
         "min-w-0 rounded-md border bg-background p-3 shadow-sm transition hover:border-primary/40",
+        isDragPreview && "pointer-events-none",
         isDragging && "opacity-50 ring-2 ring-ring",
       )}
     >
@@ -48,9 +52,9 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
             {secondaryTitle}
           </p>
         </div>
-        {dragHandleRef ? (
+        {dragHandleRef || isDragPreview ? (
           <button
-            ref={(element) => dragHandleRef(element)}
+            ref={dragHandleRef ? (element) => dragHandleRef(element) : undefined}
             type="button"
             aria-label={`Move ${primaryTitle}`}
             className="inline-flex h-11 w-11 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing sm:h-8 sm:w-8"
@@ -81,16 +85,21 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
         <p className="mt-3 line-clamp-2 text-xs text-muted-foreground">{application.notes}</p>
       ) : null}
 
-      {onStatusChange ? (
+      {onStatusChange || isDragPreview ? (
         <div className="mt-3 border-t pt-3">
-          <label htmlFor={`tracker-status-${application.id}`} className="sr-only">
+          <label
+            htmlFor={`tracker-status-${application.id}${isDragPreview ? "-drag-preview" : ""}`}
+            className="sr-only"
+          >
             Change status for {primaryTitle}
           </label>
           <Select
-            id={`tracker-status-${application.id}`}
+            id={`tracker-status-${application.id}${isDragPreview ? "-drag-preview" : ""}`}
             value={application.status}
-            disabled={statusDisabled}
-            onChange={(event) => onStatusChange(event.currentTarget.value as ApplicationStatus)}
+            disabled={statusDisabled || isDragPreview}
+            onChange={(event) =>
+              onStatusChange?.(event.currentTarget.value as ApplicationStatus)
+            }
             className="h-11 text-base sm:h-8 sm:text-xs"
           >
             {applicationStatuses.map((status) => (
@@ -108,6 +117,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
 type TrackerCardProps = {
   application: ApplicationRecord;
   dragHandleRef?: (element: Element | null) => void;
+  isDragPreview?: boolean;
   isDragging?: boolean;
   onStatusChange?: (status: ApplicationStatus) => void;
   statusDisabled?: boolean;
