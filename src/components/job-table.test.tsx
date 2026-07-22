@@ -6,9 +6,16 @@ import { JobTable } from "@/components/job-table";
 import { JOB_TABLE_COLUMN_PREFERENCES_KEY } from "@/components/job-table-grid";
 import type { JobRecord, PublicUser } from "@/lib/db/types";
 
+type DndKitCoordinates = { x: number; y: number };
+
 type DndKitEvent = {
   canceled?: boolean;
+  nativeEvent?: Event;
+  to?: DndKitCoordinates;
+  by?: DndKitCoordinates;
   operation: {
+    activatorEvent?: Event | null;
+    position?: { current: DndKitCoordinates };
     source?: { id: string; index?: number; initialIndex?: number };
     target?: { id: string };
   };
@@ -16,18 +23,13 @@ type DndKitEvent = {
 
 const dndKit = vi.hoisted(() => ({
   onDragStart: null as ((event: DndKitEvent) => void) | null,
+  onDragMove: null as ((event: DndKitEvent) => void) | null,
+  onDragOver: null as ((event: DndKitEvent) => void) | null,
   onDragEnd: null as ((event: DndKitEvent) => void) | null,
+  dragOverlayDropAnimation: undefined as unknown,
+  dropTargetId: null as string | null,
   sortablePlugins: [] as unknown[][],
 }));
-
-vi.mock("@dnd-kit/dom", () => {
-  class Feedback {
-    static configure(options: { feedback: string }) {
-      return { plugin: Feedback, options };
-    }
-  }
-  return { Feedback };
-});
 
 vi.mock("@dnd-kit/dom/sortable", () => ({
   SortableKeyboardPlugin: class SortableKeyboardPlugin {},
@@ -37,29 +39,45 @@ vi.mock("@dnd-kit/react", () => ({
   DragDropProvider: ({
     children,
     onDragStart,
+    onDragMove,
+    onDragOver,
     onDragEnd,
   }: {
     children: ReactNode;
     onDragStart?: (event: DndKitEvent) => void;
+    onDragMove?: (event: DndKitEvent) => void;
+    onDragOver?: (event: DndKitEvent) => void;
     onDragEnd?: (event: DndKitEvent) => void;
   }) => {
     dndKit.onDragStart = onDragStart ?? null;
+    dndKit.onDragMove = onDragMove ?? null;
+    dndKit.onDragOver = onDragOver ?? null;
     dndKit.onDragEnd = onDragEnd ?? null;
     return <>{children}</>;
+  },
+  DragOverlay: ({
+    children,
+    dropAnimation,
+  }: {
+    children: ReactNode;
+    dropAnimation?: unknown;
+  }) => {
+    dndKit.dragOverlayDropAnimation = dropAnimation;
+    return <div data-testid="column-drag-overlay">{children}</div>;
   },
 }));
 
 vi.mock("@dnd-kit/react/sortable", () => ({
   isSortable: (source: { index?: number; initialIndex?: number } | null | undefined) =>
     typeof source?.index === "number" && typeof source.initialIndex === "number",
-  useSortable: ({ plugins }: { plugins?: unknown[] }) => {
+  useSortable: ({ id, plugins }: { id: string; plugins?: unknown[] }) => {
     if (plugins) {
       dndKit.sortablePlugins.push(plugins);
     }
     return {
       handleRef: vi.fn(),
       isDragSource: false,
-      isDropTarget: false,
+      isDropTarget: dndKit.dropTargetId === id,
       ref: vi.fn(),
     };
   },
@@ -139,7 +157,11 @@ describe("JobTable", () => {
   beforeEach(() => {
     window.localStorage.clear();
     dndKit.onDragStart = null;
+    dndKit.onDragMove = null;
+    dndKit.onDragOver = null;
     dndKit.onDragEnd = null;
+    dndKit.dragOverlayDropAnimation = undefined;
+    dndKit.dropTargetId = null;
     dndKit.sortablePlugins = [];
   });
 
@@ -261,9 +283,8 @@ describe("JobTable", () => {
     const sortablePlugins = dndKit.sortablePlugins[0] ?? [];
     expect(sortablePlugins.map(getDndPluginName)).toContain("SortableKeyboardPlugin");
     expect(sortablePlugins.map(getDndPluginName)).not.toContain("OptimisticSortingPlugin");
-    expect(sortablePlugins).toContainEqual(
-      expect.objectContaining({ options: { feedback: "clone" } }),
-    );
+    expect(sortablePlugins.map(getDndPluginName)).not.toContain("Feedback");
+    expect(dndKit.dragOverlayDropAnimation).toBeNull();
   });
 
   it("resizes columns with pointer and keyboard controls and saves the widths", async () => {
@@ -307,6 +328,116 @@ describe("JobTable", () => {
       expect(preferences.widths?.position).toBe(192);
     });
     expect(screen.getByText("Position column width set to 192 pixels.")).toBeInTheDocument();
+  });
+
+  it("adapts the drop marker and insertion to the hovered column midpoint", () => {
+    dndKit.dropTargetId = "institution";
+    render(<JobTable jobs={jobs} />);
+
+    const institutionHeader = screen.getByRole("columnheader", { name: "Institution" });
+    vi.spyOn(institutionHeader, "getBoundingClientRect").mockReturnValue({
+      bottom: 40,
+      height: 40,
+      left: 100,
+      right: 300,
+      top: 0,
+      width: 200,
+      x: 100,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    act(() => {
+      dndKit.onDragStart?.({
+        operation: {
+          activatorEvent: new Event("pointerdown"),
+          source: { id: "position" },
+        },
+      });
+      dndKit.onDragOver?.({
+        operation: {
+          position: { current: { x: 199, y: 20 } },
+          source: { id: "position" },
+          target: { id: "institution" },
+        },
+      });
+    });
+
+    expect(institutionHeader).toHaveAttribute("data-column-drop-side", "left");
+
+    act(() => {
+      dndKit.onDragMove?.({
+        nativeEvent: new Event("pointermove"),
+        operation: {
+          position: { current: { x: 199, y: 20 } },
+          source: { id: "position" },
+          target: { id: "institution" },
+        },
+        to: { x: 201, y: 20 },
+      });
+    });
+
+    expect(institutionHeader).toHaveAttribute("data-column-drop-side", "right");
+
+    act(() => {
+      dndKit.onDragMove?.({
+        nativeEvent: new Event("pointermove"),
+        operation: {
+          position: { current: { x: 201, y: 20 } },
+          source: { id: "position" },
+          target: { id: "institution" },
+        },
+        to: { x: 199, y: 20 },
+      });
+    });
+
+    expect(institutionHeader).toHaveAttribute("data-column-drop-side", "left");
+
+    act(() => {
+      dndKit.onDragEnd?.({
+        operation: {
+          position: { current: { x: 199, y: 20 } },
+          source: { id: "position", initialIndex: 0, index: 0 },
+          target: { id: "institution" },
+        },
+      });
+    });
+    expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
+      "Position",
+      "Institution",
+    ]);
+
+    act(() => {
+      dndKit.onDragStart?.({
+        operation: {
+          activatorEvent: new Event("pointerdown"),
+          source: { id: "position" },
+        },
+      });
+      dndKit.onDragOver?.({
+        operation: {
+          position: { current: { x: 201, y: 20 } },
+          source: { id: "position" },
+          target: { id: "institution" },
+        },
+      });
+    });
+
+    expect(institutionHeader).toHaveAttribute("data-column-drop-side", "right");
+
+    act(() => {
+      dndKit.onDragEnd?.({
+        operation: {
+          position: { current: { x: 201, y: 20 } },
+          source: { id: "position", initialIndex: 0, index: 0 },
+          target: { id: "institution" },
+        },
+      });
+    });
+    expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 2)).toEqual([
+      "Institution",
+      "Position",
+    ]);
   });
 
   it("preserves an in-progress resize when equivalent column props are recreated", async () => {
@@ -369,6 +500,8 @@ describe("JobTable", () => {
     act(() => {
       dndKit.onDragStart?.({ operation: { source: { id: "deadline" } } });
     });
+    expect(screen.getByTestId("column-drag-overlay")).toHaveTextContent("Deadline");
+    expect(screen.getAllByRole("columnheader")).toHaveLength(9);
     expect(getColumnLabels(screen.getByTestId("job-list")).slice(0, 3)).toEqual([
       "Position",
       "Institution",
@@ -383,6 +516,7 @@ describe("JobTable", () => {
         },
       });
     });
+    expect(screen.getByTestId("column-drag-overlay")).toBeEmptyDOMElement();
 
     const table = screen.getByTestId("job-list");
     expect(getColumnLabels(table).slice(0, 4)).toEqual([
