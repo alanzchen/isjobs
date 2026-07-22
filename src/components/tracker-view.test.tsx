@@ -378,6 +378,62 @@ describe("TrackerView", () => {
     expect(within(submittedLane).queryByText("No cards")).not.toBeInTheDocument();
   });
 
+  it("moves a dropped card immediately and pulses until the status save settles", async () => {
+    let resolveMove: ((result: { ok: true }) => void) | undefined;
+    const onMoveStatus = vi.fn(
+      () =>
+        new Promise<{ ok: true }>((resolve) => {
+          resolveMove = resolve;
+        }),
+    );
+    render(trackerViewElement({ onMoveStatus }));
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
+
+    act(() => {
+      dndKit.providerProps[0]?.onDragStart?.(createDndKitEvent("app_public"));
+      dndKit.providerProps[0]?.onDragEnd?.(
+        createDndKitEvent("app_public", "submitted"),
+      );
+    });
+
+    expect(onMoveStatus).toHaveBeenCalledWith("app_public", "applied");
+    expect(
+      within(screen.getByRole("region", { name: "Watch & Prepare" })).queryByTestId(
+        "tracker-card-app_public",
+      ),
+    ).not.toBeInTheDocument();
+
+    const movedCard = within(
+      screen.getByRole("region", { name: "Submitted" }),
+    ).getByTestId("tracker-card-app_public");
+    expect(movedCard).toHaveAttribute("aria-busy", "true");
+    expect(movedCard).toHaveClass(
+      "animate-tracker-card-pending",
+      "motion-reduce:animate-none",
+      "motion-reduce:opacity-70",
+    );
+    expect(
+      within(movedCard).getByRole("combobox", {
+        name: /Change status for Assistant Professor in Information Systems/i,
+      }),
+    ).toBeDisabled();
+    expect(
+      within(movedCard).getByRole("button", {
+        name: /Move Assistant Professor in Information Systems/i,
+      }),
+    ).toBeDisabled();
+
+    await act(async () => {
+      resolveMove?.({ ok: true });
+    });
+
+    await waitFor(() => {
+      expect(movedCard).not.toHaveAttribute("aria-busy");
+      expect(movedCard).not.toHaveClass("animate-tracker-card-pending");
+    });
+  });
+
   it("rolls back only the affected card and announces rejected requests", async () => {
     const onMoveStatus = vi.fn().mockRejectedValue(new Error("network detail"));
     render(trackerViewElement({ onMoveStatus }));

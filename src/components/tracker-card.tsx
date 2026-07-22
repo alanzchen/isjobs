@@ -19,6 +19,7 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
   dragHandleRef,
   isDragPreview = false,
   isDragging = false,
+  isPending = false,
   onStatusChange,
   statusDisabled = false,
   seasonSlug,
@@ -32,12 +33,15 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
     <div
       ref={ref}
       aria-hidden={isDragPreview || undefined}
+      aria-busy={isPending || undefined}
       data-testid={`tracker-card-${application.id}${isDragPreview ? "-drag-preview" : ""}`}
       inert={isDragPreview || undefined}
       className={cn(
         "min-w-0 rounded-md border bg-background p-3 shadow-sm transition hover:border-primary/40",
         isDragPreview && "pointer-events-none",
         isDragging && "opacity-50 ring-2 ring-ring",
+        isPending &&
+          "animate-tracker-card-pending motion-reduce:animate-none motion-reduce:opacity-70",
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -57,7 +61,8 @@ export const TrackerCard = forwardRef<HTMLDivElement, TrackerCardProps>(function
             ref={dragHandleRef ? (element) => dragHandleRef(element) : undefined}
             type="button"
             aria-label={`Move ${primaryTitle}`}
-            className="inline-flex h-11 w-11 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing sm:h-8 sm:w-8"
+            disabled={isPending}
+            className="inline-flex h-11 w-11 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing disabled:cursor-wait disabled:opacity-60 sm:h-8 sm:w-8"
           >
             <GripVertical className="h-4 w-4" />
           </button>
@@ -119,6 +124,7 @@ type TrackerCardProps = {
   dragHandleRef?: (element: Element | null) => void;
   isDragPreview?: boolean;
   isDragging?: boolean;
+  isPending?: boolean;
   onStatusChange?: (status: ApplicationStatus) => void;
   statusDisabled?: boolean;
   seasonSlug: string;
