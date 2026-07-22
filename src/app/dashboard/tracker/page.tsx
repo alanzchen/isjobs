@@ -108,6 +108,7 @@ export default async function TrackerPage({
         applications={applications}
         seasonLabel={seasonLabel}
         seasonSlug={selectedSeason.slug}
+        userId={user.id}
         initialTitlePreference={initialTitlePreference}
         onMoveStatus={moveApplicationStatusAction}
         onTitlePreferenceChange={updateTrackerTitlePreferenceAction}

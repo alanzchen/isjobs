@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Suspense, startTransition, useEffect, useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TrackerView } from "@/components/tracker-view";
+import {
+  getTrackerViewModePreferenceKey,
+  TrackerView,
+} from "@/components/tracker-view";
 import type { ApplicationRecord } from "@/lib/db/types";
 
 const dndKit = vi.hoisted(() => ({
@@ -102,6 +105,7 @@ function trackerViewElement(
       applications={applications}
       seasonLabel="2026-27"
       seasonSlug="2026"
+      userId="user_1"
       initialTitlePreference="job"
       onMoveStatus={successfulMove}
       onTitlePreferenceChange={successfulTitlePreferenceChange}
@@ -116,9 +120,14 @@ describe("TrackerView", () => {
     dndKit.providerProps.length = 0;
     successfulMove.mockClear();
     successfulTitlePreferenceChange.mockClear();
+    window.localStorage.clear();
+    window.localStorage.setItem(
+      getTrackerViewModePreferenceKey("user_1"),
+      "table",
+    );
   });
 
-  it("renders the lightweight table by default without loading drag and drop", () => {
+  it("restores the saved table view without mounting drag and drop", () => {
     render(trackerViewElement());
 
     expect(screen.getByRole("button", { name: /List\s*Table/ })).toHaveAttribute(
@@ -143,6 +152,44 @@ describe("TrackerView", () => {
     expect(screen.getByTestId("tracker-table")).toBeInTheDocument();
     expect(screen.queryByTestId("dnd-kit-provider")).not.toBeInTheDocument();
     expect(dndKit.mountCount).toBe(0);
+  });
+
+  it("defaults each user to the board view when no preference is saved", async () => {
+    render(trackerViewElement({ userId: "user_2" }));
+
+    expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await screen.findByTestId("dnd-kit-provider")).toBeInTheDocument();
+    expect(screen.queryByTestId("tracker-table")).not.toBeInTheDocument();
+    expect(
+      window.localStorage.getItem(getTrackerViewModePreferenceKey("user_2")),
+    ).toBeNull();
+  });
+
+  it("stores board and table choices independently for each user", async () => {
+    render(trackerViewElement({ userId: "user_2" }));
+    await screen.findByTestId("dnd-kit-provider");
+
+    fireEvent.click(screen.getByRole("button", { name: /List\s*Table/ }));
+
+    expect(
+      window.localStorage.getItem(getTrackerViewModePreferenceKey("user_2")),
+    ).toBe("table");
+    expect(
+      window.localStorage.getItem(getTrackerViewModePreferenceKey("user_1")),
+    ).toBe("table");
+
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
+
+    expect(
+      window.localStorage.getItem(getTrackerViewModePreferenceKey("user_2")),
+    ).toBe("board");
+    expect(
+      window.localStorage.getItem(getTrackerViewModePreferenceKey("user_1")),
+    ).toBe("table");
   });
 
   it("loads the kanban board on demand with grouped lanes and exact status badges", async () => {

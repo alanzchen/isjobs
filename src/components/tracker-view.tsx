@@ -11,7 +11,14 @@ import {
   SlidersHorizontal,
   TableProperties,
 } from "lucide-react";
-import { lazy, Suspense, useState, useTransition } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 
 import type {
   MoveApplicationStatusResult,
@@ -26,6 +33,65 @@ import type { ApplicationStatus, TrackerTitlePreference } from "@/lib/domain-val
 import { cn } from "@/lib/utils";
 
 type TrackerViewMode = "board" | "table";
+
+const trackerViewModePreferenceKeyPrefix = "isjobs:tracker-view-mode:v1";
+const trackerViewModePreferenceListeners = new Map<string, Set<() => void>>();
+
+export function getTrackerViewModePreferenceKey(userId: string) {
+  return `${trackerViewModePreferenceKeyPrefix}:${userId}`;
+}
+
+function readTrackerViewModePreference(storageKey: string): TrackerViewMode {
+  try {
+    const storedMode = window.localStorage.getItem(storageKey);
+    return storedMode === "table" || storedMode === "board" ? storedMode : "board";
+  } catch {
+    return "board";
+  }
+}
+
+function subscribeToTrackerViewModePreference(
+  storageKey: string,
+  onStoreChange: () => void,
+) {
+  const listeners = trackerViewModePreferenceListeners.get(storageKey) ?? new Set();
+  listeners.add(onStoreChange);
+  trackerViewModePreferenceListeners.set(storageKey, listeners);
+
+  function handleStorage(event: StorageEvent) {
+    if (event.key === storageKey || event.key === null) {
+      onStoreChange();
+    }
+  }
+
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    listeners.delete(onStoreChange);
+    if (listeners.size === 0) {
+      trackerViewModePreferenceListeners.delete(storageKey);
+    }
+  };
+}
+
+function persistTrackerViewModePreference(
+  storageKey: string,
+  mode: TrackerViewMode,
+) {
+  try {
+    window.localStorage.setItem(storageKey, mode);
+    for (const listener of trackerViewModePreferenceListeners.get(storageKey) ?? []) {
+      listener();
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getDefaultTrackerViewMode(): TrackerViewMode {
+  return "board";
+}
 
 const LazyTrackerBoard = lazy(() =>
   import("@/components/tracker-board").then((module) => ({ default: module.TrackerBoard })),
@@ -44,6 +110,7 @@ export function TrackerView({
   applications,
   seasonLabel,
   seasonSlug,
+  userId,
   initialTitlePreference,
   onMoveStatus,
   onTitlePreferenceChange,
@@ -51,11 +118,33 @@ export function TrackerView({
   applications: ApplicationRecord[];
   seasonLabel: string;
   seasonSlug: string;
+  userId: string;
   initialTitlePreference: TrackerTitlePreference;
   onMoveStatus: MoveApplicationStatus;
   onTitlePreferenceChange: UpdateTrackerTitlePreference;
 }) {
-  const [mode, setMode] = useState<TrackerViewMode>("table");
+  const viewModePreferenceKey = getTrackerViewModePreferenceKey(userId);
+  const subscribeToViewModePreference = useCallback(
+    (onStoreChange: () => void) =>
+      subscribeToTrackerViewModePreference(viewModePreferenceKey, onStoreChange),
+    [viewModePreferenceKey],
+  );
+  const getViewModePreferenceSnapshot = useCallback(
+    () => readTrackerViewModePreference(viewModePreferenceKey),
+    [viewModePreferenceKey],
+  );
+  const storedMode = useSyncExternalStore(
+    subscribeToViewModePreference,
+    getViewModePreferenceSnapshot,
+    getDefaultTrackerViewMode,
+  );
+  const [volatileMode, setVolatileMode] = useState<{
+    storageKey: string;
+    mode: TrackerViewMode;
+  } | null>(null);
+  const mode = volatileMode?.storageKey === viewModePreferenceKey
+    ? volatileMode.mode
+    : storedMode;
   const [sourceTitlePreference, setSourceTitlePreference] = useState(initialTitlePreference);
   const [titlePreference, setTitlePreference] = useState(initialTitlePreference);
   const [titlePreferenceError, setTitlePreferenceError] = useState<string | null>(null);
@@ -87,6 +176,19 @@ export function TrackerView({
         setTitlePreferenceError("Unable to save title preference. Try again.");
       }
     });
+  }
+
+  function changeMode(nextMode: TrackerViewMode) {
+    if (nextMode === mode) {
+      return;
+    }
+
+    if (persistTrackerViewModePreference(viewModePreferenceKey, nextMode)) {
+      setVolatileMode(null);
+      return;
+    }
+
+    setVolatileMode({ storageKey: viewModePreferenceKey, mode: nextMode });
   }
 
   if (applications.length === 0) {
@@ -140,7 +242,7 @@ export function TrackerView({
               mode === "board" &&
                 "bg-muted text-foreground shadow-sm hover:bg-muted sm:bg-primary sm:text-primary-foreground sm:hover:bg-primary/90",
             )}
-            onClick={() => setMode("board")}
+            onClick={() => changeMode("board")}
           >
             <Columns3 className="h-4 w-4" />
             Board
@@ -155,7 +257,7 @@ export function TrackerView({
               mode === "table" &&
                 "bg-muted text-foreground shadow-sm hover:bg-muted sm:bg-primary sm:text-primary-foreground sm:hover:bg-primary/90",
             )}
-            onClick={() => setMode("table")}
+            onClick={() => changeMode("table")}
           >
             <List className="h-4 w-4 sm:hidden" aria-hidden="true" />
             <TableProperties className="hidden h-4 w-4 sm:block" aria-hidden="true" />

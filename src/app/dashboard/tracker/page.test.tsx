@@ -50,6 +50,7 @@ vi.mock("@/components/tracker-view", () => ({
     initialTitlePreference: string;
     seasonLabel: string;
     seasonSlug: string;
+    userId: string;
     onMoveStatus: unknown;
     onTitlePreferenceChange: unknown;
   }) => {
@@ -127,6 +128,7 @@ describe("TrackerPage", () => {
       initialTitlePreference: "university",
       seasonLabel: "2025-26",
       seasonSlug: "2025",
+      userId: "user_1",
       onMoveStatus: moveApplicationStatusAction,
       onTitlePreferenceChange: updateTrackerTitlePreferenceAction,
     });
