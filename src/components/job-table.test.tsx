@@ -284,6 +284,7 @@ describe("JobTable", () => {
     });
     expect(pendingButton).toBeDisabled();
     expect(pendingButton).toHaveAttribute("aria-busy", "true");
+    expect(pendingButton).toHaveAttribute("aria-disabled", "true");
     expect(pendingButton.querySelector("svg")).toHaveClass("animate-spin");
     expect(screen.getAllByRole("button", { name: "Track" })).toHaveLength(1);
 

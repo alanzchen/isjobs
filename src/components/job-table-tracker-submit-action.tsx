@@ -76,6 +76,7 @@ export function JobTableTrackerSubmitAction({
           aria-label={pending ? "Adding to tracker" : "Track"}
           aria-describedby={tooltipId}
           aria-busy={pending}
+          aria-disabled={pending}
           disabled={pending}
         >
           {pending ? (
