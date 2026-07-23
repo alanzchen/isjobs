@@ -34,7 +34,7 @@ export const isoDateSchema = z
   .refine(isValidIsoDate, "Enter a valid date in YYYY-MM-DD format");
 export const optionalIsoDateSchema = z.union([z.literal(""), isoDateSchema]);
 
-export const jobSubmissionSchema = z.object({
+const jobSubmissionFieldsSchema = z.object({
   seasonId: z.union([z.literal(""), uuidSchema]).optional().default(""),
   universityId: z.union([z.literal(""), uuidSchema]).optional().default(""),
   positionName: z.string().trim().min(3, "Position name is required").max(200),
@@ -51,13 +51,23 @@ export const jobSubmissionSchema = z.object({
     .refine((values) => new Set(values).size === values.length, "Job types must be unique"),
   tenureTrack: z.enum(tenureTracks),
   deadline: optionalIsoDateSchema.optional().default(""),
+  deadlineIsPriority: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe("Whether the deadline is a priority review date and applications may remain open."),
   postedOn: optionalIsoDateSchema.optional().default(""),
   region: z.enum(regions),
   submitterAnonymous: z.boolean().optional().default(false),
 }).strict();
+
+export const jobSubmissionSchema = jobSubmissionFieldsSchema.superRefine(
+  validateDeadlinePolicy,
+);
 export type JobSubmissionInput = z.infer<typeof jobSubmissionSchema>;
 
-export const jobEditSchema = jobSubmissionSchema.omit({ submitterAnonymous: true });
+const jobEditFieldsSchema = jobSubmissionFieldsSchema.omit({ submitterAnonymous: true });
+export const jobEditSchema = jobEditFieldsSchema.superRefine(validateDeadlinePolicy);
 export type JobEditInput = z.infer<typeof jobEditSchema>;
 
 export const jobEditPatchSchema = z
@@ -73,20 +83,24 @@ export const jobEditPatchSchema = z
     universityId: uuidSchema
       .optional()
       .describe("Canonical university identifier; its directory name and region take precedence."),
-    positionName: jobEditSchema.shape.positionName.optional(),
-    university: jobEditSchema.shape.university
+    positionName: jobEditFieldsSchema.shape.positionName.optional(),
+    university: jobEditFieldsSchema.shape.university
       .optional()
       .describe("University name or alias; directory matches use the canonical name and region."),
     schoolDepartment: z.string().trim().max(300).optional(),
-    url: jobEditSchema.shape.url.optional(),
+    url: jobEditFieldsSchema.shape.url.optional(),
     applicationUrl: optionalHttpUrlSchema
       .optional()
       .describe("Direct application URL; send an empty string to clear it."),
-    type: jobEditSchema.shape.type.optional(),
-    tenureTrack: jobEditSchema.shape.tenureTrack.optional(),
+    type: jobEditFieldsSchema.shape.type.optional(),
+    tenureTrack: jobEditFieldsSchema.shape.tenureTrack.optional(),
     deadline: optionalIsoDateSchema.optional(),
+    deadlineIsPriority: z
+      .boolean()
+      .optional()
+      .describe("Whether the deadline is a priority review date and applications may remain open."),
     postedOn: optionalIsoDateSchema.optional(),
-    region: jobEditSchema.shape.region
+    region: jobEditFieldsSchema.shape.region
       .optional()
       .describe("Must match the canonical region when the job is linked to a directory university."),
   })
@@ -95,7 +109,16 @@ export const jobEditPatchSchema = z
   .refine(
     (input) => !(input.seasonId && input.seasonSlug),
     "Provide either seasonId or seasonSlug, not both",
-  );
+  )
+  .superRefine((input, context) => {
+    if (input.deadline === "" && input.deadlineIsPriority) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter a deadline date before marking it as priority",
+        path: ["deadlineIsPriority"],
+      });
+    }
+  });
 export type JobEditPatch = z.infer<typeof jobEditPatchSchema>;
 
 export const applicationSchema = z.object({
@@ -217,6 +240,19 @@ export type JobIdentity = {
   schoolDepartment?: string | null;
   url: string;
 };
+
+function validateDeadlinePolicy(
+  input: { deadline: string; deadlineIsPriority: boolean },
+  context: z.RefinementCtx,
+): void {
+  if (input.deadlineIsPriority && !input.deadline) {
+    context.addIssue({
+      code: "custom",
+      message: "Enter a deadline date before marking it as priority",
+      path: ["deadlineIsPriority"],
+    });
+  }
+}
 
 export function canPublishJobDirectly(role: UserRole): boolean {
   return role === "trusted_submitter" || canModerateJobs(role);

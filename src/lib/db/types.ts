@@ -165,6 +165,7 @@ export type JobRecord = {
   type: JobType[];
   tenureTrack: TenureTrack;
   deadline: string;
+  deadlineIsPriority: boolean;
   postedOn: string;
   region: Region;
   status: JobStatus;

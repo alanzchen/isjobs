@@ -7,6 +7,7 @@ import {
   jobActionControlClassName,
 } from "@/components/job-action-tooltip";
 import { JobDateTableHeadContent } from "@/components/job-date-sort-controls";
+import { JobDeadline } from "@/components/job-deadline";
 import { JobResultsLink } from "@/components/job-results-navigation";
 import {
   JobTableGrid,
@@ -261,7 +262,12 @@ export function JobTable({
           {titleize(job.tenureTrack)}
         </Badge>
       ),
-      deadline: <JobDate value={job.deadline} fallback="Rolling" />,
+      deadline: (
+        <JobDeadline
+          deadline={job.deadline}
+          isPriority={job.deadlineIsPriority}
+        />
+      ),
       posted: <JobDate value={job.postedOn} fallback="Not provided" />,
       added: <JobDate value={job.createdAt} fallback="Not available" />,
       contributor: job.submitterName ? (

@@ -44,7 +44,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.7.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.8.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -208,6 +208,7 @@ describe("OpenAPI document", () => {
       "type",
       "tenureTrack",
       "deadline",
+      "deadlineIsPriority",
       "postedOn",
       "region",
     ]);
@@ -560,6 +561,43 @@ describe("OpenAPI document", () => {
       description: expect.stringContaining("if known"),
       oneOf: [{ type: "string", format: "date" }, { type: "string", const: "" }],
     });
+  });
+
+  it("documents priority deadline policy across reads, writes, and edit history", () => {
+    const schemas = getOpenApiDocument().components.schemas;
+    const job = schemas.Job as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const submission = schemas.JobSubmissionRequest as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const update = schemas.JobUpdateRequest as unknown as {
+      required?: string[];
+      properties: Record<string, unknown>;
+    };
+    const editValue = schemas.JobEditValue as unknown as {
+      oneOf: Array<Record<string, unknown>>;
+    };
+
+    expect(job.required).toContain("deadlineIsPriority");
+    expect(job.properties.deadlineIsPriority).toMatchObject({
+      type: "boolean",
+      description: expect.stringContaining("remain open"),
+    });
+    expect(submission.required).not.toContain("deadlineIsPriority");
+    expect(submission.properties.deadlineIsPriority).toMatchObject({
+      type: "boolean",
+      default: false,
+      description: expect.stringContaining("priority review date"),
+    });
+    expect(update.required).toBeUndefined();
+    expect(update.properties.deadlineIsPriority).toMatchObject({
+      type: "boolean",
+      description: expect.stringContaining("remain open"),
+    });
+    expect(editValue.oneOf).toContainEqual({ type: "boolean" });
   });
 
   it("documents the original and optional application URLs across job contracts", () => {

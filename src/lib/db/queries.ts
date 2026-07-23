@@ -280,6 +280,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       jobs.job_types,
       jobs.tenure_track,
       jobs.deadline,
+      jobs.deadline_is_priority,
       jobs.posted_on,
       jobs.region,
       jobs.created_at,
@@ -367,6 +368,7 @@ export async function listPublishedJobsPageForSeason(
       jobs.job_types,
       jobs.tenure_track,
       jobs.deadline,
+      jobs.deadline_is_priority,
       jobs.posted_on,
       jobs.region,
       jobs.created_at,
@@ -733,6 +735,7 @@ async function getPublishedJobBySlugFromDb(
       jobs.job_types,
       jobs.tenure_track,
       jobs.deadline,
+      jobs.deadline_is_priority,
       jobs.posted_on,
       jobs.region,
       jobs.created_at,
@@ -832,6 +835,7 @@ export async function insertJobSubmission(job: JobSubmissionResult): Promise<Job
         job_types,
         tenure_track,
         deadline,
+        deadline_is_priority,
         posted_on,
         region,
         status,
@@ -854,6 +858,7 @@ export async function insertJobSubmission(job: JobSubmissionResult): Promise<Job
         ${job.type},
         ${job.tenureTrack},
         ${job.deadline || null},
+        ${job.deadlineIsPriority},
         ${job.postedOn || null},
         ${job.region},
         ${job.status},
@@ -1138,11 +1143,16 @@ export async function updateJobByModerator({
       tenureTrack:
         input.tenureTrack ?? (target.tenure_track as JobEditInput["tenureTrack"]),
       deadline: input.deadline ?? asDate(target.deadline),
+      deadlineIsPriority:
+        input.deadlineIsPriority ?? Boolean(target.deadline_is_priority ?? false),
       postedOn: input.postedOn ?? asDate(target.posted_on),
       region: linkedUniversity
         ? (linkedUniversity.region as JobEditInput["region"])
         : input.region ?? (target.region as JobEditInput["region"]),
     };
+    if (nextInput.deadlineIsPriority && !nextInput.deadline) {
+      throw new Error("A priority deadline requires a deadline date");
+    }
 
     await transaction`
       select pg_advisory_xact_lock(
@@ -1196,6 +1206,9 @@ export async function updateJobByModerator({
       JSON.stringify(target.job_types ?? []) === JSON.stringify(nextInput.type) ? null : "type",
       target.tenure_track === nextInput.tenureTrack ? null : "tenureTrack",
       asDate(target.deadline) === nextInput.deadline ? null : "deadline",
+      Boolean(target.deadline_is_priority ?? false) === nextInput.deadlineIsPriority
+        ? null
+        : "deadlineIsPriority",
       asDate(target.posted_on) === nextInput.postedOn ? null : "postedOn",
       currentRegion === nextInput.region ? null : "region",
     ].filter((field): field is string => Boolean(field));
@@ -1215,6 +1228,7 @@ export async function updateJobByModerator({
           job_types = ${nextInput.type},
           tenure_track = ${nextInput.tenureTrack},
           deadline = ${nextInput.deadline || null},
+          deadline_is_priority = ${nextInput.deadlineIsPriority},
           posted_on = ${nextInput.postedOn || null},
           region = ${nextInput.region},
           updated_at = now()
@@ -3791,6 +3805,7 @@ function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
     type: (row.job_types ?? []) as PublicJobRecord["type"],
     tenureTrack: row.tenure_track as PublicJobRecord["tenureTrack"],
     deadline: asDate(row.deadline),
+    deadlineIsPriority: Boolean(row.deadline_is_priority ?? false),
     postedOn: asDate(row.posted_on),
     region: (row.university_region ?? row.region) as PublicJobRecord["region"],
     seasonSlug,
@@ -3866,6 +3881,7 @@ function isPublicJobEditField(value: unknown): value is PublicJobEditField {
 function isPublicJobEditValue(value: unknown): value is PublicJobEditValue {
   return value === null
     || typeof value === "string"
+    || typeof value === "boolean"
     || (Array.isArray(value) && value.every((item) => typeof item === "string"));
 }
 
@@ -3888,6 +3904,7 @@ function mapJob(row: Record<string, unknown>): JobRecord {
     type: (row.job_types ?? []) as JobRecord["type"],
     tenureTrack: row.tenure_track as JobRecord["tenureTrack"],
     deadline: asDate(row.deadline),
+    deadlineIsPriority: Boolean(row.deadline_is_priority ?? false),
     postedOn: asDate(row.posted_on),
     region: (row.university_region ?? row.region) as JobRecord["region"],
     status: row.status as JobRecord["status"],

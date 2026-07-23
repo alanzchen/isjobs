@@ -265,6 +265,11 @@ describe("db queries", () => {
               newValue: "2026-10-01",
             },
             {
+              field: "deadlineIsPriority",
+              previousValue: false,
+              newValue: true,
+            },
+            {
               field: "submittedBy",
               previousValue: null,
               newValue: "private-user-id",
@@ -302,6 +307,11 @@ describe("db queries", () => {
             field: "deadline",
             previousValue: "2026-09-15",
             newValue: "2026-10-01",
+          },
+          {
+            field: "deadlineIsPriority",
+            previousValue: false,
+            newValue: true,
           },
         ],
       },
@@ -675,13 +685,21 @@ describe("db queries", () => {
     db.rowQueue = [
       [],
       [],
-      [makeJobRow({ id: "job_new", status: "pending", source: "user_submission" })],
+      [makeJobRow({
+        id: "job_new",
+        status: "pending",
+        source: "user_submission",
+        deadline_is_priority: true,
+      })],
       [],
     ];
     const { insertJobSubmission } = await import("@/lib/db/queries");
 
-    await expect(insertJobSubmission(makeJobSubmission())).resolves.toMatchObject({
+    await expect(insertJobSubmission(makeJobSubmission({
+      deadlineIsPriority: true,
+    }))).resolves.toMatchObject({
       id: "job_new",
+      deadlineIsPriority: true,
       postedOn: "2026-07-15",
     });
 
@@ -695,6 +713,8 @@ describe("db queries", () => {
     expect(db.calls[2].query).toContain("insert into jobs");
     expect(db.calls[2].query).toContain("application_url");
     expect(db.calls[2].values).toContain("https://apply.example.edu/jobs/new");
+    expect(db.calls[2].query).toContain("deadline_is_priority");
+    expect(db.calls[2].values).toContain(true);
     expect(db.calls[2].query).toContain("posted_on");
     expect(db.calls[2].values).toContain("2026-07-15");
     expect(db.calls[3].query).toContain("insert into audit_log");
@@ -957,6 +977,7 @@ describe("db queries", () => {
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "2026-11-01",
+        deadlineIsPriority: true,
         postedOn: "2026-07-20",
         region: "North America",
       },
@@ -968,6 +989,8 @@ describe("db queries", () => {
     expect(updateCall?.values).toContain("https://apply.example.edu/jobs/updated");
     expect(updateCall?.query).toContain("posted_on");
     expect(updateCall?.values).toContain("2026-07-20");
+    expect(updateCall?.query).toContain("deadline_is_priority");
+    expect(updateCall?.values).toContain(true);
     expect(updateCall?.query).not.toContain("slug =");
     expect(updateCall?.query).not.toContain("source =");
     expect(db.calls.some((call) => call.values.includes("job.updated"))).toBe(true);
@@ -1008,6 +1031,25 @@ describe("db queries", () => {
       "https://apply.example.edu/jobs/1",
       "2026-12-01",
     ]));
+  });
+
+  it("rejects a priority policy when the locked job has no deadline", async () => {
+    db.rowQueue = [
+      [makeJobRow({ deadline: null, deadline_is_priority: false })],
+      [{ id: "season_2026" }],
+      [makeUniversityRow()],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    await expect(updateJobByModerator({
+      actor: makeUser({ role: "moderator" }),
+      jobId: "job_1",
+      expectedStatus: "published",
+      input: { deadlineIsPriority: true },
+    })).rejects.toThrow("A priority deadline requires a deadline date");
+
+    expect(db.calls.some((call) => call.query.includes("update jobs"))).toBe(false);
+    expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
   });
 
   it("rejects a region that conflicts with the locked canonical university", async () => {
@@ -2543,6 +2585,7 @@ function makeJobRow(overrides: Record<string, unknown> = {}) {
     job_types: ["Assistant Professor"],
     tenure_track: "tenure_track",
     deadline: "2026-10-01",
+    deadline_is_priority: false,
     posted_on: "2026-07-15",
     region: "North America",
     university_region: "North America",
@@ -2575,6 +2618,7 @@ function makeJobSubmission(overrides: Partial<JobSubmissionResult> = {}): JobSub
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    deadlineIsPriority: false,
     postedOn: "2026-07-15",
     region: "North America",
     status: "pending",

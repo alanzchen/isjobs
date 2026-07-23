@@ -17,6 +17,7 @@ const job: JobRecord = {
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",
   deadline: "2026-10-01",
+  deadlineIsPriority: false,
   postedOn: "2026-07-15",
   region: "North America",
   status: "published",
@@ -84,5 +85,30 @@ describe("ModerationJobEditForm", () => {
     ).not.toBeChecked();
     expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).toBeEnabled();
     expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).toHaveValue("");
+  });
+
+  it("contains native date inputs within their grid columns on iOS WebKit", () => {
+    render(<ModerationJobEditForm job={job} seasons={[]} universities={[]} />);
+
+    for (const dateInput of [screen.getByLabelText("Deadline"), screen.getByLabelText("Job posted")]) {
+      expect(dateInput).toHaveClass("min-w-0", "p-0");
+      expect(dateInput).not.toHaveClass("px-3", "py-1");
+      expect(dateInput.parentElement).toHaveClass("h-9", "overflow-hidden", "px-3", "py-1");
+    }
+  });
+
+  it("restores a priority-then-rolling policy without adding a separate form row", () => {
+    const { container } = render(
+      <ModerationJobEditForm
+        job={{ ...job, deadlineIsPriority: true }}
+        seasons={[]}
+        universities={[]}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Deadline policy: Priority, then rolling" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector("input[name='deadlineIsPriority']")).toHaveValue("true");
   });
 });

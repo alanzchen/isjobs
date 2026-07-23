@@ -7,6 +7,7 @@ import {
   JobDateSortControls,
   JobDateTableHead,
 } from "@/components/job-date-sort-controls";
+import { JobDeadline } from "@/components/job-deadline";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -120,11 +121,10 @@ export default async function SubmissionsPage({
                   <Badge variant={job.status === "published" ? "success" : "warning"}>{job.status}</Badge>
                 </ResponsiveSubmissionCell>
                 <ResponsiveSubmissionCell label="Deadline">
-                  {job.deadline ? (
-                    <time dateTime={job.deadline}>{formatDate(job.deadline)}</time>
-                  ) : (
-                    "Rolling"
-                  )}
+                  <JobDeadline
+                    deadline={job.deadline}
+                    isPriority={job.deadlineIsPriority}
+                  />
                 </ResponsiveSubmissionCell>
                 <ResponsiveSubmissionCell label="Job posted">
                   {job.postedOn ? (

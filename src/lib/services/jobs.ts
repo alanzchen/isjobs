@@ -102,7 +102,8 @@ export async function updateJobForActor(
     }
     if (
       error instanceof Error &&
-      error.message === "The linked university determines this job's region"
+      (error.message === "The linked university determines this job's region" ||
+        error.message === "A priority deadline requires a deadline date")
     ) {
       throw new ApiError(422, "validation_error", error.message);
     }

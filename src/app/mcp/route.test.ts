@@ -136,7 +136,7 @@ describe("/mcp Streamable HTTP route", () => {
       result: {
         protocolVersion: expect.any(String),
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: "isjobs", version: "1.7.0" },
+        serverInfo: { name: "isjobs", version: "1.8.0" },
       },
     });
     expect(authenticateApiRequest).toHaveBeenCalledOnce();

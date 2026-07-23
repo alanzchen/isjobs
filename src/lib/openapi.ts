@@ -31,6 +31,7 @@ const jobResponseRequired = [
   "type",
   "tenureTrack",
   "deadline",
+  "deadlineIsPriority",
   "postedOn",
   "region",
   "status",
@@ -61,7 +62,15 @@ const jobResponseProperties = {
   },
   type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
   tenureTrack: schemaRef("TenureTrack"),
-  deadline: optionalDateResponse(),
+  deadline: {
+    ...optionalDateResponse(),
+    description: "Final application deadline or priority review date.",
+  },
+  deadlineIsPriority: {
+    type: "boolean",
+    description:
+      "True when the deadline is a priority review date and applications may remain open afterward.",
+  },
   postedOn: {
     ...optionalDateResponse(),
     description: "Best-known date when the employer originally posted the job.",
@@ -98,7 +107,7 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.7.0",
+      version: "1.8.0",
       description:
         "Search and read the published Information Systems jobs database, submit, correct, and unpublish authorized jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
@@ -657,6 +666,7 @@ export function getOpenApiDocument() {
           oneOf: [
             { type: "string" },
             { type: "array", items: { type: "string" } },
+            { type: "boolean" },
             { type: "null" },
           ],
         },
@@ -713,6 +723,12 @@ export function getOpenApiDocument() {
             type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
             tenureTrack: schemaRef("TenureTrack"),
             deadline: optionalDateInput(),
+            deadlineIsPriority: {
+              type: "boolean",
+              default: false,
+              description:
+                "Set true when deadline is a priority review date and applications may remain open afterward.",
+            },
             postedOn: {
               ...optionalDateInput(),
               description: "Best-known date when the employer originally posted the job, if known.",
@@ -766,6 +782,11 @@ export function getOpenApiDocument() {
             type: { type: "array", minItems: 1, uniqueItems: true, items: schemaRef("JobType") },
             tenureTrack: schemaRef("TenureTrack"),
             deadline: optionalDateInput(),
+            deadlineIsPriority: {
+              type: "boolean",
+              description:
+                "Set true when deadline is a priority review date and applications may remain open afterward.",
+            },
             postedOn: {
               ...optionalDateInput(),
               description: "Best-known date when the employer originally posted the job, if known.",

@@ -11,13 +11,14 @@ export const publicJobEditFields = [
   "type",
   "tenureTrack",
   "deadline",
+  "deadlineIsPriority",
   "postedOn",
   "region",
   "seasonSlug",
 ] as const;
 
 export type PublicJobEditField = (typeof publicJobEditFields)[number];
-export type PublicJobEditValue = string | string[] | null;
+export type PublicJobEditValue = string | string[] | boolean | null;
 
 export type PublicJobEditChange = {
   field: PublicJobEditField;
@@ -43,6 +44,7 @@ export type PublicJobRecord = {
   type: JobType[];
   tenureTrack: TenureTrack;
   deadline: string;
+  deadlineIsPriority: boolean;
   postedOn: string;
   region: Region;
   seasonSlug: string;
@@ -88,6 +90,7 @@ export function toPublicJobRecord(job: JobRecord): PublicJobRecord {
     type: [...job.type],
     tenureTrack: job.tenureTrack,
     deadline: job.deadline,
+    deadlineIsPriority: job.deadlineIsPriority,
     postedOn: job.postedOn,
     region: job.region,
     seasonSlug: job.seasonSlug,

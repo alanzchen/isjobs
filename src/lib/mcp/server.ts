@@ -140,7 +140,7 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.7.0",
+    version: "1.8.0",
     description:
       "Search and read the published IS Jobs database, submit, update, and unpublish authorized jobs, and manage private per-season application trackers.",
   });
@@ -162,7 +162,7 @@ export function createMcpServer(
     {
       title: "Get a published job",
       description:
-        "Read one published job by its IS Jobs slug with the jobs:read scope. The result includes the original posting URL, the best-known original posting date, a permanent IS Jobs page link, and its public-field edit history.",
+        "Read one published job by its IS Jobs slug with the jobs:read scope. The result includes the original posting URL, deadline policy, best-known original posting date, a permanent IS Jobs page link, and its public-field edit history.",
       inputSchema: publishedJobInputSchema,
       annotations: readOnlyAnnotations,
     },
@@ -174,7 +174,7 @@ export function createMcpServer(
     {
       title: "Submit a job",
       description:
-        "Submit an IS job with the authenticated account, optionally including the best-known original posting date; valid submissions are published immediately.",
+        "Submit an IS job with the authenticated account, optionally including the best-known original posting date and marking a dated deadline as a priority review date that may roll afterward; valid submissions are published immediately.",
       inputSchema: jobSubmissionSchema,
       annotations: createAnnotations,
     },
@@ -191,7 +191,7 @@ export function createMcpServer(
     {
       title: "Update a published job",
       description:
-        "Update mutable public fields on a published job by its IS Jobs slug. Requires jobs:edit plus ownership of the submission or moderator authority for the job's current season. Only moderators can move a job by setting seasonSlug, and they also need authority for the destination season. A canonical university determines the stored university name and region, so conflicting region input is rejected. The slug, status, provenance, ownership, and audit fields cannot be changed.",
+        "Update mutable public fields on a published job by its IS Jobs slug, including whether a dated deadline is final or priority-then-rolling. Requires jobs:edit plus ownership of the submission or moderator authority for the job's current season. Only moderators can move a job by setting seasonSlug, and they also need authority for the destination season. A canonical university determines the stored university name and region, so conflicting region input is rejected. The slug, status, provenance, ownership, and audit fields cannot be changed.",
       inputSchema: publishedJobUpdateInputSchema,
       annotations: updateAnnotations,
     },

@@ -57,6 +57,7 @@ const datedJob: JobRecord = {
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",
   deadline: "2026-08-31",
+  deadlineIsPriority: true,
   postedOn: "2026-06-15",
   region: "North America",
   status: "pending",
@@ -78,6 +79,7 @@ const undatedJob: JobRecord = {
   slug: "undated-job",
   positionName: "Open Rank Professor",
   deadline: "",
+  deadlineIsPriority: false,
   postedOn: "",
   createdAt: "2026-07-02T12:00:00.000Z",
 };
@@ -114,6 +116,7 @@ describe("dashboard submissions page", () => {
       "datetime",
       "2026-08-31",
     );
+    expect(screen.getByText("Priority")).toBeInTheDocument();
     expect(screen.getByText("Jun 15, 2026")).toBeInTheDocument();
     expect(screen.getByText("Jul 1, 2026")).toBeInTheDocument();
     expect(screen.getByText("Rolling")).toBeInTheDocument();

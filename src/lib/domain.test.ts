@@ -329,7 +329,34 @@ describe("form validation", () => {
     };
 
     expect(jobSubmissionSchema.parse(input).postedOn).toBe("");
+    expect(jobSubmissionSchema.parse(input).deadlineIsPriority).toBe(false);
     expect(jobSubmissionSchema.safeParse({ ...input, postedOn: "2026-02-31" }).success).toBe(false);
+  });
+
+  it("requires a date for a priority deadline", () => {
+    const input = {
+      positionName: "Assistant Professor in Information Systems",
+      university: "Example University",
+      url: "https://example.edu/job",
+      type: ["Assistant Professor"],
+      tenureTrack: "tenure_track",
+      region: "North America",
+    } as const;
+
+    expect(
+      jobSubmissionSchema.safeParse({
+        ...input,
+        deadline: "2026-10-01",
+        deadlineIsPriority: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      jobSubmissionSchema.safeParse({
+        ...input,
+        deadline: "",
+        deadlineIsPriority: true,
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects unknown submission fields and duplicate job types", () => {
@@ -360,6 +387,12 @@ describe("form validation", () => {
     expect(jobEditPatchSchema.parse({ deadline: "2026-11-01" })).toEqual({
       deadline: "2026-11-01",
     });
+    expect(jobEditPatchSchema.parse({ deadlineIsPriority: true })).toEqual({
+      deadlineIsPriority: true,
+    });
+    expect(
+      jobEditPatchSchema.safeParse({ deadline: "", deadlineIsPriority: true }).success,
+    ).toBe(false);
     expect(jobEditPatchSchema.safeParse({}).success).toBe(false);
     expect(jobEditPatchSchema.safeParse({ status: "archived" }).success).toBe(false);
     expect(jobEditPatchSchema.safeParse({ seasonId: "" }).success).toBe(false);

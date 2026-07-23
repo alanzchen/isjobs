@@ -428,6 +428,24 @@ describe("job read service", () => {
     ).rejects.toMatchObject({ status: 409, code: "duplicate_job" });
   });
 
+  it("maps an invalid locked priority deadline to the validation contract", async () => {
+    const current = makeDatabaseJob({ status: "published", deadline: "" });
+    mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
+    mocks.updateJobByModerator.mockRejectedValue(
+      new Error("A priority deadline requires a deadline date"),
+    );
+
+    await expect(
+      updateJobForActor(makeActor("moderator"), current.slug, {
+        deadlineIsPriority: true,
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "validation_error",
+      message: "A priority deadline requires a deadline date",
+    });
+  });
+
   it("unpublishes a job through the ownership-aware status transition", async () => {
     const actor = makeActor("member");
     mocks.getPublishedJobBySlug.mockResolvedValue(makeJobDetail());
@@ -504,6 +522,7 @@ function makeJob(): PublicJobRecord {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    deadlineIsPriority: false,
     postedOn: "2026-04-15",
     region: "North America",
     seasonSlug: "2026",
