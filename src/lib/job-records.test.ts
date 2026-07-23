@@ -79,22 +79,24 @@ describe("public job records", () => {
   it("exports empty valid seasons as a CSV with headers", () => {
     expect(buildJobsCsv([])).toBe(
       [
-        '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season","Job Posted","Application URL"',
+        '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Deadline Is Priority","Region","Season","Job Posted","Application URL"',
       ].join("\n"),
     );
   });
 
-  it("appends the application URL after preserving existing CSV positions", () => {
+  it("exports the deadline policy and application URL", () => {
     const csv = buildJobsCsv([
       makeJob({
         postedOn: "2026-04-15",
+        deadlineIsPriority: true,
         applicationUrl: "https://apply.example.edu/jobs",
       }),
     ]);
 
     expect(csv.split("\n")[0]).toBe(
-      '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Region","Season","Job Posted","Application URL"',
+      '"Position","University","School/Department","URL","Type","Tenure Track","Deadline","Deadline Is Priority","Region","Season","Job Posted","Application URL"',
     );
+    expect(csv.split("\n")[1]).toContain(',"true","North America",');
     expect(csv.split("\n")[1]).toMatch(
       /,"2026-04-15","https:\/\/apply\.example\.edu\/jobs"$/,
     );
@@ -129,6 +131,7 @@ function makeJob(overrides: Partial<JobRecord>): JobRecord {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "",
+    deadlineIsPriority: false,
     postedOn: "",
     region: "North America",
     status: "published",

@@ -143,6 +143,7 @@ function buildPrivateJobNotes(job: JobSubmissionInput): string {
     job.type.length ? `Type: ${job.type.join(", ")}` : "",
     `Track: ${formatStoredValue(job.tenureTrack)}`,
     job.postedOn ? `Job posted: ${job.postedOn}` : "",
+    job.deadlineIsPriority ? "Deadline policy: Priority, then rolling" : "",
     `Region: ${job.region}`,
   ]
     .filter(Boolean)

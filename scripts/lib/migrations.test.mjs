@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0024"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0025"');
   });
 
   it("assigns every private application to a season with linked-job consistency", async () => {
@@ -321,6 +321,30 @@ describe("migration manifest", () => {
     );
     expect(sql).toContain(
       "revoke all on function public.assign_application_season() from public",
+    );
+  });
+
+  it("adds a constrained priority-deadline policy and public edit history", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(migrationsDirectory, "0025_priority_deadline.sql"),
+      "utf8",
+    );
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    expect(normalizedSql).toContain(
+      "add column deadline_is_priority boolean not null default false",
+    );
+    expect(normalizedSql).toContain(
+      "check (not deadline_is_priority or deadline is not null) not valid",
+    );
+    expect(sql).toContain("validate constraint jobs_priority_deadline_requires_date_check");
+    expect(sql).toContain("'field', 'deadlineIsPriority'");
+    expect(normalizedSql).toContain(
+      "after update of position_name, university_id, university, school_department, url, application_url, job_types, tenure_track, deadline, deadline_is_priority, posted_on, region, season_id, status",
     );
   });
 

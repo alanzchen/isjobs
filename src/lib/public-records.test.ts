@@ -9,8 +9,9 @@ import {
 } from "@/lib/public-records";
 
 describe("public record boundaries", () => {
-  it("allows original posting date changes in public edit history", () => {
+  it("allows public date and deadline-policy changes in edit history", () => {
     expect(publicJobEditFields).toContain("postedOn");
+    expect(publicJobEditFields).toContain("deadlineIsPriority");
   });
 
   it("allowlists public job fields without actor or moderation identifiers", () => {
@@ -28,6 +29,7 @@ describe("public record boundaries", () => {
       type: ["Assistant Professor"],
       tenureTrack: "tenure_track",
       deadline: "2026-10-01",
+      deadlineIsPriority: false,
       postedOn: "2026-04-15",
       region: "North America",
       seasonSlug: "2026",
@@ -132,6 +134,7 @@ function makeJob(overrides: Partial<JobRecord> = {}): JobRecord {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    deadlineIsPriority: false,
     postedOn: "2026-04-15",
     region: "North America",
     status: "published",

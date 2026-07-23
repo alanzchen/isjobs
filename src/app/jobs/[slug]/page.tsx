@@ -11,9 +11,10 @@ import {
   Pencil,
 } from "lucide-react";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { trackPublicJobAction } from "@/app/actions/applications";
+import { JobDeadline } from "@/components/job-deadline";
 import {
   getPersonalizedJobEditHref,
   PersonalizedJobEditButton,
@@ -39,6 +40,7 @@ const jobEditFieldLabels: Record<PublicJobEditField, string> = {
   type: "Type",
   tenureTrack: "Track",
   deadline: "Deadline",
+  deadlineIsPriority: "Deadline policy",
   postedOn: "Job posted",
   region: "Region",
   seasonSlug: "Season",
@@ -152,7 +154,16 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
             <Detail label="Region" value={job.region} />
             <Detail label="Season" value={job.seasonName} />
             <Detail label="Job posted" value={job.postedOn ? formatDate(job.postedOn) : "Not provided"} />
-            <Detail label="Deadline" value={formatDate(job.deadline)} />
+            <Detail
+              label={job.deadlineIsPriority ? "Priority deadline" : "Deadline"}
+              value={
+                <JobDeadline
+                  deadline={job.deadline}
+                  isPriority={job.deadlineIsPriority}
+                  explainPriority
+                />
+              }
+            />
             <Detail label="Track" value={titleize(job.tenureTrack)} />
             <div>
               <dt className="text-xs font-semibold uppercase text-muted-foreground">Type</dt>
@@ -406,6 +417,12 @@ function formatEditValue(
   if (Array.isArray(value)) {
     return value.join(", ");
   }
+  if (field === "deadlineIsPriority") {
+    return value ? "Priority, then rolling" : "Final deadline";
+  }
+  if (typeof value !== "string") {
+    return String(value);
+  }
   if (field === "deadline" || field === "postedOn") {
     return formatDate(value);
   }
@@ -472,7 +489,7 @@ export function JobTrackerButton({
   );
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
+function Detail({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
       <dt className="text-xs font-semibold uppercase text-muted-foreground">{label}</dt>

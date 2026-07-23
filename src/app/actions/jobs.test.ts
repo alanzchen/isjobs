@@ -158,6 +158,37 @@ describe("submitJobAction", () => {
     );
   });
 
+  it("persists the priority-then-rolling deadline policy", async () => {
+    vi.mocked(insertJobSubmission).mockResolvedValue({} as never);
+    const formData = validJobFormData();
+    formData.set("deadlineIsPriority", "true");
+
+    await submitJobAction(initialJobSubmissionActionState, formData);
+
+    expect(insertJobSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deadline: "2026-10-01",
+        deadlineIsPriority: true,
+      }),
+    );
+  });
+
+  it("rejects a priority policy without a deadline", async () => {
+    const formData = validJobFormData();
+    formData.set("deadline", "");
+    formData.set("deadlineIsPriority", "true");
+
+    const state = await submitJobAction(initialJobSubmissionActionState, formData);
+
+    expect(state).toMatchObject({
+      status: "error",
+      fieldErrors: {
+        deadlineIsPriority: "Enter a deadline date before marking it as priority",
+      },
+    });
+    expect(insertJobSubmission).not.toHaveBeenCalled();
+  });
+
   it("returns an application URL field error without rejecting an omitted URL", async () => {
     const invalid = validJobFormData();
     invalid.set("applicationUrl", "javascript:alert(1)");
@@ -486,6 +517,44 @@ describe("moderation actions", () => {
     );
   });
 
+  it("passes a priority deadline policy through job edits", async () => {
+    vi.mocked(updateJobByModerator).mockResolvedValue({
+      slug: "stable-job-slug",
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+    });
+    const formData = validJobEditFormData();
+    formData.set("deadlineIsPriority", "true");
+
+    await updateModerationJobAction(initialJobEditState(), formData);
+
+    expect(updateJobByModerator).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          deadline: "2026-10-01",
+          deadlineIsPriority: true,
+        }),
+      }),
+    );
+  });
+
+  it("rejects a priority edit without a deadline before persistence", async () => {
+    const formData = validJobEditFormData();
+    formData.set("deadline", "");
+    formData.set("deadlineIsPriority", "true");
+
+    const result = await updateModerationJobAction(initialJobEditState(), formData);
+
+    expect(result).toMatchObject({
+      status: "error",
+      fieldErrors: {
+        deadlineIsPriority: "Enter a deadline date before marking it as priority",
+      },
+    });
+    expect(updateJobByModerator).not.toHaveBeenCalled();
+  });
+
   it("lets a signed-in submitter update an owned job through the owner-authorized query", async () => {
     vi.mocked(updateJobByModerator).mockResolvedValue({
       slug: "stable-job-slug",
@@ -577,6 +646,7 @@ function initialJobEditState(): JobEditActionState {
       type: ["Assistant Professor"],
       tenureTrack: "tenure_track",
       deadline: "2026-10-01",
+      deadlineIsPriority: false,
       postedOn: "2026-07-15",
       region: "North America",
     },

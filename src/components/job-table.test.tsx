@@ -110,6 +110,7 @@ const jobs: JobRecord[] = [
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    deadlineIsPriority: true,
     postedOn: "2026-06-15",
     region: "North America",
     status: "published",
@@ -138,6 +139,7 @@ const jobs: JobRecord[] = [
     type: ["Associate Professor", "Professor"],
     tenureTrack: "non_tenure_track",
     deadline: "",
+    deadlineIsPriority: false,
     postedOn: "",
     region: "Europe",
     status: "published",
@@ -222,6 +224,7 @@ describe("JobTable", () => {
     expect(within(firstRow).getByText("North America")).toBeInTheDocument();
     expect(within(firstRow).getByText("Tenure Track")).toBeInTheDocument();
     expect(within(firstRow).getByText("Oct 1, 2026")).toBeInTheDocument();
+    expect(within(firstRow).getByText("Priority")).toBeInTheDocument();
     expect(within(firstRow).getByText("Oct 1, 2026").closest("time")).toHaveAttribute(
       "datetime",
       "2026-10-01",

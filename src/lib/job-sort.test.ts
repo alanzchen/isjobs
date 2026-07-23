@@ -123,6 +123,7 @@ function makeJob(overrides: Partial<JobRecord>): JobRecord {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    deadlineIsPriority: false,
     postedOn: "2026-07-01",
     region: "North America",
     status: "published",

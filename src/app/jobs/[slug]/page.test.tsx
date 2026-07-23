@@ -45,6 +45,7 @@ const job: PublicJobDetailRecord = {
   type: ["Assistant Professor"],
   tenureTrack: "tenure_track",
   deadline: "2026-10-01",
+  deadlineIsPriority: false,
   postedOn: "2026-06-20",
   region: "North America",
   seasonSlug: "2026",
@@ -143,6 +144,39 @@ describe("JobDetailPage", () => {
     expect(within(history).getByText("Job posted")).toBeInTheDocument();
     expect(within(history).getByText("Jun 10, 2026")).toBeInTheDocument();
     expect(screen.queryByText("Moderator")).not.toBeInTheDocument();
+  });
+
+  it("explains priority deadlines and renders their public edit history", async () => {
+    vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({
+      ...job,
+      deadlineIsPriority: true,
+      editHistory: [
+        ...job.editHistory,
+        {
+          kind: "updated",
+          editedAt: "2026-07-10T15:30:00.000Z",
+          changes: [{
+            field: "deadlineIsPriority",
+            previousValue: false,
+            newValue: true,
+          }],
+        },
+      ],
+    });
+
+    render(
+      await JobDetailPageContent({
+        params: Promise.resolve({ slug: job.slug }),
+      }),
+    );
+
+    expect(screen.getByText("Priority deadline").nextElementSibling).toHaveTextContent(
+      "Oct 1, 2026Priority · applications may stay open",
+    );
+    const history = screen.getByRole("region", { name: "Edit history" });
+    expect(within(history).getByText("Deadline policy")).toBeInTheDocument();
+    expect(within(history).getByText("Final deadline")).toBeInTheDocument();
+    expect(within(history).getByText("Priority, then rolling")).toBeInTheDocument();
   });
 
   it("omits contributor credit when the public record has no display name", async () => {

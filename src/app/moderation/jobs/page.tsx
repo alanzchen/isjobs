@@ -9,6 +9,7 @@ import {
   JobDateSortControls,
   JobDateTableHead,
 } from "@/components/job-date-sort-controls";
+import { JobDeadline } from "@/components/job-deadline";
 import { ModerationActionForm } from "@/components/moderation-action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -177,11 +178,10 @@ export async function ModerationJobsContent({
                   <Badge variant={job.status === "published" ? "success" : "warning"}>{job.status}</Badge>
                 </ResponsiveModerationCell>
                 <ResponsiveModerationCell label="Deadline">
-                  {job.deadline ? (
-                    <time dateTime={job.deadline}>{formatDate(job.deadline)}</time>
-                  ) : (
-                    "Rolling"
-                  )}
+                  <JobDeadline
+                    deadline={job.deadline}
+                    isPriority={job.deadlineIsPriority}
+                  />
                 </ResponsiveModerationCell>
                 <ResponsiveModerationCell label="Job posted">
                   {job.postedOn ? (

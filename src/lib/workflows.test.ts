@@ -19,6 +19,7 @@ describe("job submission workflow", () => {
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "2026-10-01",
+        deadlineIsPriority: true,
         postedOn: "2026-07-15",
         region: "North America",
       },
@@ -29,6 +30,7 @@ describe("job submission workflow", () => {
     expect(result.submittedBy).toBeNull();
     expect(result.submitterAnonymous).toBe(true);
     expect(result.auditAction).toBe("job.published.direct");
+    expect(result.deadlineIsPriority).toBe(true);
     expect(result.postedOn).toBe("2026-07-15");
     expect(result.applicationUrl).toBe("");
   });
@@ -195,6 +197,7 @@ describe("application tracker workflow", () => {
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
         deadline: "2026-12-15",
+        deadlineIsPriority: true,
         postedOn: "2026-07-15",
         region: "North America",
       },
@@ -208,6 +211,7 @@ describe("application tracker workflow", () => {
     expect(result.deadline).toBe("2026-12-15");
     expect(result.status).toBe("saved");
     expect(result.notes).toContain("Department: Information Systems");
+    expect(result.notes).toContain("Deadline policy: Priority, then rolling");
     expect(result.notes).toContain("Job posted: 2026-07-15");
     expect(result.notes).toContain("Region: North America");
   });

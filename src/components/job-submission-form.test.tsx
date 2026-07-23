@@ -40,6 +40,7 @@ const errorState: JobSubmissionActionState = {
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    deadlineIsPriority: false,
     postedOn: "2026-07-15",
     region: "North America",
     submitterAnonymous: true,
@@ -185,6 +186,28 @@ describe("JobSubmissionForm", () => {
 
     const metadataRow = screen.getByLabelText(/Tenure track/).closest(".grid.items-start");
     expect(metadataRow).toHaveClass("items-start", "lg:grid-cols-4");
+  });
+
+  it("restores the priority deadline policy in the compact deadline header", () => {
+    const { container } = render(
+      <JobSubmissionForm
+        initialState={{
+          ...errorState,
+          status: "idle",
+          message: "",
+          fieldErrors: {},
+          values: {
+            ...errorState.values,
+            deadlineIsPriority: true,
+          },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Deadline policy: Priority, then rolling" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector("input[name='deadlineIsPriority']")).toHaveValue("true");
   });
 
   it("stretches submission option cards to equal grid-row height", () => {

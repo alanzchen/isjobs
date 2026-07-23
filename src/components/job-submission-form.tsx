@@ -6,6 +6,7 @@ import { useActionState, useId, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { submitJobAction } from "@/app/actions/jobs";
+import { JobDeadlineField } from "@/components/job-deadline-field";
 import { JobUrlFields } from "@/components/job-url-fields";
 import { UniversityCombobox } from "@/components/university-combobox";
 import { Button } from "@/components/ui/button";
@@ -187,6 +188,13 @@ export function JobSubmissionForm({
           </Select>
         </Field>
 
+        <JobDeadlineField
+          id="deadline"
+          defaultDeadline={values.deadline}
+          defaultIsPriority={values.deadlineIsPriority}
+          error={fieldErrors.deadline ?? fieldErrors.deadlineIsPriority}
+        />
+
         <Field label="Job posted" htmlFor="postedOn" error={fieldErrors.postedOn}>
           <div className="flex h-9 min-w-0 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring">
             <Input
@@ -202,20 +210,6 @@ export function JobSubmissionForm({
           <p id="postedOn-guidance" className="text-xs leading-5 text-muted-foreground">
             Date shown on the employer&apos;s original posting, if known.
           </p>
-        </Field>
-
-        <Field label="Deadline" htmlFor="deadline" error={fieldErrors.deadline}>
-          <div className="flex h-9 min-w-0 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring">
-            <Input
-              id="deadline"
-              name="deadline"
-              type="date"
-              defaultValue={values.deadline}
-              className="h-full rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
-              aria-invalid={Boolean(fieldErrors.deadline)}
-              aria-describedby={fieldErrors.deadline ? "deadline-error" : undefined}
-            />
-          </div>
         </Field>
 
         <Field label="Region" htmlFor="region" required error={fieldErrors.region}>

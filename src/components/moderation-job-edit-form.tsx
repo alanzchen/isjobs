@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { updateModerationJobAction, updateSubmittedJobAction } from "@/app/actions/jobs";
+import { JobDeadlineField } from "@/components/job-deadline-field";
 import { JobUrlFields } from "@/components/job-url-fields";
 import { UniversityCombobox } from "@/components/university-combobox";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ export function ModerationJobEditForm({
       type: job.type,
       tenureTrack: job.tenureTrack,
       deadline: job.deadline,
+      deadlineIsPriority: job.deadlineIsPriority,
       postedOn: job.postedOn,
       region: job.region,
     },
@@ -124,17 +126,12 @@ export function ModerationJobEditForm({
             {tenureTracks.map((track) => <option key={track} value={track}>{titleize(track)}</option>)}
           </Select>
         </Field>
-        <Field label="Deadline" htmlFor="edit-deadline" error={fieldErrors.deadline}>
-          <div className="flex h-9 min-w-0 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring">
-            <Input
-              id="edit-deadline"
-              name="deadline"
-              type="date"
-              defaultValue={values.deadline}
-              className="h-full rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
-            />
-          </div>
-        </Field>
+        <JobDeadlineField
+          id="edit-deadline"
+          defaultDeadline={values.deadline}
+          defaultIsPriority={values.deadlineIsPriority}
+          error={fieldErrors.deadline ?? fieldErrors.deadlineIsPriority}
+        />
         <Field label="Job posted" htmlFor="edit-posted-on" error={fieldErrors.postedOn}>
           <div className="flex h-9 min-w-0 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring">
             <Input

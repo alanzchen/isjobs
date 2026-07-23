@@ -416,19 +416,22 @@ integrationDescribe("database authorization and transaction integration", () => 
       makeJobSubmission({
         slug: `integration-${runId}-posted-date`,
         url: `https://example.test/${runId}/posted-date`,
+        deadlineIsPriority: true,
         postedOn,
       }),
     );
 
     expect(created.postedOn).toBe(postedOn);
+    expect(created.deadlineIsPriority).toBe(true);
     expect(created.createdAt).not.toBe(`${postedOn}T00:00:00.000Z`);
 
     const [stored] = await sql`
-      select posted_on::text as posted_on, created_at
+      select posted_on::text as posted_on, deadline_is_priority, created_at
       from jobs
       where id = ${created.id}
     `;
     expect(String(stored.posted_on).slice(0, 10)).toBe(postedOn);
+    expect(stored.deadline_is_priority).toBe(true);
     expect(new Date(stored.created_at).toISOString()).toBe(created.createdAt);
   });
 
@@ -656,6 +659,7 @@ integrationDescribe("database authorization and transaction integration", () => 
       set
         position_name = 'Edited history job',
         deadline = '2099-10-15',
+        deadline_is_priority = true,
         university = 'Hidden fallback university edit',
         region = 'Asia',
         source = 'synthetic_integration_edit',
@@ -712,6 +716,11 @@ integrationDescribe("database authorization and transaction integration", () => 
           field: "deadline",
           previousValue: null,
           newValue: "2099-10-15",
+        },
+        {
+          field: "deadlineIsPriority",
+          previousValue: false,
+          newValue: true,
         },
       ],
     });
@@ -1539,6 +1548,7 @@ function makeJobSubmission(overrides: Partial<JobSubmissionResult>): JobSubmissi
     type: ["Assistant Professor"],
     tenureTrack: "tenure_track",
     deadline: "2026-10-01",
+    deadlineIsPriority: false,
     postedOn: "2026-07-15",
     region: "North America",
     status: "pending",

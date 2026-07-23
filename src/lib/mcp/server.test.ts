@@ -102,7 +102,7 @@ describe("IS Jobs MCP server", () => {
   it("advertises the complete tool set and overview resource", async () => {
     const { client } = await connectClient();
 
-    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.7.0" });
+    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.8.0" });
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual([
       "search_jobs",
@@ -157,6 +157,10 @@ describe("IS Jobs MCP server", () => {
           default: "",
           description: expect.stringContaining("Direct application URL"),
         }),
+        deadlineIsPriority: expect.objectContaining({
+          default: false,
+          description: expect.stringContaining("priority review date"),
+        }),
         postedOn: expect.any(Object),
       },
     });
@@ -175,6 +179,9 @@ describe("IS Jobs MCP server", () => {
           description: expect.stringContaining("clear"),
         }),
         deadline: expect.any(Object),
+        deadlineIsPriority: expect.objectContaining({
+          description: expect.stringContaining("priority review date"),
+        }),
         postedOn: expect.any(Object),
         seasonId: expect.objectContaining({ format: "uuid" }),
         seasonSlug: expect.objectContaining({
@@ -186,6 +193,7 @@ describe("IS Jobs MCP server", () => {
       required: expect.arrayContaining(["slug"]),
     });
     expect(updateJobTool?.inputSchema.required).not.toContain("deadline");
+    expect(updateJobTool?.inputSchema.required).not.toContain("deadlineIsPriority");
     expect(updateJobTool?.inputSchema.allOf).toEqual([
       { not: { required: ["seasonId", "seasonSlug"] } },
     ]);
@@ -253,6 +261,8 @@ describe("IS Jobs MCP server", () => {
         applicationUrl: "https://apply.example.edu/jobs/1",
         type: ["Assistant Professor"],
         tenureTrack: "tenure_track",
+        deadline: "2026-10-01",
+        deadlineIsPriority: true,
         postedOn: "2026-04-15",
         region: "North America",
       },
@@ -263,6 +273,7 @@ describe("IS Jobs MCP server", () => {
         slug: "assistant-professor-example-university-job-1",
         applicationUrl: "",
         deadline: "2026-11-01",
+        deadlineIsPriority: false,
         postedOn: "2026-04-20",
       },
     });
@@ -322,13 +333,20 @@ describe("IS Jobs MCP server", () => {
       expect.objectContaining({
         positionName: "Assistant Professor",
         applicationUrl: "https://apply.example.edu/jobs/1",
+        deadline: "2026-10-01",
+        deadlineIsPriority: true,
         postedOn: "2026-04-15",
       }),
     );
     expect(updateJobForActor).toHaveBeenCalledWith(
       user,
       "assistant-professor-example-university-job-1",
-      { applicationUrl: "", deadline: "2026-11-01", postedOn: "2026-04-20" },
+      {
+        applicationUrl: "",
+        deadline: "2026-11-01",
+        deadlineIsPriority: false,
+        postedOn: "2026-04-20",
+      },
     );
     expect(updateJobResult.structuredContent).toEqual({
       result: expect.objectContaining({
