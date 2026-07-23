@@ -85,4 +85,14 @@ describe("ModerationJobEditForm", () => {
     expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).toBeEnabled();
     expect(screen.getByRole("textbox", { name: "Application URL (optional)" })).toHaveValue("");
   });
+
+  it("contains native date inputs within their grid columns on iOS WebKit", () => {
+    render(<ModerationJobEditForm job={job} seasons={[]} universities={[]} />);
+
+    for (const dateInput of [screen.getByLabelText("Deadline"), screen.getByLabelText("Job posted")]) {
+      expect(dateInput).toHaveClass("min-w-0", "p-0");
+      expect(dateInput).not.toHaveClass("px-3", "py-1");
+      expect(dateInput.parentElement).toHaveClass("h-9", "overflow-hidden", "px-3", "py-1");
+    }
+  });
 });

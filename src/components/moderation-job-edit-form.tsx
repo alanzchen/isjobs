@@ -125,10 +125,26 @@ export function ModerationJobEditForm({
           </Select>
         </Field>
         <Field label="Deadline" htmlFor="edit-deadline" error={fieldErrors.deadline}>
-          <Input id="edit-deadline" name="deadline" type="date" defaultValue={values.deadline} />
+          <div className="flex h-9 min-w-0 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring">
+            <Input
+              id="edit-deadline"
+              name="deadline"
+              type="date"
+              defaultValue={values.deadline}
+              className="h-full rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
+            />
+          </div>
         </Field>
         <Field label="Job posted" htmlFor="edit-posted-on" error={fieldErrors.postedOn}>
-          <Input id="edit-posted-on" name="postedOn" type="date" defaultValue={values.postedOn} />
+          <div className="flex h-9 min-w-0 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring">
+            <Input
+              id="edit-posted-on"
+              name="postedOn"
+              type="date"
+              defaultValue={values.postedOn}
+              className="h-full rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
+            />
+          </div>
         </Field>
         <Field label="Region" htmlFor="edit-region" required error={fieldErrors.region}>
           <Select id="edit-region" name="region" defaultValue={values.region} required>
