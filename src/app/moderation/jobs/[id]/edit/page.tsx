@@ -27,12 +27,12 @@ export default async function ModerationJobEditPage({ params }: { params: Promis
   ]);
   const parsedId = uuidSchema.safeParse(id);
   if (!parsedId.success) notFound();
-  const [job, seasons, universities] = await Promise.all([
-    getModerationJobById(user, parsedId.data),
+  const job = await getModerationJobById(user, parsedId.data);
+  if (!job) notFound();
+  const [seasons, universities] = await Promise.all([
     listSeasons(),
     listUniversityOptions(),
   ]);
-  if (!job) notFound();
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto grid max-w-4xl gap-5 px-4 py-5 sm:px-6 sm:py-6">

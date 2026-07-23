@@ -464,6 +464,28 @@ describe("moderation actions", () => {
     });
   });
 
+  it("hides unexpected university lookup failures behind a correlation reference", async () => {
+    vi.mocked(findUniversityByNameOrAlias).mockRejectedValue(
+      new Error("database connection detail"),
+    );
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const result = await updateModerationJobAction(
+      initialJobEditState(),
+      validJobEditFormData(),
+    );
+
+    expect(result).toMatchObject({
+      status: "error",
+      message: expect.stringMatching(/^Unable to update job\. Reference: [0-9a-f-]+$/),
+    });
+    expect(result.message).not.toContain("database");
+    expect(requireModerator).toHaveBeenCalledOnce();
+    expect(updateJobByModerator).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
+  });
+
   it("normalizes the edit application URL when the same-URL toggle is checked", async () => {
     vi.mocked(updateJobByModerator).mockResolvedValue({
       slug: "stable-job-slug",

@@ -7,17 +7,19 @@ const database = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db/client", () => ({
-  executeQueryWithDeadline: (operation: string, query: Promise<unknown>) => {
+  executeQueryWithDeadline: (
+    operation: string,
+    createQuery: (sql: (strings: TemplateStringsArray) => Promise<unknown>) => PromiseLike<unknown>,
+  ) => {
     database.deadlineOperations.push(operation);
-    return query;
+    return createQuery(async () => {
+      if (database.error) {
+        throw database.error;
+      }
+      return [{ ready: 1 }];
+    });
   },
   hasDatabaseUrl: () => database.configured,
-  getSql: () => async () => {
-    if (database.error) {
-      throw database.error;
-    }
-    return [{ ready: 1 }];
-  },
 }));
 
 import { GET } from "@/app/api/health/route";

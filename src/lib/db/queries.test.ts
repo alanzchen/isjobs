@@ -21,88 +21,103 @@ const db = vi.hoisted(() => ({
   beginCalls: 0,
   calls: [] as Array<{ query: string; values: unknown[]; transaction: boolean }>,
   deadlineCalls: [] as string[],
+  freshTransactionCalls: [] as string[],
   rowQueue: [] as Array<Array<Record<string, unknown>> | Error>,
   useSampleData: false,
 }));
 
-vi.mock("@/lib/db/client", () => ({
-  executeQueryWithDeadline: (operation: string, query: Promise<MockRows>) => {
-    db.deadlineCalls.push(operation);
-    return query;
-  },
-  hasDatabaseUrl: () => true,
-  shouldUseSampleData: () => db.useSampleData,
-  getSql: () => {
-    const renderQuery = (
-      strings: TemplateStringsArray,
-      values: unknown[],
-    ): { query: string; values: unknown[] } => {
-      let query = strings[0] ?? "";
-      const flattenedValues: unknown[] = [];
+vi.mock("@/lib/db/client", () => {
+  const renderQuery = (
+    strings: TemplateStringsArray,
+    values: unknown[],
+  ): { query: string; values: unknown[] } => {
+    let query = strings[0] ?? "";
+    const flattenedValues: unknown[] = [];
 
-      values.forEach((value, index) => {
-        if (
-          typeof value === "object"
-          && value !== null
-          && "__mockSqlQuery" in value
-          && value.__mockSqlQuery === true
+    values.forEach((value, index) => {
+      if (
+        typeof value === "object"
+        && value !== null
+        && "__mockSqlQuery" in value
+        && value.__mockSqlQuery === true
+      ) {
+        const nested = renderQuery(
+          (value as MockPendingQuery).strings,
+          (value as MockPendingQuery).values,
+        );
+        query += nested.query;
+        flattenedValues.push(...nested.values);
+      } else {
+        query += "$";
+        flattenedValues.push(value);
+      }
+      query += strings[index + 1] ?? "";
+    });
+
+    return { query, values: flattenedValues };
+  };
+
+  const makeSql = (transaction: boolean): MockSql => {
+    const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+      let execution: Promise<MockRows> | undefined;
+      const pendingQuery = {
+        __mockSqlQuery: true as const,
+        strings,
+        values,
+        then(
+          onfulfilled?: ((rows: MockRows) => unknown) | null,
+          onrejected?: ((reason: unknown) => unknown) | null,
         ) {
-          const nested = renderQuery(
-            (value as MockPendingQuery).strings,
-            (value as MockPendingQuery).values,
-          );
-          query += nested.query;
-          flattenedValues.push(...nested.values);
-        } else {
-          query += "$";
-          flattenedValues.push(value);
-        }
-        query += strings[index + 1] ?? "";
-      });
-
-      return { query, values: flattenedValues };
+          execution ??= Promise.resolve().then(() => {
+            const rendered = renderQuery(strings, values);
+            db.calls.push({ ...rendered, transaction });
+            const result = db.rowQueue.shift() ?? [];
+            if (result instanceof Error) {
+              throw result;
+            }
+            return result;
+          });
+          return execution.then(onfulfilled ?? undefined, onrejected ?? undefined);
+        },
+      } as unknown as MockPendingQuery;
+      return pendingQuery;
+    }) as MockSql;
+    sql.begin = async (callback: (transaction: MockSql) => Promise<unknown>) => {
+      db.beginCalls += 1;
+      return callback(makeSql(true));
     };
+    return sql;
+  };
 
-    const makeSql = (transaction: boolean): MockSql => {
-      const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
-        let execution: Promise<MockRows> | undefined;
-        const pendingQuery = {
-          __mockSqlQuery: true as const,
-          strings,
-          values,
-          then(
-            onfulfilled?: ((rows: MockRows) => unknown) | null,
-            onrejected?: ((reason: unknown) => unknown) | null,
-          ) {
-            execution ??= Promise.resolve().then(() => {
-              const rendered = renderQuery(strings, values);
-              db.calls.push({ ...rendered, transaction });
-              const result = db.rowQueue.shift() ?? [];
-              if (result instanceof Error) {
-                throw result;
-              }
-              return result;
-            });
-            return execution.then(onfulfilled ?? undefined, onrejected ?? undefined);
-          },
-        } as unknown as MockPendingQuery;
-        return pendingQuery;
-      }) as MockSql;
-      sql.begin = async (callback: (transaction: MockSql) => Promise<unknown>) => {
-        db.beginCalls += 1;
-        return callback(makeSql(true));
-      };
-      return sql;
-    };
-    return makeSql(false);
-  },
-}));
+  const getSql = () => makeSql(false);
+  return {
+    executeQueryWithDeadline: (
+      operation: string,
+      createQuery: (sql: MockSql) => PromiseLike<MockRows>,
+    ) => {
+      db.deadlineCalls.push(operation);
+      return createQuery(getSql());
+    },
+    hasDatabaseUrl: () => true,
+    shouldUseSampleData: () => db.useSampleData,
+    getSql,
+    withFreshTransaction: (
+      operation: string,
+      callback: (transaction: MockSql) => Promise<unknown>,
+    ) => {
+      db.freshTransactionCalls.push(operation);
+      db.beginCalls += 1;
+      return callback(makeSql(true));
+    },
+  };
+});
 
 describe("db queries", () => {
   beforeEach(() => {
     db.beginCalls = 0;
     db.calls = [];
     db.deadlineCalls = [];
+    db.freshTransactionCalls = [];
     db.rowQueue = [];
     db.useSampleData = false;
   });
@@ -537,6 +552,22 @@ describe("db queries", () => {
     expect(db.deadlineCalls).toEqual(["public.university-options"]);
   });
 
+  it("bounds canonical university lookups with a named deadline", async () => {
+    db.rowQueue = [[makeUniversityRow()]];
+    const { findUniversityByNameOrAlias } = await import("@/lib/db/queries");
+
+    await expect(findUniversityByNameOrAlias("UMN")).resolves.toEqual(
+      expect.objectContaining({
+        id: "university_1",
+        name: "University of Minnesota",
+      }),
+    );
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("left join university_aliases");
+    expect(db.deadlineCalls).toEqual(["public.university-lookup"]);
+  });
+
   it("bounds saved-filter reads used by personalized season pages", async () => {
     db.rowQueue = [[{
       id: "filter_1",
@@ -782,6 +813,23 @@ describe("db queries", () => {
     expect(db.calls[1].query).toContain("insert into audit_log");
   });
 
+  it("bounds moderation job detail reads with a named deadline", async () => {
+    db.rowQueue = [[]];
+    const { getModerationJobById } = await import("@/lib/db/queries");
+
+    await expect(
+      getModerationJobById(
+        makeUser({ role: "moderator" }),
+        "550e8400-e29b-41d4-a716-446655440000",
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("where jobs.id = $");
+    expect(db.calls[0].query).toContain("season_moderators");
+    expect(db.deadlineCalls).toEqual(["moderation.job-detail"]);
+  });
+
   it("writes no audit entry when moderation is unauthorized or stale", async () => {
     db.rowQueue = [[]];
     const { moderateJob } = await import("@/lib/db/queries");
@@ -971,6 +1019,7 @@ describe("db queries", () => {
     expect(updateCall?.query).not.toContain("slug =");
     expect(updateCall?.query).not.toContain("source =");
     expect(db.calls.some((call) => call.values.includes("job.updated"))).toBe(true);
+    expect(db.freshTransactionCalls).toEqual(["moderation.update-job"]);
   });
 
   it("merges partial job edits after locking the authorized target", async () => {
