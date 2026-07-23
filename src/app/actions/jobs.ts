@@ -191,29 +191,29 @@ async function updateJobActionForActor(
   const parsedJobId = uuidSchema.safeParse(String(formData.get("jobId") ?? ""));
   const values = readJobEditValues(formData);
   const { applicationUrlSameAsOriginal, ...editValues } = values;
-  const university = await findUniversityByNameOrAlias(values.university);
-  const parsed = jobEditSchema.safeParse({
-    ...editValues,
-    applicationUrl: applicationUrlSameAsOriginal ? "" : values.applicationUrl,
-    universityId: university?.id ?? "",
-    university: university?.name ?? values.university,
-    region: university?.region ?? values.region,
-  });
-  if (!parsedJobId.success || !parsed.success) {
-    return {
-      status: "error",
-      message: "Check the highlighted fields and try again.",
-      fieldErrors: parsed.success ? {} : jobEditFieldErrors(parsed.error.issues),
-      values,
-    };
-  }
-  const normalizedInput = {
-    ...parsed.data,
-    applicationUrl: applicationUrlSameAsOriginal ? parsed.data.url : parsed.data.applicationUrl,
-  };
 
   try {
     const actor = await requireActor();
+    const university = await findUniversityByNameOrAlias(values.university);
+    const parsed = jobEditSchema.safeParse({
+      ...editValues,
+      applicationUrl: applicationUrlSameAsOriginal ? "" : values.applicationUrl,
+      universityId: university?.id ?? "",
+      university: university?.name ?? values.university,
+      region: university?.region ?? values.region,
+    });
+    if (!parsedJobId.success || !parsed.success) {
+      return {
+        status: "error",
+        message: "Check the highlighted fields and try again.",
+        fieldErrors: parsed.success ? {} : jobEditFieldErrors(parsed.error.issues),
+        values,
+      };
+    }
+    const normalizedInput = {
+      ...parsed.data,
+      applicationUrl: applicationUrlSameAsOriginal ? parsed.data.url : parsed.data.applicationUrl,
+    };
     const result = await updateJobByModerator({ actor, jobId: parsedJobId.data, input: normalizedInput });
     await invalidatePublicJobViews({
       slug: result.slug,

@@ -26,6 +26,7 @@ import {
   getSql,
   hasDatabaseUrl,
   shouldUseSampleData,
+  withFreshTransaction,
 } from "@/lib/db/client";
 import {
   sampleJobs,
@@ -172,8 +173,7 @@ async function listSeasonsForRequest(): Promise<SeasonRecord[]> {
     return [...sampleSeasons].sort(compareSeasonsDescending);
   }
 
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("public.seasons", sql`
+  const rows = await executeQueryWithDeadline("public.seasons", (sql) => sql`
     select
       seasons.*,
       coalesce((
@@ -213,8 +213,7 @@ export async function listSeasonModeratorNames(slug: string): Promise<string[]> 
     return [];
   }
 
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("public.season-moderators", sql`
+  const rows = await executeQueryWithDeadline("public.season-moderators", (sql) => sql`
     with selected_season as materialized (
       select seasons.id
       from seasons
@@ -260,14 +259,13 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       .map(toPublicJobRecord);
   }
 
-  const sql = getSql();
   const seasonSlug = filters.seasonSlug?.trim() || null;
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
   const tenureTracks = filters.tenureTracks ?? [];
-  const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
-  const rows = await executeQueryWithDeadline("public.jobs", sql`
+  const sort = filters.sort ?? publicJobsDefaultSort;
+  const rows = await executeQueryWithDeadline("public.jobs", (sql) => sql`
     select
       jobs.id,
       jobs.slug,
@@ -312,7 +310,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
       and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
-    order by ${orderBy}
+    order by ${jobOrderByFragment(sql, sort)}
     limit ${limit}
     offset ${offset}
   `);
@@ -348,14 +346,13 @@ export async function listPublishedJobsPageForSeason(
     };
   }
 
-  const sql = getSql();
   const normalizedSeasonSlug = seasonSlug.trim() || null;
   const query = filters.q?.trim() || null;
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
   const tenureTracks = filters.tenureTracks ?? [];
-  const orderBy = jobOrderByFragment(sql, filters.sort ?? publicJobsDefaultSort);
-  const rows = await executeQueryWithDeadline("public.jobs-page", sql`
+  const sort = filters.sort ?? publicJobsDefaultSort;
+  const rows = await executeQueryWithDeadline("public.jobs-page", (sql) => sql`
     select
       jobs.id,
       jobs.slug,
@@ -401,7 +398,7 @@ export async function listPublishedJobsPageForSeason(
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
       and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
-    order by ${orderBy}
+    order by ${jobOrderByFragment(sql, sort)}
     limit ${publicJobsPageSize}
     offset ${offset}
   `);
@@ -411,7 +408,7 @@ export async function listPublishedJobsPageForSeason(
   // URL points beyond the last page. Preserve the repository contract in that
   // uncommon case without paying for a second filtered scan on valid pages.
   if (rows.length === 0 && offset > 0) {
-    const countRows = await executeQueryWithDeadline("public.jobs-page-count", sql`
+    const countRows = await executeQueryWithDeadline("public.jobs-page-count", (sql) => sql`
       select count(*)::integer as total_count
       from jobs
       join seasons on seasons.id = jobs.season_id
@@ -452,11 +449,10 @@ export async function listUniversityOptions(query = ""): Promise<UniversityOptio
     });
   }
 
-  const sql = getSql();
   const normalizedQuery = query.trim();
   const prefixPattern = normalizedQuery ? `${normalizedQuery}%` : "%";
   const pattern = normalizedQuery ? `%${normalizedQuery}%` : "%";
-  const rows = await executeQueryWithDeadline("public.university-options", sql`
+  const rows = await executeQueryWithDeadline("public.university-options", (sql) => sql`
     select
       universities.*,
       matched_alias.alias as matched_alias,
@@ -546,8 +542,7 @@ export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<
     return alias ? universities.find((university) => university.id === alias.universityId) : undefined;
   }
 
-  const sql = getSql();
-  const rows = await sql`
+  const rows = await executeQueryWithDeadline("public.university-lookup", (sql) => sql`
     select universities.*
     from universities
     left join university_aliases on university_aliases.university_id = universities.id
@@ -555,7 +550,7 @@ export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<
       or lower(university_aliases.alias) = lower(${query})
     order by case when lower(universities.name) = lower(${query}) then 0 else 1 end
     limit 1
-  `;
+  `);
   return rows[0] ? mapUniversity(rows[0]) : undefined;
 }
 
@@ -615,7 +610,7 @@ export async function getModerationJobById(
   jobId: string,
 ): Promise<JobRecord | undefined> {
   const globallyAuthorized = canModerateJobs(user.role);
-  const rows = await getSql()`
+  const rows = await executeQueryWithDeadline("moderation.job-detail", (sql) => sql`
     select
       jobs.*,
       seasons.slug as season_slug,
@@ -636,7 +631,7 @@ export async function getModerationJobById(
         )
       )
     limit 1
-  `;
+  `);
   return rows[0] ? mapJob(rows[0]) : undefined;
 }
 
@@ -714,15 +709,15 @@ export async function getPublishedJobBySlug(
     return job ? toPublicJobDetailRecord(job) : undefined;
   }
 
-  return getPublishedJobBySlugFromDb(getSql(), slug, "public.job-detail");
+  return getPublishedJobBySlugFromDb(undefined, slug, "public.job-detail");
 }
 
 async function getPublishedJobBySlugFromDb(
-  sql: SqlExecutor,
+  sql: SqlExecutor | undefined,
   slug: string,
   deadlineOperation?: string,
 ): Promise<PublicJobDetailRecord | undefined> {
-  const pendingQuery = sql`
+  const createQuery = (querySql: SqlExecutor) => querySql`
     select
       jobs.id,
       jobs.slug,
@@ -766,8 +761,8 @@ async function getPublishedJobBySlugFromDb(
     limit 1
   `;
   const rows = deadlineOperation
-    ? await executeQueryWithDeadline(deadlineOperation, pendingQuery)
-    : await pendingQuery;
+    ? await executeQueryWithDeadline(deadlineOperation, (freshSql) => createQuery(freshSql))
+    : await createQuery(sql ?? getSql());
   return rows[0] ? mapPublicJobDetail(rows[0]) : undefined;
 }
 
@@ -1034,7 +1029,7 @@ export async function updateJobByModerator({
   nextSeasonSlug: string;
   publishedJob?: PublicJobDetailRecord;
 }> {
-  return getSql().begin(async (transaction) => {
+  return withFreshTransaction("moderation.update-job", async (transaction) => {
     const targetRows = await transaction`
       with active_actor as materialized (
         select actor.id, actor.role
@@ -1574,8 +1569,7 @@ export async function findUserBySessionTokenHash(tokenHash: string): Promise<Pub
     return undefined;
   }
 
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("auth.session-user", sql`
+  const rows = await executeQueryWithDeadline("auth.session-user", (sql) => sql`
     select users.*
     from sessions
     join users on users.id = sessions.user_id
@@ -1594,8 +1588,7 @@ async function userHasSeasonModeratorGrantForRequest(userId: string): Promise<bo
     return false;
   }
 
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("auth.season-moderator-grant", sql`
+  const rows = await executeQueryWithDeadline("auth.season-moderator-grant", (sql) => sql`
     select 1
     from season_moderators
     where user_id = ${userId}
@@ -1948,8 +1941,7 @@ export async function getTrackerTitlePreferenceForUser(
     return "job";
   }
 
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("tracker.title-preference", sql`
+  const rows = await executeQueryWithDeadline("tracker.title-preference", (sql) => sql`
     select tracker_title_preference
     from users
     where id = ${userId}
@@ -2804,8 +2796,7 @@ export async function listSavedJobFiltersForUser(userId: string): Promise<SavedJ
     return [];
   }
 
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("personalization.saved-job-filters", sql`
+  const rows = await executeQueryWithDeadline("personalization.saved-job-filters", (sql) => sql`
     select *
     from saved_job_filters
     where user_id = ${userId}
@@ -3003,7 +2994,7 @@ export async function getApplicationForPublicJob(
   }
 
   return getApplicationForPublicJobWith(
-    getSql(),
+    undefined,
     userId,
     jobId,
     "personalization.application-for-job",
@@ -3011,12 +3002,12 @@ export async function getApplicationForPublicJob(
 }
 
 async function getApplicationForPublicJobWith(
-  sql: SqlExecutor,
+  sql: SqlExecutor | undefined,
   userId: string,
   jobId: string,
   deadlineOperation?: string,
 ): Promise<ApplicationRecord | undefined> {
-  const pendingQuery = sql`
+  const createQuery = (querySql: SqlExecutor) => querySql`
     select
       applications.*,
       jobs.slug as job_slug,
@@ -3034,8 +3025,8 @@ async function getApplicationForPublicJobWith(
     limit 1
   `;
   const rows = deadlineOperation
-    ? await executeQueryWithDeadline(deadlineOperation, pendingQuery)
-    : await pendingQuery;
+    ? await executeQueryWithDeadline(deadlineOperation, (freshSql) => createQuery(freshSql))
+    : await createQuery(sql ?? getSql());
   return rows[0] ? mapApplicationWithJob(rows[0]) : undefined;
 }
 
@@ -3052,8 +3043,7 @@ export async function listTrackedPublicApplicationsForUser(
     return [];
   }
 
-  const sql = getSql();
-  const pendingQuery = jobIds
+  const createQuery = (sql: SqlExecutor) => jobIds
     ? sql`
         select job_id, id
         from applications
@@ -3068,7 +3058,7 @@ export async function listTrackedPublicApplicationsForUser(
       `;
   const rows = await executeQueryWithDeadline(
     "personalization.tracked-applications",
-    pendingQuery,
+    (sql) => createQuery(sql),
   );
   return rows.map((row) => ({
     jobId: String(row.job_id),
@@ -3090,8 +3080,7 @@ export async function listPublicJobEditAccessForUser(
     return [];
   }
 
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("personalization.job-edit-access", sql`
+  const rows = await executeQueryWithDeadline("personalization.job-edit-access", (sql) => sql`
     with active_actor as materialized (
       select users.id, users.role
       from users
@@ -3143,13 +3132,12 @@ export async function listApplicationsForUser(
     return [];
   }
 
-  const sql = getSql();
   const seasonSlug = options.seasonSlug?.trim() || null;
   const statuses = options.statuses ?? [];
   const notesPreviewLength = clampApplicationNotesPreviewLength(options.notesPreviewLength);
   const limit = clampPrivateListLimit(options.limit);
   const offset = clampPrivateListOffset(options.offset);
-  const rows = await executeQueryWithDeadline("tracker.applications", sql`
+  const rows = await executeQueryWithDeadline("tracker.applications", (sql) => sql`
     select
       applications.id,
       applications.user_id,
@@ -3209,8 +3197,7 @@ export async function getApplicationForUser(
     return undefined;
   }
 
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("tracker.application", sql`
+  const rows = await executeQueryWithDeadline("tracker.application", (sql) => sql`
     select
       applications.*,
       jobs.slug as job_slug,
@@ -3240,10 +3227,9 @@ export async function listApplicationEvents(
     return [];
   }
 
-  const sql = getSql();
   const limit = clampPrivateListLimit(options.limit);
   const offset = clampPrivateListOffset(options.offset);
-  const rows = await executeQueryWithDeadline("tracker.application-events", sql`
+  const rows = await executeQueryWithDeadline("tracker.application-events", (sql) => sql`
     select application_events.*
     from application_events
     join applications on applications.id = application_events.application_id
@@ -3268,8 +3254,7 @@ export async function listOwnedApplicationEvents(
 
   const limit = clampPrivateListLimit(options.limit);
   const offset = clampPrivateListOffset(options.offset);
-  const sql = getSql();
-  const rows = await executeQueryWithDeadline("tracker.owned-application-events", sql`
+  const rows = await executeQueryWithDeadline("tracker.owned-application-events", (sql) => sql`
     select
       application_events.*,
       applications.id as owner_application_id
