@@ -21,3 +21,4 @@ artifacts/
 *.pid
 .worktrees
 tmp
+.vercel

@@ -64,7 +64,7 @@ export function JobDeadlineField({
               </button>
             </Dialog.Trigger>
             <Dialog.Portal>
-              <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/20 backdrop-blur-[1px]" />
+              <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px]" />
               <Dialog.Content
                 className="fixed inset-x-0 bottom-0 z-50 max-h-[90vh] overflow-y-auto rounded-t-xl border bg-card p-5 shadow-xl focus:outline-none sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[min(28rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-md"
                 style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
@@ -82,7 +82,7 @@ export function JobDeadlineField({
                 <div
                   role="radiogroup"
                   aria-label="Deadline policy"
-                  className="mt-4 divide-y rounded-md border"
+                  className="mt-4 divide-y divide-border"
                 >
                   <DeadlinePolicyOption
                     groupName={`${id}-deadline-policy`}
@@ -157,7 +157,7 @@ function DeadlinePolicyOption({
   onChange: (value: DeadlinePolicy) => void;
 }) {
   return (
-    <label className="flex min-h-16 cursor-pointer items-start gap-3 px-3 py-3 hover:bg-muted/40">
+    <label className="flex min-h-16 cursor-pointer items-start gap-3 px-2 py-3 transition-colors hover:bg-muted/30">
       <input
         type="radio"
         name={groupName}
