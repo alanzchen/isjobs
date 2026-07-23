@@ -1,43 +1,45 @@
-# Design QA — Compact job actions
+# Mobile Deadline Policy Design QA
 
-**Comparison target**
+## Evidence
 
-- Source visual truth: `tmp/design-qa/option-2.png` (selected Product Design Option 2).
-- Browser-rendered implementation: `tmp/design-qa/actions-focus.png`.
-- Full-page context: `tmp/design-qa/home-rest.png`.
-- Viewport: 1440 × 1024 CSS pixels, light theme, desktop table, editable untracked job, Edit focused.
-- Source pixels: 1207 × 1303. The generated concept represents a nominal 332 × 358 component crop.
-- Implementation pixels: 332 × 323 at device scale factor 1. The comparison uses the shared 332px component width and the same focused interaction state; the implementation contains one additional live-data row.
+- Source visual truth: `tmp/design-qa/reference-mobile.png`
+- Browser-rendered implementation: `tmp/design-qa/priority-deadline-mobile.png`
+- Combined comparison: `tmp/design-qa/priority-deadline-comparison.png`
+- Route: deployed `/jobs/new` preview
+- State: dark theme; mobile deadline set to August 15, 2026; deadline-policy sheet open; `Priority, then rolling` selected
+- CSS viewport: 390 × 844
+- Implementation pixels: 390 × 844 at device scale factor 1
+- Source pixels: 852 × 1846, normalized to 390 × 844 for comparison
+- Comparison layout: implementation on the left; source visual on the right
+- Focused region: not needed because each side of the combined comparison remains at the 390 × 844 target size and the sheet typography, radio controls, dividers, and button are legible at 1:1.
 
-**Findings**
+## Findings
 
-- No actionable P0, P1, or P2 differences remain.
-- Fonts and typography: the implementation retains the app's existing sans-serif family, weights, and compact table scale; the `Actions` header and tooltip hierarchy match the selected concept.
-- Spacing and layout rhythm: both controls measure 36 × 36 CSS pixels, share a one-pixel divider overlap, remain on the same row, and form a 71px connected group. Row density and right alignment are preserved.
-- Colors and visual tokens: borders, focus ring, foreground, background, and tooltip colors use the existing IS Jobs semantic tokens and visually match the concept's restrained navy/gray treatment.
-- Image quality and asset fidelity: the interface uses the existing Lucide icon library for the pencil and list-plus symbols. No raster placeholders, custom SVGs, CSS drawings, or generated assets are used in the production UI.
-- Copy and content: `Actions`, `Edit listing`, and `Add to tracker` are present in the intended states. Contextual screen-reader labels retain the job title.
-- Affordances and accessibility: Edit exposes its tooltip on focus; pressing Tab moves to Track and exposes `Add to tracker`. Browser measurement confirmed both controls are 36px square, aligned at the same y-coordinate, and do not wrap.
+No actionable P0, P1, or P2 differences remain.
 
-**Open Questions**
+- Fonts and typography: the implementation preserves the existing Geist-based product typography, with matching hierarchy and readable wrapping in both option descriptions.
+- Spacing and layout rhythm: sheet height, edge treatment, handle, option spacing, dividers, and safe-area padding match the lightweight mobile direction without crowding or horizontal overflow.
+- Colors and visual tokens: the final dark scrim dims the form instead of lightening it; sheet, divider, muted copy, selected radio, and primary button use the product tokens consistently.
+- Image quality and asset fidelity: this state contains no new raster imagery. Existing product branding and library icons remain sharp; no placeholder or hand-drawn replacement assets were introduced.
+- Copy and content: title, option names, explanations, and Done action match the selected design direction.
+- Accessibility and interaction: the sheet exposes a dialog title and description, a named radio group, checked state, and a full-width Done action. Selecting Done persisted `deadlineIsPriority=true`; the compact trigger updated to `Priority, then rolling`.
 
-- None.
+## Comparison History
 
-**Implementation Checklist**
+1. Initial pass found two P2 polish issues: the dark-mode overlay lightened the underlying page, and the bordered radio group made the transient sheet feel heavier than the selected direction.
+2. Fixes: changed the overlay to a true black dimming scrim and removed the radio-group perimeter border while retaining a single divider.
+3. Post-fix evidence: `tmp/design-qa/priority-deadline-mobile.png` and `tmp/design-qa/priority-deadline-comparison.png`. The final sheet is visually lighter, the underlying form recedes correctly, and all option copy remains readable.
 
-- [x] Connected icon-only Edit and Tracker controls.
-- [x] Visible hover/focus tooltips with programmatic descriptions.
-- [x] Keyboard focus progression across both controls.
-- [x] Responsive no-wrap behavior in the minimum action-column width.
-- [x] Browser page load, meaningful content, Next.js overlay, page errors, and console checked.
+## Verification
 
-**Comparison History**
+- Primary interaction tested: set deadline → open policy sheet → select priority policy → close with Done.
+- Persisted form value: `deadlineIsPriority=true`.
+- Responsive check: no horizontal overflow at 390 × 844.
+- Console check: no application errors or warnings after clearing the earlier Vercel login-page console.
+- Focused component test and TypeScript check passed after the visual refinement.
 
-- Initial focused comparison: no P0/P1/P2 findings. The first implementation capture passed without a corrective visual iteration.
-- Browser verification: page loaded with meaningful content, no Next.js error overlay, and no page errors. Development analytics emitted two expected offline script-load notices; they do not affect the component.
+## Follow-up Polish
 
-**Follow-up Polish**
-
-- [P3] The concept includes a small decorative tooltip pointer. The implementation keeps the existing app's simpler tooltip surface; this does not affect clarity or interaction.
+- P3: native radio rendering varies slightly by browser, but the control remains clear and accessible and does not warrant a custom visual control.
 
 final result: passed
