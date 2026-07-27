@@ -60,8 +60,19 @@ describe("database configuration", () => {
     ).resolves.toEqual(["row"]);
 
     expect(postgresMock).toHaveBeenCalledTimes(2);
-    for (const call of postgresMock.mock.calls) {
-      expect(call).toEqual([
+    expect(postgresMock.mock.calls).toEqual([
+      [
+        "postgres://localhost/isjobs_test",
+        {
+          max: 1,
+          prepare: false,
+          idle_timeout: 20,
+          connect_timeout: 5,
+          max_lifetime: 60 * 30,
+          max_pipeline: 1,
+        },
+      ],
+      [
         "postgres://localhost/isjobs_test",
         {
           max: 1,
@@ -71,7 +82,9 @@ describe("database configuration", () => {
           max_lifetime: 60 * 30,
           max_pipeline: 0,
         },
-      ]);
+      ],
+    ]);
+    for (const call of postgresMock.mock.calls) {
       expect(call[1]).not.toHaveProperty("connection");
     }
     expect(queryFactory).toHaveBeenCalledWith(read);

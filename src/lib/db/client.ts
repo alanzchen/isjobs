@@ -24,6 +24,8 @@ export const databaseLivenessTimeoutMs = 2_000;
 export const databaseLivenessIdleThresholdMs = 20_000;
 const databaseReadPoolSize = 1;
 const databaseDirectPoolSize = 1;
+const databaseReadMaxPipeline = 0;
+const databaseTransactionMaxPipeline = 1;
 
 export class DatabaseQueryTimeoutError extends Error {
   readonly code = "DATABASE_QUERY_TIMEOUT";
@@ -106,7 +108,10 @@ export function shouldUseSampleData(): boolean {
 
 export function getSql(): postgres.Sql {
   if (!directSql) {
-    directSql = createDatabaseClient(databaseDirectPoolSize);
+    directSql = createDatabaseClient(
+      databaseDirectPoolSize,
+      databaseTransactionMaxPipeline,
+    );
   }
   return directSql;
 }
@@ -124,7 +129,7 @@ export async function withFreshTransaction<TResult>(
   statementTimeoutMs = databaseQueryDeadlineMs,
 ): Promise<TResult> {
   const startedAt = Date.now();
-  const sql = createDatabaseClient(1);
+  const sql = createDatabaseClient(1, databaseTransactionMaxPipeline);
   try {
     return await sql.begin(async (transaction) => {
       // Supavisor transaction mode must not receive session-level connection
@@ -166,7 +171,7 @@ export async function withFreshTransaction<TResult>(
   }
 }
 
-function createDatabaseClient(max: number): postgres.Sql {
+function createDatabaseClient(max: number, maxPipeline: number): postgres.Sql {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL is required for database mutations");
   }
@@ -178,9 +183,10 @@ function createDatabaseClient(max: number): postgres.Sql {
     idle_timeout: 20,
     connect_timeout: 5,
     max_lifetime: 60 * 30,
-    // In Postgres.js 3.4.9, zero is the no-follower value. A value of one
-    // already permits one query behind the active query on a connection.
-    max_pipeline: 0,
+    // Postgres.js 3.4.9 requires at least one pipeline slot for sql.begin().
+    // Read-only clients keep zero followers; transaction-capable clients use
+    // the minimum compatible value.
+    max_pipeline: maxPipeline,
     // Do not set statement_timeout as a connection parameter here. Supavisor
     // transaction mode cannot safely provide session-level settings. One-shot
     // transactions use SET LOCAL semantics above; other callers still require
@@ -192,7 +198,10 @@ function createDatabaseClient(max: number): postgres.Sql {
 function getOrCreateReadClientState(): DatabaseClientState {
   if (!readClientState) {
     readClientState = {
-      sql: createDatabaseClient(databaseReadPoolSize),
+      sql: createDatabaseClient(
+        databaseReadPoolSize,
+        databaseReadMaxPipeline,
+      ),
       activeReads: 0,
       // A new Postgres.js client has no frozen sockets to validate. Its first
       // wrapped read can connect normally without a redundant preflight.
