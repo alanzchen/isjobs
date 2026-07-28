@@ -2,23 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Bookmark,
-  CheckCircle2,
-  ChevronDown,
   ExternalLink,
   History,
-  LogIn,
-  Pencil,
 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
-import { trackPublicJobAction } from "@/app/actions/applications";
 import { JobDeadline } from "@/components/job-deadline";
 import {
   getPersonalizedJobEditHref,
   PersonalizedJobEditButton,
 } from "@/components/job-edit-button";
+import { PersonalizedJobEditSuggestions } from "@/components/job-edit-suggestions";
+import {
+  JobMoreActions,
+  JobTrackerButton,
+} from "@/components/job-public-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
@@ -66,7 +65,7 @@ export default function JobDetailPage({ params }: { params: Promise<{ slug: stri
   return JobDetailPageContent({ params });
 }
 
-export async function JobDetailPageContent({ params }: { params: Promise<{ slug: string }> }) {
+async function JobDetailPageContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const job = await getPublicPublishedJobBySlug(slug);
   if (!job) {
@@ -205,6 +204,9 @@ export async function JobDetailPageContent({ params }: { params: Promise<{ slug:
               </p>
             ) : null}
           </div>
+          <Suspense fallback={null}>
+            <PersonalizedJobEditSuggestions jobId={job.id} jobSlug={job.slug} />
+          </Suspense>
           <JobEditHistory edits={job.editHistory} submitterName={job.submitterName} />
         </div>
       </div>
@@ -225,50 +227,6 @@ async function PersonalizedJobMoreActions({
   editHrefPromise: Promise<string | undefined>;
 }) {
   return <JobMoreActions originalUrl={originalUrl} editHref={await editHrefPromise} />;
-}
-
-export function JobMoreActions({
-  originalUrl,
-  editHref,
-}: {
-  originalUrl: string;
-  editHref?: string;
-}) {
-  const actionClassName =
-    "flex min-h-10 items-center gap-2 rounded-sm px-3 py-2 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-  return (
-    <details className="group relative min-w-0 sm:hidden">
-      <summary className="flex min-h-11 w-full cursor-pointer list-none items-center justify-center gap-2 rounded-md border bg-background px-3 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        More actions
-        <ChevronDown
-          aria-hidden="true"
-          className="h-4 w-4 transition-transform group-open:rotate-180"
-        />
-      </summary>
-      <nav
-        aria-label="More job actions"
-        className="absolute right-0 z-20 mt-2 grid min-w-56 rounded-md border bg-card p-2 shadow-lg"
-      >
-        <a
-          href={originalUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="View original posting (opens in a new tab)"
-          className={actionClassName}
-        >
-          <ExternalLink aria-hidden="true" className="h-4 w-4" />
-          View original posting
-        </a>
-        {editHref ? (
-          <Link href={editHref} className={actionClassName}>
-            <Pencil aria-hidden="true" className="h-4 w-4" />
-            Edit listing
-          </Link>
-        ) : null}
-      </nav>
-    </details>
-  );
 }
 
 function JobEditHistory({
@@ -430,63 +388,6 @@ function formatEditValue(
     return titleize(value);
   }
   return value;
-}
-
-export function JobTrackerButton({
-  jobId,
-  jobSlug,
-  seasonSlug,
-  trackedApplicationId,
-  signedIn,
-}: {
-  jobId: string;
-  jobSlug: string;
-  seasonSlug: string;
-  trackedApplicationId?: string;
-  signedIn: boolean;
-}) {
-  if (trackedApplicationId) {
-    return (
-      <Button
-        asChild
-        variant="secondary"
-        className="min-h-11 w-full border border-secondary-foreground/20 sm:order-1 sm:min-h-10 sm:w-auto"
-      >
-        <Link
-          href={`/dashboard/tracker/${trackedApplicationId}?season=${encodeURIComponent(seasonSlug)}`}
-        >
-          Open tracker <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
-        </Link>
-      </Button>
-    );
-  }
-
-  if (!signedIn) {
-    return (
-      <Button
-        asChild
-        variant="secondary"
-        className="min-h-11 w-full border border-secondary-foreground/20 sm:order-1 sm:min-h-10 sm:w-auto"
-      >
-        <Link href={`/sign-in?returnTo=${encodeURIComponent(`/jobs/${jobSlug}`)}`}>
-          Sign in to track <LogIn aria-hidden="true" className="h-4 w-4" />
-        </Link>
-      </Button>
-    );
-  }
-
-  return (
-    <form action={trackPublicJobAction} className="min-w-0 sm:order-1">
-      <input type="hidden" name="jobId" value={jobId} />
-      <Button
-        type="submit"
-        variant="secondary"
-        className="min-h-11 w-full border border-secondary-foreground/20 sm:min-h-10 sm:w-auto"
-      >
-        Save to tracker <Bookmark aria-hidden="true" className="h-4 w-4" />
-      </Button>
-    </form>
-  );
 }
 
 function Detail({ label, value }: { label: string; value: ReactNode }) {

@@ -11,6 +11,7 @@ import {
   unpublishJobForActor,
   updateJobForActor,
 } from "@/lib/services/jobs";
+import { submitJobEditSuggestion } from "@/lib/services/job-suggestions";
 import {
   createTrackerApplication,
   createTrackerEvent,
@@ -29,6 +30,9 @@ vi.mock("@/lib/services/jobs", () => ({
   submitJobForActor: vi.fn(),
   unpublishJobForActor: vi.fn(),
   updateJobForActor: vi.fn(),
+}));
+vi.mock("@/lib/services/job-suggestions", () => ({
+  submitJobEditSuggestion: vi.fn(),
 }));
 vi.mock("@/lib/services/tracker", () => ({
   createTrackerApplication: vi.fn(),
@@ -49,8 +53,17 @@ const user = {
 };
 const principal = {
   user,
-  scopes: ["jobs:read", "jobs:write", "jobs:edit", "tracker:read", "tracker:write"],
+  scopes: [
+    "jobs:read",
+    "jobs:write",
+    "jobs:suggest",
+    "jobs:edit",
+    "tracker:read",
+    "tracker:write",
+  ],
   tokenId: "550e8400-e29b-41d4-a716-446655440020",
+  tokenKind: "personal",
+  oauthClientId: null,
 };
 const applicationId = "550e8400-e29b-41d4-a716-446655440030";
 
@@ -72,6 +85,14 @@ describe("IS Jobs MCP server", () => {
       id: "job_1",
       applicationUrl: "https://apply.example.edu/jobs/1",
     } as never);
+    vi.mocked(submitJobEditSuggestion).mockResolvedValue({
+      id: "663978ce-8267-4f05-a4ab-2b8fd1836956",
+      jobSlug: "assistant-professor-example-university-job-1",
+      status: "pending",
+      submittedAt: "2026-07-28T07:00:00.000Z",
+      permalink:
+        "https://isjobs.test/jobs/assistant-professor-example-university-job-1",
+    });
     vi.mocked(updateJobForActor).mockResolvedValue({
       id: "job_1",
       slug: "assistant-professor-example-university-job-1",
@@ -102,11 +123,12 @@ describe("IS Jobs MCP server", () => {
   it("advertises the complete tool set and overview resource", async () => {
     const { client } = await connectClient();
 
-    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.8.0" });
+    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.9.0" });
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual([
       "search_jobs",
       "get_job",
+      "suggest_job_edits",
       "submit_job",
       "update_job",
       "unpublish_job",
@@ -140,6 +162,9 @@ describe("IS Jobs MCP server", () => {
     expect(trackerListSchema?.properties?.limit).not.toHaveProperty("default");
     expect(trackerListSchema?.properties?.offset).not.toHaveProperty("default");
     const getJobTool = tools.tools.find((tool) => tool.name === "get_job");
+    const suggestJobEditsTool = tools.tools.find(
+      (tool) => tool.name === "suggest_job_edits",
+    );
     const submitJobTool = tools.tools.find((tool) => tool.name === "submit_job");
     const updateJobTool = tools.tools.find((tool) => tool.name === "update_job");
     const unpublishJobTool = tools.tools.find((tool) => tool.name === "unpublish_job");
@@ -147,6 +172,37 @@ describe("IS Jobs MCP server", () => {
       (tool) => tool.name === "create_tracker_application",
     );
     expect(getJobTool?.description).toContain("best-known original posting date");
+    expect(suggestJobEditsTool?.description).toContain("human moderator review");
+    expect(suggestJobEditsTool?.description).toContain("does not change the job");
+    expect(suggestJobEditsTool?.description).toContain("jobs:suggest");
+    expect(suggestJobEditsTool?.inputSchema).toMatchObject({
+      additionalProperties: false,
+      properties: {
+        slug: expect.any(Object),
+        changes: expect.objectContaining({
+          additionalProperties: false,
+          minProperties: 1,
+        }),
+        rationale: expect.objectContaining({ minLength: 1, maxLength: 2000 }),
+        evidence: expect.objectContaining({ minItems: 1, maxItems: 5 }),
+        confidence: expect.objectContaining({ minimum: 0, maximum: 1 }),
+        externalId: expect.objectContaining({ minLength: 1, maxLength: 200 }),
+      },
+      required: expect.arrayContaining(["slug", "changes", "rationale", "evidence"]),
+    });
+    const suggestionChangeProperties = (
+      suggestJobEditsTool?.inputSchema.properties?.changes as {
+        properties?: Record<string, unknown>;
+      }
+    )?.properties;
+    expect(suggestionChangeProperties).not.toHaveProperty("seasonId");
+    expect(suggestionChangeProperties).not.toHaveProperty("universityId");
+    expect(suggestJobEditsTool?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    });
     expect(submitJobTool?.description).toContain("best-known original posting date");
     expect(submitJobTool?.description).toContain(
       "published immediately",
@@ -241,6 +297,12 @@ describe("IS Jobs MCP server", () => {
     expect(overview.contents[0]).toMatchObject({
       text: expect.stringContaining("unpublish_job"),
     });
+    expect(overview.contents[0]).toMatchObject({
+      text: expect.stringContaining("suggest_job_edits"),
+    });
+    expect(overview.contents[0]).toMatchObject({
+      text: expect.stringContaining("do not change public jobs"),
+    });
   });
 
   it("routes tools through the authenticated user and enforces operation scopes", async () => {
@@ -251,6 +313,24 @@ describe("IS Jobs MCP server", () => {
     const getJobResult = await client.callTool({
       name: "get_job",
       arguments: { slug: "assistant-professor-example-university-job-1" },
+    });
+    const suggestionInput = {
+      slug: "assistant-professor-example-university-job-1",
+      changes: { postedOn: "2026-07-15" },
+      rationale: "The employer posting supplies the original posting date.",
+      evidence: [
+        {
+          url: "https://example.edu/jobs/1",
+          title: "Official employer posting",
+          quote: "Posted July 15, 2026.",
+        },
+      ],
+      confidence: 0.94,
+      externalId: "audit-example-1-v1",
+    };
+    const suggestionResult = await client.callTool({
+      name: "suggest_job_edits",
+      arguments: suggestionInput,
     });
     await client.callTool({
       name: "submit_job",
@@ -328,6 +408,29 @@ describe("IS Jobs MCP server", () => {
         ],
       }),
     });
+    expect(submitJobEditSuggestion).toHaveBeenCalledWith(
+      principal,
+      "assistant-professor-example-university-job-1",
+      {
+        changes: { postedOn: "2026-07-15" },
+        rationale: "The employer posting supplies the original posting date.",
+        evidence: [
+          {
+            url: "https://example.edu/jobs/1",
+            title: "Official employer posting",
+            quote: "Posted July 15, 2026.",
+          },
+        ],
+        confidence: 0.94,
+        externalId: "audit-example-1-v1",
+      },
+    );
+    expect(suggestionResult.structuredContent).toEqual({
+      result: expect.objectContaining({
+        id: "663978ce-8267-4f05-a4ab-2b8fd1836956",
+        status: "pending",
+      }),
+    });
     expect(submitJobForActor).toHaveBeenCalledWith(
       user,
       expect.objectContaining({
@@ -385,6 +488,7 @@ describe("IS Jobs MCP server", () => {
     expect(vi.mocked(assertApiScope).mock.calls.map(([, scope]) => scope)).toEqual([
       "jobs:read",
       "jobs:read",
+      "jobs:suggest",
       "jobs:write",
       "jobs:edit",
       "jobs:edit",
@@ -526,6 +630,41 @@ describe("IS Jobs MCP server", () => {
       type: "text",
       text: "You do not have permission to unpublish this job.",
     });
+    expect(onPublicJobsChanged).not.toHaveBeenCalled();
+  });
+
+  it("skips suggestion persistence when jobs:suggest is missing", async () => {
+    const scopeError = Object.assign(
+      new Error("The jobs:suggest scope is required."),
+      { status: 403 },
+    );
+    vi.mocked(assertApiScope).mockImplementationOnce(() => {
+      throw scopeError;
+    });
+    const onPublicJobsChanged = vi.fn();
+    const { client } = await connectClient({ onPublicJobsChanged });
+
+    const result = await client.callTool({
+      name: "suggest_job_edits",
+      arguments: {
+        slug: "assistant-professor-example-university-job-1",
+        changes: { postedOn: "2026-07-15" },
+        rationale: "The employer posting supplies the original posting date.",
+        evidence: [
+          {
+            url: "https://example.edu/jobs/1",
+            title: "Official employer posting",
+          },
+        ],
+      },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContainEqual({
+      type: "text",
+      text: "The jobs:suggest scope is required.",
+    });
+    expect(submitJobEditSuggestion).not.toHaveBeenCalled();
     expect(onPublicJobsChanged).not.toHaveBeenCalled();
   });
 

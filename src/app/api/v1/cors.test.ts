@@ -28,6 +28,9 @@ vi.mock("@/lib/services/jobs", () => ({
   unpublishJobForActor: vi.fn(),
   updateJobForActor: vi.fn(),
 }));
+vi.mock("@/lib/services/job-suggestions", () => ({
+  submitJobEditSuggestion: vi.fn(),
+}));
 vi.mock("@/lib/services/tracker", () => ({
   createTrackerApplication: vi.fn(),
   createTrackerEvent: vi.fn(),
@@ -45,6 +48,7 @@ import {
   POST as postJob,
 } from "@/app/api/v1/jobs/route";
 import { OPTIONS as optionsJob } from "@/app/api/v1/jobs/[slug]/route";
+import { OPTIONS as optionsJobSuggestions } from "@/app/api/v1/jobs/[slug]/suggestions/route";
 import {
   GET as getTrackerApplications,
   OPTIONS as optionsTrackerApplications,
@@ -70,6 +74,7 @@ describe("REST API browser CORS", () => {
   it.each([
     ["jobs collection", optionsJobs, "POST", "GET, POST, OPTIONS"],
     ["job", optionsJob, "DELETE", "GET, PATCH, DELETE, OPTIONS"],
+    ["job suggestions", optionsJobSuggestions, "POST", "POST, OPTIONS"],
     [
       "tracker collection",
       optionsTrackerApplications,

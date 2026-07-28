@@ -35,6 +35,26 @@ const pageSections = [
 ] as const;
 
 const mcpServerUrl = "https://isjobs.xyz/mcp";
+const restSuggestionExample = `POST /api/v1/jobs/{slug}/suggestions
+{
+  "changes": { "postedOn": "2026-07-15" },
+  "rationale": "The employer posting supplies the original posting date.",
+  "evidence": [{
+    "url": "https://example.edu/careers/123",
+    "title": "Official employer posting"
+  }],
+  "externalId": "audit-example-123-v1"
+}`;
+const mcpSuggestionExample = `suggest_job_edits({
+  "slug": "assistant-professor-example-university-job-1",
+  "changes": { "postedOn": "2026-07-15" },
+  "rationale": "The employer posting supplies the original posting date.",
+  "evidence": [{
+    "url": "https://example.edu/careers/123",
+    "title": "Official employer posting"
+  }],
+  "externalId": "audit-example-123-v1"
+})`;
 
 const trackerStages = [
   { title: "Watch & Prepare", statuses: "Jobs you may apply to · Applications in progress" },
@@ -73,6 +93,12 @@ const integrationPermissions = [
     label: "Submit jobs",
     description:
       "Submit a job to the shared list using your account. Successful submissions appear immediately.",
+  },
+  {
+    permission: "jobs:suggest",
+    label: "Suggest job corrections",
+    description:
+      "Propose evidence-backed public metadata corrections for moderator review without changing the listing.",
   },
   {
     permission: "jobs:edit",
@@ -591,9 +617,11 @@ export default function DocsPage() {
                 <div className="mt-4 border-t pt-4 text-sm leading-6 text-muted-foreground">
                   <p>
                     MCP lets a compatible assistant search and open published jobs, submit a missing
-                    listing, and work with your private tracker. It can edit or unpublish listings
-                    you submitted; accounts with moderator authority can also manage listings within
-                    that authority. Republishing archived listings requires moderator authority.
+                    listing, propose evidence-backed corrections for moderator review, and work with
+                    your private tracker. It can edit or unpublish listings you submitted only when
+                    you separately grant edit access; accounts with moderator authority can also
+                    manage listings within that authority. Republishing archived listings requires
+                    moderator authority.
                   </p>
                   <p className="mt-3">Copy this MCP server address into your assistant:</p>
                   <div className="mt-2">
@@ -619,8 +647,11 @@ export default function DocsPage() {
                   <p>
                     Published jobs are available from{" "}
                     <code className="text-foreground">/api/v1/jobs</code> without a token. Submitting
-                    a job through the REST API or accessing a tracker requires an OAuth connection
-                    or personal token.
+                    a job, proposing a correction through{" "}
+                    <code className="text-foreground">
+                      /api/v1/jobs/{"{slug}"}/suggestions
+                    </code>
+                    {", "}or accessing a tracker requires an OAuth connection or personal token.
                   </p>
                   <p className="mt-3">
                     The full list of routes, filters, request fields, and responses is in the{" "}
@@ -667,6 +698,36 @@ export default function DocsPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+
+            <div className="mt-7">
+              <h3 className="font-semibold">Propose a correction for moderator review</h3>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Grant <code className="text-foreground">jobs:suggest</code> when a connected agent
+                should identify corrections without receiving edit access. Every suggestion must
+                include the proposed public-field changes, a plain-text rationale, and one to five
+                HTTP or HTTPS evidence links. Submitting a suggestion creates a private moderation
+                record; it never changes the public job until an authorized moderator accepts it.
+              </p>
+              <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Include a stable <code className="text-foreground">externalId</code> for idempotent
+                retries. Reusing it with the same complete request returns the original receipt;
+                reusing it with any different request data is rejected.
+              </p>
+              <div className="mt-4 grid gap-3 xl:grid-cols-2">
+                <article className="min-w-0 rounded-md border bg-card p-4">
+                  <h4 className="text-sm font-semibold">REST</h4>
+                  <pre className="mt-3 overflow-x-auto rounded-md bg-muted/50 p-3 text-xs leading-5">
+                    <code>{restSuggestionExample}</code>
+                  </pre>
+                </article>
+                <article className="min-w-0 rounded-md border bg-card p-4">
+                  <h4 className="text-sm font-semibold">MCP</h4>
+                  <pre className="mt-3 overflow-x-auto rounded-md bg-muted/50 p-3 text-xs leading-5">
+                    <code>{mcpSuggestionExample}</code>
+                  </pre>
+                </article>
               </div>
             </div>
 

@@ -1,13 +1,12 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import JobDetailPage, { generateMetadata } from "@/app/jobs/[slug]/page";
+import { PersonalizedJobEditButton } from "@/components/job-edit-button";
 import {
-  generateMetadata,
-  JobDetailPageContent,
   JobMoreActions,
   JobTrackerButton,
-} from "@/app/jobs/[slug]/page";
-import { PersonalizedJobEditButton } from "@/components/job-edit-button";
+} from "@/components/job-public-actions";
 import { getPublicPublishedJobBySlug } from "@/lib/public-data";
 import type { PublicJobDetailRecord } from "@/lib/public-records";
 
@@ -15,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getApplicationForPublicJob: vi.fn(),
   getCurrentUser: vi.fn(),
   listPublicJobEditAccessForUser: vi.fn(),
+  renderJobEditSuggestions: vi.fn(),
 }));
 
 vi.mock("@/app/actions/applications", () => ({
@@ -31,6 +31,16 @@ vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: mocks.getCurrentUser,
+}));
+
+vi.mock("@/components/job-edit-suggestions", () => ({
+  PersonalizedJobEditSuggestions: (props: {
+    jobId: string;
+    jobSlug: string;
+  }) => {
+    mocks.renderJobEditSuggestions(props);
+    return <section aria-label="AI edit suggestions test island" />;
+  },
 }));
 
 const job: PublicJobDetailRecord = {
@@ -97,7 +107,7 @@ describe("JobDetailPage", () => {
 
   it("shows the original posting date separately from database freshness", async () => {
     render(
-      await JobDetailPageContent({
+      await JobDetailPage({
         params: Promise.resolve({ slug: job.slug }),
       }),
     );
@@ -146,6 +156,38 @@ describe("JobDetailPage", () => {
     expect(screen.queryByText("Moderator")).not.toBeInTheDocument();
   });
 
+  it("places the private suggestion island after source details and before public edit history", async () => {
+    render(
+      await JobDetailPage({
+        params: Promise.resolve({ slug: job.slug }),
+      }),
+    );
+
+    const sourceDetails = screen
+      .getByRole("link", {
+        name: /^Original posting \(opens in a new tab\)$/i,
+      })
+      .closest("div");
+    const suggestionIsland = screen.getByRole("region", {
+      name: "AI edit suggestions test island",
+    });
+    const history = screen.getByRole("region", { name: "Edit history" });
+
+    expect(sourceDetails).not.toBeNull();
+    expect(
+      sourceDetails!.compareDocumentPosition(suggestionIsland) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      suggestionIsland.compareDocumentPosition(history) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(mocks.renderJobEditSuggestions).toHaveBeenCalledWith({
+      jobId: job.id,
+      jobSlug: job.slug,
+    });
+  });
+
   it("explains priority deadlines and renders their public edit history", async () => {
     vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({
       ...job,
@@ -165,7 +207,7 @@ describe("JobDetailPage", () => {
     });
 
     render(
-      await JobDetailPageContent({
+      await JobDetailPage({
         params: Promise.resolve({ slug: job.slug }),
       }),
     );
@@ -185,7 +227,7 @@ describe("JobDetailPage", () => {
     vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce(uncreditedJob);
 
     render(
-      await JobDetailPageContent({
+      await JobDetailPage({
         params: Promise.resolve({ slug: job.slug }),
       }),
     );
@@ -201,7 +243,7 @@ describe("JobDetailPage", () => {
     });
 
     render(
-      await JobDetailPageContent({
+      await JobDetailPage({
         params: Promise.resolve({ slug: job.slug }),
       }),
     );
@@ -214,7 +256,7 @@ describe("JobDetailPage", () => {
     vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({ ...job, applicationUrl: "" });
 
     render(
-      await JobDetailPageContent({
+      await JobDetailPage({
         params: Promise.resolve({ slug: job.slug }),
       }),
     );
@@ -229,7 +271,7 @@ describe("JobDetailPage", () => {
     vi.mocked(getPublicPublishedJobBySlug).mockResolvedValueOnce({ ...job, postedOn: "" });
 
     render(
-      await JobDetailPageContent({
+      await JobDetailPage({
         params: Promise.resolve({ slug: job.slug }),
       }),
     );

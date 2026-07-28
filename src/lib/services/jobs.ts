@@ -23,6 +23,10 @@ import {
   type ApiJobFilters,
   type JobEditPatch,
 } from "@/lib/domain";
+import type {
+  JobSuggestionChanges,
+  JobSuggestionField,
+} from "@/lib/job-suggestions";
 import type { PublicJobDetailRecord, PublicJobRecord } from "@/lib/public-records";
 import { toPublicJobRecord } from "@/lib/public-records";
 import {
@@ -84,13 +88,13 @@ export async function updateJobForActor(
     throw notFoundError("Job");
   }
 
-  const normalized = await normalizeJobEditPatch(parsedPatch.data);
+  const normalized = await normalizePublicJobPatch(parsedPatch.data);
   let result: Awaited<ReturnType<typeof updateJobByModerator>>;
   try {
     result = await updateJobByModerator({
       actor,
       jobId: publishedJob.id,
-      input: normalized,
+      input: normalized.patch,
       expectedStatus: "published",
     });
   } catch (error) {
@@ -243,20 +247,37 @@ function parseJobSlug(input: unknown): string {
   return parsed.data;
 }
 
-async function normalizeJobEditPatch(patch: JobEditPatch): Promise<JobEditPatch> {
+export type NormalizedPublicJobPatch = {
+  patch: JobEditPatch;
+  publicChanges: JobSuggestionChanges;
+  derivedFields: JobSuggestionField[];
+};
+
+export async function normalizePublicJobPatch(
+  patch: JobEditPatch,
+): Promise<NormalizedPublicJobPatch> {
   const { seasonSlug, ...fields } = patch;
   let normalized: JobEditPatch = fields;
+  const publicChanges = Object.fromEntries(
+    Object.entries(fields).filter(
+      ([field]) => field !== "seasonId" && field !== "universityId",
+    ),
+  ) as JobSuggestionChanges;
+  const derivedFields: JobSuggestionField[] = [];
   if (seasonSlug) {
     const season = await getSeasonBySlug(seasonSlug);
     if (!season) {
       throw new ApiError(422, "validation_error", "The selected season does not exist.");
     }
     normalized = { ...fields, seasonId: season.id };
+    publicChanges.seasonSlug = season.slug;
   } else if (fields.seasonId) {
     const seasons = await listSeasons();
-    if (!seasons.some((season) => season.id === fields.seasonId)) {
+    const season = seasons.find((candidate) => candidate.id === fields.seasonId);
+    if (!season) {
       throw new ApiError(422, "validation_error", "The selected season does not exist.");
     }
+    publicChanges.seasonSlug = season.slug;
   }
 
   let university;
@@ -277,15 +298,19 @@ async function normalizeJobEditPatch(patch: JobEditPatch): Promise<JobEditPatch>
         "The linked university determines this job's region.",
       );
     }
-    return {
+    publicChanges.university = university.name;
+    publicChanges.region = university.region;
+    if (patch.region === undefined) {
+      derivedFields.push("region");
+    }
+    normalized = {
       ...normalized,
       universityId: university.id,
       university: university.name,
       region: university.region,
     };
+  } else if (normalized.university !== undefined) {
+    normalized = { ...normalized, universityId: "" };
   }
-  if (normalized.university !== undefined) {
-    return { ...normalized, universityId: "" };
-  }
-  return normalized;
+  return { patch: normalized, publicChanges, derivedFields };
 }

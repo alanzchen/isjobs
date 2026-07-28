@@ -8,10 +8,16 @@ describe("moderation filters", () => {
       q: "",
       seasonSlug: "",
       status: "active",
+      suggestions: "any",
     });
-    expect(buildModerationHref({ q: "", seasonSlug: "", status: "active" })).toBe(
-      "/moderation/jobs",
-    );
+    expect(
+      buildModerationHref({
+        q: "",
+        seasonSlug: "",
+        status: "active",
+        suggestions: "any",
+      }),
+    ).toBe("/moderation/jobs");
   });
 
   it("preserves valid recovery filters through pagination", () => {
@@ -19,10 +25,11 @@ describe("moderation filters", () => {
       q: "  information systems ",
       season: "2026",
       status: "archived",
+      suggestions: "pending",
     });
 
     expect(buildModerationHref(filters, 2)).toBe(
-      "/moderation/jobs?q=information+systems&season=2026&status=archived&page=2",
+      "/moderation/jobs?q=information+systems&season=2026&status=archived&suggestions=pending&page=2",
     );
   });
 
@@ -30,6 +37,12 @@ describe("moderation filters", () => {
     expect(normalizeModerationFilters({
       season: "2026-27",
       status: "deleted",
-    })).toEqual({ q: "", seasonSlug: "", status: "active" });
+      suggestions: "resolved",
+    })).toEqual({
+      q: "",
+      seasonSlug: "",
+      status: "active",
+      suggestions: "any",
+    });
   });
 });

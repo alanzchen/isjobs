@@ -25,6 +25,7 @@ import type {
   JobSubmissionValues,
 } from "@/lib/job-submission-state";
 import { publicJobsCacheTag } from "@/lib/public-cache-tags";
+import { invalidatePublicJobViews } from "@/lib/public-job-invalidation";
 import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { createJobSubmission, createPrivateJobApplicationDraft } from "@/lib/workflows";
 
@@ -302,23 +303,6 @@ async function runModerationAction(
               : "republished"
     }.`,
   };
-}
-
-async function invalidatePublicJobViews({
-  slug,
-  seasonSlugs = [],
-}: {
-  slug?: string;
-  seasonSlugs?: string[];
-} = {}): Promise<void> {
-  updateTag(publicJobsCacheTag);
-  await invalidateVercelCdnTag(publicJobsCacheTag);
-  revalidatePath("/");
-  revalidatePath("/jobs");
-  if (slug) revalidatePath(`/jobs/${slug}`);
-  for (const seasonSlug of new Set(seasonSlugs.filter(Boolean))) {
-    revalidatePath(`/seasons/${seasonSlug}`);
-  }
 }
 
 function readJobSubmissionValues(formData: FormData): JobSubmissionValues {

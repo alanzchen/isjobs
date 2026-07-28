@@ -126,6 +126,8 @@ function scopeDescription(scope: string): string {
       return "Search and read published jobs.";
     case "jobs:write":
       return "Submit jobs using your account.";
+    case "jobs:suggest":
+      return "Propose job corrections for moderator review without changing public listings.";
     case "jobs:edit":
       return "Edit or unpublish listings you submitted or have moderator authority for.";
     case "tracker:read":

@@ -52,6 +52,7 @@ export type TrackerTitlePreference = (typeof trackerTitlePreferences)[number];
 export const apiScopes = [
   "jobs:read",
   "jobs:write",
+  "jobs:suggest",
   "jobs:edit",
   "tracker:read",
   "tracker:write",
