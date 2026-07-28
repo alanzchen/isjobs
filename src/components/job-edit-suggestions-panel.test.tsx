@@ -23,10 +23,6 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/app/actions/job-suggestions", () => ({
-  initialJobSuggestionReviewActionState: {
-    status: "idle",
-    message: "",
-  },
   reviewJobEditSuggestionAction: vi.fn(),
 }));
 

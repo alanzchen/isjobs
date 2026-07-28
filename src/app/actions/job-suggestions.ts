@@ -13,11 +13,6 @@ import type {
 import { invalidatePublicJobViews } from "@/lib/public-job-invalidation";
 import { reviewJobEditSuggestion } from "@/lib/services/job-suggestions";
 
-export const initialJobSuggestionReviewActionState: JobSuggestionReviewActionState = {
-  status: "idle",
-  message: "",
-};
-
 export async function reviewJobEditSuggestionAction(
   _previousState: JobSuggestionReviewActionState,
   formData: FormData,

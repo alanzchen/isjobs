@@ -2,11 +2,11 @@ import { revalidatePath } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  initialJobSuggestionReviewActionState,
   reviewJobEditSuggestionAction,
 } from "@/app/actions/job-suggestions";
 import { ApiError } from "@/lib/api-errors";
 import { requireModerator } from "@/lib/auth";
+import { initialJobSuggestionReviewActionState } from "@/lib/job-suggestions";
 import { invalidatePublicJobViews } from "@/lib/public-job-invalidation";
 import { reviewJobEditSuggestion } from "@/lib/services/job-suggestions";
 

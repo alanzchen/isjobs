@@ -146,6 +146,11 @@ export type JobSuggestionReviewActionState =
       correlationId?: string;
     };
 
+export const initialJobSuggestionReviewActionState: JobSuggestionReviewActionState = {
+  status: "idle",
+  message: "",
+};
+
 export type PublicJobEditValueSource = {
   [Field in JobSuggestionField]: JobSuggestionValueByField[Field];
 };

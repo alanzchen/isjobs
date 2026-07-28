@@ -24,10 +24,7 @@ import {
   useState,
 } from "react";
 
-import {
-  initialJobSuggestionReviewActionState,
-  reviewJobEditSuggestionAction,
-} from "@/app/actions/job-suggestions";
+import { reviewJobEditSuggestionAction } from "@/app/actions/job-suggestions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -35,6 +32,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   formatPublicJobEditValue,
+  initialJobSuggestionReviewActionState,
   publicJobEditValuesEqual,
   type JobSuggestionField,
   type PublicJobEditValue,
