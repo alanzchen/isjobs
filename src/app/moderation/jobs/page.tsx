@@ -11,6 +11,7 @@ import {
 } from "@/components/job-date-sort-controls";
 import { JobDeadline } from "@/components/job-deadline";
 import { ModerationActionForm } from "@/components/moderation-action-form";
+import { ModerationPageHeader } from "@/components/moderation-page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,12 +97,7 @@ export async function ModerationJobsContent({
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
-      <div className="mb-5 border-b pb-4">
-        <h1 className="text-2xl font-semibold sm:text-3xl">Job moderation</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Approve pending submissions, review AI suggestions, archive stale openings, and keep the public database clean.
-        </p>
-      </div>
+      <ModerationPageHeader activeView="jobs" />
       <form
         method="get"
         className="mb-4 grid gap-3 rounded-md border bg-card p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_160px_160px_160px_auto]"
@@ -212,7 +208,7 @@ export async function ModerationJobsContent({
                 <ResponsiveModerationCell label="AI suggestions">
                   {job.pendingSuggestionCount > 0 ? (
                     <Link
-                      href={`/jobs/${job.slug}#ai-edit-suggestions`}
+                      href="/moderation/jobs/suggestions"
                       className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Badge variant="blue">

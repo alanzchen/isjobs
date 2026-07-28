@@ -62,17 +62,25 @@ const highRiskConfirmationFields = new Set<JobSuggestionField>([
 ]);
 
 export function JobEditSuggestionsPanel({
+  description = "Review proposed metadata corrections before they change the public listing. Only authorized moderators can see this panel.",
   editHref,
+  heading = "AI edit suggestions",
   initialSuggestions,
   jobId,
   jobSlug,
   reviewAction = reviewJobEditSuggestionAction,
+  sectionId = "ai-edit-suggestions",
+  variant = "embedded",
 }: {
+  description?: string;
   editHref: string;
+  heading?: string;
   initialSuggestions: ReviewableJobEditSuggestion[];
   jobId: string;
   jobSlug: string;
   reviewAction?: ReviewAction;
+  sectionId?: string;
+  variant?: "card" | "embedded";
 }) {
   const [resolvedSuggestionIds, setResolvedSuggestionIds] = useState<Set<string>>(
     () => new Set(),
@@ -90,12 +98,18 @@ export function JobEditSuggestionsPanel({
       return next;
     });
   }, []);
+  const headingId = `${sectionId}-heading`;
 
   return (
     <section
-      id="ai-edit-suggestions"
-      aria-labelledby="ai-edit-suggestions-heading"
-      className="mt-6 scroll-mt-20 border-t pt-5"
+      id={sectionId}
+      aria-labelledby={headingId}
+      className={cn(
+        "scroll-mt-20",
+        variant === "card"
+          ? "rounded-md border bg-card p-4 sm:p-5"
+          : "mt-6 border-t pt-5",
+      )}
       data-job-id={jobId}
       data-job-slug={jobSlug}
     >
@@ -108,14 +122,13 @@ export function JobEditSuggestionsPanel({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id="ai-edit-suggestions-heading" className="text-lg font-semibold">
-              AI edit suggestions
+            <h2 id={headingId} className="text-lg font-semibold">
+              {heading}
             </h2>
             <Badge variant="blue">{pendingCount} pending</Badge>
           </div>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Review proposed metadata corrections before they change the public listing. Only
-            authorized moderators can see this panel.
+            {description}
           </p>
         </div>
         <Button

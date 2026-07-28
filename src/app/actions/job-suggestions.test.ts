@@ -64,6 +64,9 @@ describe("reviewJobEditSuggestionAction", () => {
       seasonSlugs: ["2026", "2027"],
     });
     expect(revalidatePath).toHaveBeenCalledWith("/moderation/jobs");
+    expect(revalidatePath).toHaveBeenCalledWith(
+      "/moderation/jobs/suggestions",
+    );
     expect(result).toMatchObject({
       status: "success",
       resolution: "accepted",
@@ -102,6 +105,9 @@ describe("reviewJobEditSuggestionAction", () => {
     });
     expect(invalidatePublicJobViews).not.toHaveBeenCalled();
     expect(revalidatePath).toHaveBeenCalledWith("/moderation/jobs");
+    expect(revalidatePath).toHaveBeenCalledWith(
+      "/moderation/jobs/suggestions",
+    );
     expect(result).toMatchObject({
       status: "success",
       resolution: "declined",

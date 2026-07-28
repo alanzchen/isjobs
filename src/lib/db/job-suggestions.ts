@@ -32,6 +32,8 @@ const maximumPendingSuggestionsPerJobAndToken = 3;
 const maximumPendingSuggestionsPerToken = 50;
 const maximumDailySuggestionsPerToken = 200;
 const maximumPendingSuggestionsPerJob = 25;
+const maximumSuggestionQueuePageSize = 100;
+const maximumSuggestionQueueOffset = 10_000;
 
 export type InsertJobEditSuggestionInput = {
   principal: ApiPrincipal;
@@ -380,7 +382,56 @@ export async function listPendingJobEditSuggestionReviewSources(
   actor: PublicUser,
   jobId: string,
 ): Promise<PendingJobEditSuggestionReviewSource[]> {
-  return executeQueryWithDeadline("moderation.job-suggestions", async (sql) => {
+  return listPendingJobEditSuggestionSources(actor, {
+    jobId,
+    limit: maximumPendingSuggestionsPerJob,
+    offset: 0,
+    operation: "moderation.job-suggestions",
+  });
+}
+
+export async function listPendingJobEditSuggestionQueueSources(
+  actor: PublicUser,
+  options: {
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<PendingJobEditSuggestionReviewSource[]> {
+  return listPendingJobEditSuggestionSources(actor, {
+    limit: clampInteger(
+      options.limit,
+      1,
+      maximumSuggestionQueuePageSize,
+      maximumPendingSuggestionsPerJob,
+    ),
+    offset: clampInteger(
+      options.offset,
+      0,
+      maximumSuggestionQueueOffset,
+      0,
+    ),
+    operation: "moderation.job-suggestion-queue",
+  });
+}
+
+async function listPendingJobEditSuggestionSources(
+  actor: PublicUser,
+  {
+    jobId,
+    limit,
+    offset,
+    operation,
+  }: {
+    jobId?: string;
+    limit: number;
+    offset: number;
+    operation: string;
+  },
+): Promise<PendingJobEditSuggestionReviewSource[]> {
+  return executeQueryWithDeadline(operation, async (sql) => {
+    const jobFilter = jobId
+      ? sql`and job_edit_suggestions.job_id = ${jobId}`
+      : sql``;
     const rows = await sql`
       with active_actor as materialized (
         select users.id, users.role
@@ -454,8 +505,8 @@ export async function listPendingJobEditSuggestionReviewSources(
         on proposed_seasons.id = job_edit_suggestions.proposed_season_id
       left join users as reviewers
         on reviewers.id = job_edit_suggestions.reviewed_by
-      where job_edit_suggestions.job_id = ${jobId}
-        and job_edit_suggestions.status = 'pending'
+      where job_edit_suggestions.status = 'pending'
+        ${jobFilter}
         and jobs.status = 'published'
         and exists (
           select 1
@@ -469,7 +520,8 @@ export async function listPendingJobEditSuggestionReviewSources(
             )
           )
       order by job_edit_suggestions.submitted_at, job_edit_suggestions.id
-      limit ${maximumPendingSuggestionsPerJob}
+      limit ${limit}
+      offset ${offset}
     `;
     return rows.map((row) => ({
       suggestion: mapJobEditSuggestion(row),
@@ -1164,4 +1216,14 @@ function asDate(value: unknown): string {
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
   return new Date(String(value)).toISOString();
+}
+
+function clampInteger(
+  value: number | undefined,
+  minimum: number,
+  maximum: number,
+  fallback: number,
+): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(maximum, Math.max(minimum, Math.trunc(value ?? fallback)));
 }

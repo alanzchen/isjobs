@@ -46,6 +46,7 @@ export async function reviewJobEditSuggestionAction(
       });
     }
     revalidatePath("/moderation/jobs");
+    revalidatePath("/moderation/jobs/suggestions");
     return successState(result);
   } catch (error) {
     const recoverable = recoverableErrorState(error, suggestionId);

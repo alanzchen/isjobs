@@ -68,8 +68,12 @@ export function SiteHeaderRequestContent({
 export function DesktopSiteHeaderNavigation({
   currentJobsHref = "/jobs",
   currentJobsLabel = "Jobs",
+  showModeration = false,
   user,
 }: Partial<SiteHeaderState>) {
+  const canShowModeration =
+    showModeration || user?.role === "moderator" || user?.role === "admin";
+
   return (
     <>
       <ActiveLink
@@ -97,6 +101,19 @@ export function DesktopSiteHeaderNavigation({
       </ActiveLink>
       {user ? (
         <>
+          {canShowModeration ? (
+            <ActiveLink
+              href="/moderation/jobs"
+              className="inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
+              activeClassName="bg-accent text-foreground"
+            >
+              Mod
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-destructive ring-2 ring-destructive/20"
+              />
+            </ActiveLink>
+          ) : null}
           <ActiveLink
             href="/dashboard"
             className="inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground"

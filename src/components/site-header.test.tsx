@@ -136,6 +136,14 @@ describe("SiteHeader", () => {
     navigationState.pathname = "/dashboard/tracker";
     render(<SiteHeader currentSeasonSlug="2025" showModeration user={user} />);
 
+    const desktopNavigation = screen.getByRole("navigation", { name: "Desktop" });
+    const modLink = within(desktopNavigation).getByRole("link", { name: "Mod" });
+    expect(modLink).toHaveAttribute("href", "/moderation/jobs");
+    expect(modLink.querySelector('[aria-hidden="true"]')).toHaveClass(
+      "rounded-full",
+      "bg-destructive",
+    );
+
     const trigger = screen.getByRole("button", { name: "Open menu" });
     fireEvent.click(trigger);
 
@@ -210,6 +218,12 @@ describe("SiteHeader", () => {
     navigationState.pathname = "/dashboard";
     render(<SiteHeader currentSeasonSlug="2025" user={user} />);
 
+    expect(
+      within(screen.getByRole("navigation", { name: "Desktop" })).queryByRole(
+        "link",
+        { name: "Mod" },
+      ),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
 
     const workspace = within(await screen.findByRole("dialog", { name: "Site menu" })).getByRole(
@@ -224,6 +238,12 @@ describe("SiteHeader", () => {
     navigationState.pathname = "/admin/users";
     render(<SiteHeader currentSeasonSlug="2025" user={{ ...user, role: "admin" }} />);
 
+    expect(
+      within(screen.getByRole("navigation", { name: "Desktop" })).getByRole(
+        "link",
+        { name: "Mod" },
+      ),
+    ).toHaveAttribute("href", "/moderation/jobs");
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
 
     const workspace = within(await screen.findByRole("dialog", { name: "Site menu" })).getByRole(
@@ -235,6 +255,18 @@ describe("SiteHeader", () => {
       "aria-current",
       "page",
     );
+  });
+
+  it("keeps the Mod link active across nested moderation views", () => {
+    navigationState.pathname = "/moderation/jobs/suggestions";
+    render(<SiteHeader currentSeasonSlug="2025" showModeration user={user} />);
+
+    expect(
+      within(screen.getByRole("navigation", { name: "Desktop" })).getByRole(
+        "link",
+        { name: "Mod" },
+      ),
+    ).toHaveAttribute("aria-current", "page");
   });
 
   it("labels the current season jobs link by year", () => {

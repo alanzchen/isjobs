@@ -9,8 +9,10 @@ import {
   getPublishedJobSuggestionSubmissionSource,
   insertJobEditSuggestion,
   JobSuggestionDatabaseError,
+  listPendingJobEditSuggestionQueueSources,
   listPendingJobEditSuggestionReviewSources,
   reviewJobEditSuggestionInDatabase,
+  type PendingJobEditSuggestionReviewSource,
 } from "@/lib/db/job-suggestions";
 import type {
   JobEditSuggestionReceipt,
@@ -208,115 +210,155 @@ export async function listPendingJobEditSuggestionsForModerator(
     actor,
     jobId,
   );
-  return sources.map(({
-    suggestion,
-    currentValues,
-    currentUniversityId,
-    currentSeasonId,
-    destinationAuthorized,
-    universityTargetValid,
-    seasonTargetValid,
-  }) => {
-    const proposedFields = suggestionFields(suggestion.proposedChanges);
-    const fieldStates = new Map<
-      JobSuggestionField,
-      JobSuggestionFieldState
-    >(
-      proposedFields.map((field) => [
-        field,
-        classifySuggestionField(
-          suggestion.baseValues[field] ?? null,
-          currentValues[field] ?? null,
-          suggestion.proposedChanges[field] ?? null,
-          field,
-        ),
-      ]),
-    );
-    if (!destinationAuthorized && fieldStates.has("seasonSlug")) {
-      fieldStates.set("seasonSlug", "invalid");
-    }
-    if (!jobSuggestionChangesSchema.safeParse(
-      suggestion.proposedChanges,
-    ).success) {
-      for (const field of proposedFields) {
-        fieldStates.set(field, "invalid");
-      }
-    }
-    markRelationshipDrift({
-      fieldStates,
-      proposedFields,
-      group: "university",
-      drifted: currentUniversityId !== suggestion.baseUniversityId,
-      targetValid: universityTargetValid,
-    });
-    markRelationshipDrift({
-      fieldStates,
-      proposedFields,
-      group: "season",
-      drifted: currentSeasonId !== suggestion.baseSeasonId,
-      targetValid: seasonTargetValid,
-    });
+  return sources.map(toReviewableJobEditSuggestion);
+}
 
-    for (const group of ["university", "deadline", "season"] as const) {
-      const fields = proposedFields.filter(
-        (field) => suggestionDependencyGroup(field) === group,
-      );
-      if (fields.length === 0) continue;
-      const proposedConflict = fields.some(
-        (field) => fieldStates.get(field) === "conflict",
-      );
-      const guardConflict = jobSuggestionFields.some((field) => {
-        if (
-          suggestionDependencyGroup(field) !== group
-          || proposedFields.includes(field)
-          || !Object.prototype.hasOwnProperty.call(
-            suggestion.baseValues,
-            field,
-          )
-        ) {
-          return false;
-        }
-        return !publicJobEditValuesEqual(
-          currentValues[field] ?? null,
-          suggestion.baseValues[field] ?? null,
-          field,
-        );
-      });
-      if (proposedConflict || guardConflict) {
-        for (const field of fields) {
-          if (fieldStates.get(field) === "ready") {
-            fieldStates.set(field, "conflict");
-          }
-        }
-      }
-    }
+export type ModerationJobEditSuggestionQueueItem = {
+  job: {
+    id: string;
+    slug: string;
+    positionName: string;
+    university: string;
+    seasonSlug: string;
+  };
+  suggestion: ReviewableJobEditSuggestion;
+};
 
-    return {
-      id: suggestion.id,
-      jobId: suggestion.jobId,
-      jobSlug: suggestion.jobSlug,
-      sourceKind: suggestion.sourceKind,
-      sourceLabel: suggestion.sourceLabel,
-      submittedAt: suggestion.submittedAt,
-      rationale: suggestion.rationale,
-      evidence: suggestion.evidence,
-      ...(suggestion.confidence === null
-        ? {}
-        : { confidence: suggestion.confidence }),
-      fields: proposedFields.map((field) => ({
+export async function listPendingJobEditSuggestionQueueForModerator(
+  actor: PublicUser,
+  options: {
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<ModerationJobEditSuggestionQueueItem[]> {
+  const sources = await listPendingJobEditSuggestionQueueSources(
+    actor,
+    options,
+  );
+  return sources.map((source) => ({
+    job: {
+      id: source.suggestion.jobId,
+      slug: source.suggestion.jobSlug,
+      positionName: String(
+        source.currentValues.positionName ?? "Untitled job",
+      ),
+      university: String(
+        source.currentValues.university ?? "Institution not specified",
+      ),
+      seasonSlug: String(source.currentValues.seasonSlug ?? ""),
+    },
+    suggestion: toReviewableJobEditSuggestion(source),
+  }));
+}
+
+function toReviewableJobEditSuggestion({
+  suggestion,
+  currentValues,
+  currentUniversityId,
+  currentSeasonId,
+  destinationAuthorized,
+  universityTargetValid,
+  seasonTargetValid,
+}: PendingJobEditSuggestionReviewSource): ReviewableJobEditSuggestion {
+  const proposedFields = suggestionFields(suggestion.proposedChanges);
+  const fieldStates = new Map<
+    JobSuggestionField,
+    JobSuggestionFieldState
+  >(
+    proposedFields.map((field) => [
+      field,
+      classifySuggestionField(
+        suggestion.baseValues[field] ?? null,
+        currentValues[field] ?? null,
+        suggestion.proposedChanges[field] ?? null,
         field,
-        label: jobSuggestionFieldLabels[field],
-        baseValue: suggestion.baseValues[field] ?? null,
-        currentValue: currentValues[field] ?? null,
-        proposedValue: suggestion.proposedChanges[field] ?? null,
-        state: fieldStates.get(field) ?? "invalid",
-        derived: suggestion.derivedFields.includes(field),
-        ...(suggestionDependencyGroup(field)
-          ? { dependencyGroup: suggestionDependencyGroup(field) }
-          : {}),
-      })),
-    };
+      ),
+    ]),
+  );
+  if (!destinationAuthorized && fieldStates.has("seasonSlug")) {
+    fieldStates.set("seasonSlug", "invalid");
+  }
+  if (!jobSuggestionChangesSchema.safeParse(
+    suggestion.proposedChanges,
+  ).success) {
+    for (const field of proposedFields) {
+      fieldStates.set(field, "invalid");
+    }
+  }
+  markRelationshipDrift({
+    fieldStates,
+    proposedFields,
+    group: "university",
+    drifted: currentUniversityId !== suggestion.baseUniversityId,
+    targetValid: universityTargetValid,
   });
+  markRelationshipDrift({
+    fieldStates,
+    proposedFields,
+    group: "season",
+    drifted: currentSeasonId !== suggestion.baseSeasonId,
+    targetValid: seasonTargetValid,
+  });
+
+  for (const group of ["university", "deadline", "season"] as const) {
+    const fields = proposedFields.filter(
+      (field) => suggestionDependencyGroup(field) === group,
+    );
+    if (fields.length === 0) continue;
+    const proposedConflict = fields.some(
+      (field) => fieldStates.get(field) === "conflict",
+    );
+    const guardConflict = jobSuggestionFields.some((field) => {
+      if (
+        suggestionDependencyGroup(field) !== group
+        || proposedFields.includes(field)
+        || !Object.prototype.hasOwnProperty.call(
+          suggestion.baseValues,
+          field,
+        )
+      ) {
+        return false;
+      }
+      return !publicJobEditValuesEqual(
+        currentValues[field] ?? null,
+        suggestion.baseValues[field] ?? null,
+        field,
+      );
+    });
+    if (proposedConflict || guardConflict) {
+      for (const field of fields) {
+        if (fieldStates.get(field) === "ready") {
+          fieldStates.set(field, "conflict");
+        }
+      }
+    }
+  }
+
+  return {
+    id: suggestion.id,
+    jobId: suggestion.jobId,
+    jobSlug: suggestion.jobSlug,
+    sourceKind: suggestion.sourceKind,
+    sourceLabel: suggestion.sourceLabel,
+    submittedAt: suggestion.submittedAt,
+    rationale: suggestion.rationale,
+    evidence: suggestion.evidence,
+    ...(suggestion.confidence === null
+      ? {}
+      : { confidence: suggestion.confidence }),
+    fields: proposedFields.map((field) => ({
+      field,
+      label: jobSuggestionFieldLabels[field],
+      baseValue: suggestion.baseValues[field] ?? null,
+      currentValue: currentValues[field] ?? null,
+      proposedValue: suggestion.proposedChanges[field] ?? null,
+      state: fieldStates.get(field) ?? "invalid",
+      derived: suggestion.derivedFields.includes(field),
+      ...(suggestionDependencyGroup(field)
+        ? { dependencyGroup: suggestionDependencyGroup(field) }
+        : {}),
+    })),
+  };
 }
 
 function markRelationshipDrift({

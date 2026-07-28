@@ -179,6 +179,31 @@ describe("JobEditSuggestionsPanel", () => {
     ).toHaveAttribute("href", "/moderation/jobs/job_1/edit");
   });
 
+  it("supports a uniquely labelled card presentation in the aggregate queue", () => {
+    render(
+      <JobEditSuggestionsPanel
+        jobId="job_1"
+        jobSlug={suggestion.jobSlug}
+        editHref="/moderation/jobs/job_1/edit"
+        initialSuggestions={[suggestion]}
+        heading="AI suggestions for Assistant Professor"
+        description="Example University · 2026 season"
+        sectionId="ai-edit-suggestions-assistant-professor"
+        variant="card"
+      />,
+    );
+
+    const region = screen.getByRole("region", {
+      name: "AI suggestions for Assistant Professor",
+    });
+    expect(region).toHaveAttribute(
+      "id",
+      "ai-edit-suggestions-assistant-professor",
+    );
+    expect(region).toHaveClass("rounded-md", "border", "bg-card");
+    expect(screen.getByText("Example University · 2026 season")).toBeInTheDocument();
+  });
+
   it("toggles every ready field in a dependency group together", () => {
     renderPanel([groupedSuggestion]);
 

@@ -112,6 +112,7 @@ vi.mock("@/lib/db/queries", () => ({
 
 import {
   insertJobEditSuggestion,
+  listPendingJobEditSuggestionQueueSources,
   listPendingJobEditSuggestionReviewSources,
   reviewJobEditSuggestionInDatabase,
 } from "@/lib/db/job-suggestions";
@@ -398,6 +399,50 @@ describe("job edit suggestion database operations", () => {
       expect(call.values).toContain(jobId);
       expect(call.values).toContain(userId);
       expect(mocks.operations).toEqual(["moderation.job-suggestions"]);
+    });
+
+    it("lists the authorized cross-job queue oldest first with bounded pagination", async () => {
+      mocks.rowQueue = [[makeSuggestionRow({
+        current_position_name: "Assistant Professor",
+        current_university: "Example University",
+        current_school_department: "Information Systems",
+        current_url: "https://example.edu/jobs/assistant",
+        current_application_url: "",
+        current_job_types: ["Assistant Professor"],
+        current_tenure_track: "tenure_track",
+        current_deadline: null,
+        current_deadline_is_priority: false,
+        current_posted_on: null,
+        current_region: "North America",
+        current_university_id: universityId,
+        current_season_id: seasonId,
+        current_season_slug: "2026",
+        destination_authorized: true,
+        university_target_valid: true,
+        season_target_valid: true,
+      })]];
+
+      const [source] = await listPendingJobEditSuggestionQueueSources(
+        makeActor("member"),
+        { limit: 1_000, offset: 20_000 },
+      );
+
+      expect(source.suggestion.jobId).toBe(jobId);
+      const call = mocks.calls[0];
+      expect(call.query).not.toContain(
+        "job_edit_suggestions.job_id =",
+      );
+      expect(call.query).toContain(
+        "order by job_edit_suggestions.submitted_at, job_edit_suggestions.id",
+      );
+      expect(call.query).toContain("limit $");
+      expect(call.query).toContain("offset $");
+      expect(call.values).toContain(userId);
+      expect(call.values).toContain(100);
+      expect(call.values).toContain(10_000);
+      expect(mocks.operations).toEqual([
+        "moderation.job-suggestion-queue",
+      ]);
     });
   });
 
