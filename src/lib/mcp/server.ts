@@ -12,6 +12,7 @@ import {
   apiJobFiltersSchema,
   apiJobSlugSchema,
   jobEditPatchSchema,
+  jobEditSuggestionSchema,
   jobSubmissionSchema,
   trackerApplicationCreateSchema,
   trackerApplicationPatchSchema,
@@ -25,6 +26,7 @@ import {
   unpublishJobForActor,
   updateJobForActor,
 } from "@/lib/services/jobs";
+import { submitJobEditSuggestion } from "@/lib/services/job-suggestions";
 import {
   createTrackerApplication,
   createTrackerEvent,
@@ -41,6 +43,7 @@ type ApiScope = Parameters<typeof assertApiScope>[1];
 const toolScopes: Readonly<Record<string, ApiScope | undefined>> = {
   search_jobs: "jobs:read",
   get_job: "jobs:read",
+  suggest_job_edits: "jobs:suggest",
   submit_job: "jobs:write",
   update_job: "jobs:edit",
   unpublish_job: "jobs:edit",
@@ -59,6 +62,15 @@ export function requiredScopeForMcpTool(toolName: string): ApiScope | undefined 
 
 const applicationIdSchema = z.object({ applicationId: uuidSchema });
 const publishedJobInputSchema = z.object({ slug: apiJobSlugSchema }).strict();
+const jobEditSuggestionToolInputSchema = z
+  .object({
+    slug: apiJobSlugSchema,
+    ...jobEditSuggestionSchema.shape,
+    changes: jobEditSuggestionSchema.shape.changes.meta({
+      minProperties: 1,
+    }),
+  })
+  .strict();
 const publishedJobUpdateInputSchema = z
   .object({
     slug: apiJobSlugSchema,
@@ -140,9 +152,9 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.8.0",
+    version: "1.9.0",
     description:
-      "Search and read the published IS Jobs database, submit, update, and unpublish authorized jobs, and manage private per-season application trackers.",
+      "Search and read the published IS Jobs database, submit jobs, propose evidence-backed corrections for moderator review, update and unpublish authorized jobs, and manage private per-season application trackers.",
   });
 
   server.registerTool(
@@ -167,6 +179,21 @@ export function createMcpServer(
       annotations: readOnlyAnnotations,
     },
     async ({ slug }) => executeScoped("jobs:read", () => getApiJobBySlug(slug)),
+  );
+
+  server.registerTool(
+    "suggest_job_edits",
+    {
+      title: "Suggest job edits",
+      description:
+        "Propose corrections to mutable public fields on a published IS Jobs listing for human moderator review. This tool does not change the job. Include a rationale and at least one evidence URL. Requires jobs:suggest.",
+      inputSchema: jobEditSuggestionToolInputSchema,
+      annotations: createAnnotations,
+    },
+    async ({ slug, ...input }) =>
+      executeScoped("jobs:suggest", () =>
+        submitJobEditSuggestion(principal, slug, input),
+      ),
   );
 
   server.registerTool(
@@ -538,12 +565,14 @@ MCP endpoint: ${baseUrl}/mcp
 OpenAPI document: ${baseUrl}/openapi.json
 
 Use \`search_jobs\` to search the published database and \`get_job\` to read one published record.
+Use \`suggest_job_edits\` to submit evidence-backed corrections for human moderator review. Suggestions
+do not change public jobs; moderators decide whether to accept or decline them.
 Accounts with the \`jobs:edit\` scope can use \`update_job\` to edit and \`unpublish_job\` to archive listings they submitted. Accounts with moderator authority can also manage listings within that authority and republish archived jobs.
 Results include canonical HTTPS permalinks that open the corresponding IS Jobs pages.
 Job submissions are published immediately after validation and duplicate checks.
 
 All MCP requests require a bearer token. Job search and reads require \`jobs:read\`; job submission requires
-\`jobs:write\`; authorized job updates and unpublishing require \`jobs:edit\`; tracker reads require
+\`jobs:write\`; job suggestions require \`jobs:suggest\`; authorized job updates and unpublishing require \`jobs:edit\`; tracker reads require
 \`tracker:read\`; tracker mutations require \`tracker:write\`. Tracker tools are always restricted to
 the user represented by the bearer token. Trackers are separated by season; \`list_tracker\` accepts
 an optional canonical four-digit \`seasonSlug\`, while omitting it retains compatibility access across seasons.

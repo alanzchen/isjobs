@@ -9,6 +9,7 @@ import {
   tenureTracks,
 } from "@/lib/domain";
 import { apiScopes, getOpenApiDocument } from "@/lib/openapi";
+import { publicJobEditFields } from "@/lib/public-records";
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://jobs.example.test",
@@ -25,6 +26,7 @@ type OpenApiOperation = {
 const expectedPaths = [
   "/api/v1/jobs",
   "/api/v1/jobs/{slug}",
+  "/api/v1/jobs/{slug}/suggestions",
   "/api/v1/tracker/applications",
   "/api/v1/tracker/applications/{id}",
   "/api/v1/tracker/applications/{id}/events",
@@ -44,7 +46,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.8.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.9.0" });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -81,6 +83,7 @@ describe("OpenAPI document", () => {
       "getJob",
       "updateJob",
       "unpublishJob",
+      "suggestJobEdits",
       "listTrackerApplications",
       "createTrackerApplication",
       "getTrackerApplication",
@@ -115,6 +118,10 @@ describe("OpenAPI document", () => {
     ]);
     expect(paths["/api/v1/jobs"].post.security).toEqual([
       { oauth2: ["jobs:write"] },
+      { bearerToken: [] },
+    ]);
+    expect(paths["/api/v1/jobs/{slug}/suggestions"].post.security).toEqual([
+      { oauth2: ["jobs:suggest"] },
       { bearerToken: [] },
     ]);
     expect(paths["/api/v1/tracker/applications"].get.security).toEqual([
@@ -263,6 +270,121 @@ describe("OpenAPI document", () => {
     expect(operation.description).toContain("moderator authority");
   });
 
+  it("documents strict evidence-backed suggestions without direct job mutation", () => {
+    const document = getOpenApiDocument();
+    const paths = document.paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation>
+    >;
+    const operation = paths["/api/v1/jobs/{slug}/suggestions"].post;
+    const request = document.components.schemas
+      .JobEditSuggestionRequest as unknown as {
+      type: string;
+      additionalProperties: boolean;
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const changes = document.components.schemas.JobSuggestionChanges as unknown as {
+      type: string;
+      additionalProperties: boolean;
+      minProperties: number;
+      properties: Record<string, unknown>;
+    };
+    const evidence = document.components.schemas.JobSuggestionEvidence as unknown as {
+      additionalProperties: boolean;
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    const receipt = document.components.schemas
+      .JobEditSuggestionReceipt as unknown as {
+      additionalProperties: boolean;
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+
+    expect(operation).toMatchObject({
+      operationId: "suggestJobEdits",
+      security: [{ oauth2: ["jobs:suggest"] }, { bearerToken: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/JobEditSuggestionRequest" },
+          },
+        },
+      },
+      responses: {
+        "201": {
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/JobEditSuggestionResponse" },
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/InvalidJson" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "409": { $ref: "#/components/responses/SuggestionConflict" },
+        "413": { $ref: "#/components/responses/PayloadTooLarge" },
+        "415": { $ref: "#/components/responses/UnsupportedJsonMediaType" },
+        "422": { $ref: "#/components/responses/SuggestionValidationError" },
+        "429": { $ref: "#/components/responses/RateLimited" },
+      },
+    });
+    expect(operation.description).toContain("human moderator review");
+    expect(operation.description).toContain("does not change the published job");
+    expect(request).toMatchObject({
+      type: "object",
+      additionalProperties: false,
+      required: ["changes", "rationale", "evidence"],
+      properties: {
+        changes: { $ref: "#/components/schemas/JobSuggestionChanges" },
+        rationale: { type: "string", minLength: 1, maxLength: 2000 },
+        evidence: { type: "array", minItems: 1, maxItems: 5 },
+        confidence: { type: "number", minimum: 0, maximum: 1 },
+        externalId: { type: "string", minLength: 1, maxLength: 200 },
+      },
+    });
+    expect(changes).toMatchObject({
+      type: "object",
+      additionalProperties: false,
+      minProperties: 1,
+    });
+    expect(Object.keys(changes.properties)).toEqual([...publicJobEditFields]);
+    for (const internalField of [
+      "seasonId",
+      "universityId",
+      "jobId",
+      "slug",
+      "status",
+      "submittedBy",
+      "approvedBy",
+    ]) {
+      expect(changes.properties).not.toHaveProperty(internalField);
+    }
+    expect(evidence).toMatchObject({
+      additionalProperties: false,
+      required: ["url", "title"],
+      properties: {
+        url: { type: "string", format: "uri", pattern: "^https?://" },
+        title: { type: "string", minLength: 1, maxLength: 160 },
+        quote: { type: "string", maxLength: 500, default: "" },
+      },
+    });
+    expect(receipt).toMatchObject({
+      additionalProperties: false,
+      required: ["id", "jobSlug", "status", "submittedAt", "permalink"],
+      properties: {
+        status: { type: "string", const: "pending" },
+        permalink: { type: "string", format: "uri" },
+      },
+    });
+    expect(receipt.properties).not.toHaveProperty("baseValues");
+    expect(receipt.properties).not.toHaveProperty("reviewNote");
+    expect(receipt.properties).not.toHaveProperty("sourceLabel");
+  });
+
   it("documents opt-in private tracker collection pagination", () => {
     const paths = getOpenApiDocument().paths as unknown as Record<
       string,
@@ -372,6 +494,7 @@ describe("OpenAPI document", () => {
     for (const [path, method] of [
       ["/api/v1/jobs/{slug}", "get"],
       ["/api/v1/jobs/{slug}", "patch"],
+      ["/api/v1/jobs/{slug}/suggestions", "post"],
       ["/api/v1/jobs", "post"],
       ["/api/v1/tracker/applications", "post"],
       ["/api/v1/tracker/applications/{id}", "get"],
@@ -401,6 +524,7 @@ describe("OpenAPI document", () => {
     for (const [path, method] of [
       ["/api/v1/jobs", "post"],
       ["/api/v1/jobs/{slug}", "patch"],
+      ["/api/v1/jobs/{slug}/suggestions", "post"],
       ["/api/v1/tracker/applications", "post"],
       ["/api/v1/tracker/applications/{id}", "patch"],
       ["/api/v1/tracker/applications/{id}/events", "post"],
@@ -431,6 +555,33 @@ describe("OpenAPI document", () => {
     expect(schemas.DuplicateJobErrorResponse).toMatchObject({
       properties: {
         error: { properties: { code: { const: "duplicate_job" } } },
+      },
+    });
+    expect(schemas.SuggestionConflictErrorResponse).toMatchObject({
+      properties: {
+        error: {
+          properties: {
+            code: {
+              enum: ["duplicate_suggestion", "idempotency_conflict"],
+            },
+          },
+        },
+      },
+    });
+    expect(schemas.SuggestionValidationErrorResponse).toMatchObject({
+      properties: {
+        error: {
+          properties: {
+            code: {
+              enum: ["validation_error", "suggestion_no_effect"],
+            },
+          },
+        },
+      },
+    });
+    expect(schemas.RateLimitedErrorResponse).toMatchObject({
+      properties: {
+        error: { properties: { code: { const: "rate_limited" } } },
       },
     });
   });

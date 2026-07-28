@@ -14,6 +14,8 @@ type JsonSchema = Record<string, unknown>;
 export const apiScopes = {
   "jobs:read": "Search and read published jobs through authenticated MCP tools.",
   "jobs:write": "Submit jobs to the IS Jobs database.",
+  "jobs:suggest":
+    "Propose evidence-backed corrections to published jobs for human moderator review without changing the listing.",
   "jobs:edit": "Edit or unpublish submitted jobs, or manage published jobs with moderator permission.",
   "tracker:read": "Read the authenticated user's private per-season application trackers.",
   "tracker:write": "Create, update, and delete entries in the authenticated user's private per-season application trackers.",
@@ -107,9 +109,9 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.8.0",
+      version: "1.9.0",
       description:
-        "Search and read the published Information Systems jobs database, submit, correct, and unpublish authorized jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
+        "Search and read the published Information Systems jobs database, submit jobs, propose evidence-backed corrections for human review, correct and unpublish authorized jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
     },
     servers: [{ url: getAppUrl(), description: "IS Jobs" }],
     tags: [
@@ -220,6 +222,31 @@ export function getOpenApiDocument() {
           responses: {
             "204": { description: "Job unpublished and archived." },
             ...securedErrorResponses({ notFound: true }),
+          },
+        },
+      },
+      "/api/v1/jobs/{slug}/suggestions": {
+        parameters: [jobSlugParameter()],
+        post: {
+          operationId: "suggestJobEdits",
+          summary: "Suggest job edits",
+          description:
+            "Creates a private, evidence-backed proposal for human moderator review. The bearer credential requires jobs:suggest. This operation does not change the published job.",
+          tags: ["Jobs"],
+          security: bearerSecurity(["jobs:suggest"]),
+          requestBody: jsonRequest(schemaRef("JobEditSuggestionRequest")),
+          responses: {
+            "201": jsonResponse(
+              "Suggestion submitted for moderator review.",
+              schemaRef("JobEditSuggestionResponse"),
+            ),
+            ...jsonBodyErrorResponses(),
+            "409": responseRef("SuggestionConflict"),
+            "422": responseRef("SuggestionValidationError"),
+            "429": responseRef("RateLimited"),
+            "401": responseRef("Unauthorized"),
+            "403": responseRef("Forbidden"),
+            "404": responseRef("NotFound"),
           },
         },
       },
@@ -581,6 +608,32 @@ export function getOpenApiDocument() {
           description: "A job with the submitted canonical URL already exists.",
           content: { "application/json": { schema: schemaRef("DuplicateJobErrorResponse") } },
         },
+        SuggestionConflict: {
+          description:
+            "An identical pending suggestion exists, or the external id was already used for different proposed changes.",
+          content: {
+            "application/json": {
+              schema: schemaRef("SuggestionConflictErrorResponse"),
+            },
+          },
+        },
+        SuggestionValidationError: {
+          description:
+            "The suggestion is invalid, or every proposed value already matches the published job.",
+          content: {
+            "application/json": {
+              schema: schemaRef("SuggestionValidationErrorResponse"),
+            },
+          },
+        },
+        RateLimited: {
+          description: "The authenticated credential exceeded a suggestion submission quota.",
+          content: {
+            "application/json": {
+              schema: schemaRef("RateLimitedErrorResponse"),
+            },
+          },
+        },
         AlreadyTracked: {
           description: "The public job is already present in the authenticated user's tracker.",
           content: { "application/json": { schema: schemaRef("AlreadyTrackedErrorResponse") } },
@@ -635,6 +688,72 @@ export function getOpenApiDocument() {
               required: ["code", "message"],
               properties: {
                 code: { type: "string", const: "duplicate_job" },
+                message: { type: "string" },
+              },
+            },
+          },
+        },
+        SuggestionConflictErrorResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["error"],
+          properties: {
+            error: {
+              type: "object",
+              additionalProperties: false,
+              required: ["code", "message"],
+              properties: {
+                code: {
+                  type: "string",
+                  enum: ["duplicate_suggestion", "idempotency_conflict"],
+                },
+                message: { type: "string" },
+              },
+            },
+          },
+        },
+        SuggestionValidationErrorResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["error"],
+          properties: {
+            error: {
+              type: "object",
+              additionalProperties: false,
+              required: ["code", "message"],
+              properties: {
+                code: {
+                  type: "string",
+                  enum: ["validation_error", "suggestion_no_effect"],
+                },
+                message: { type: "string" },
+                details: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    additionalProperties: false,
+                    required: ["message"],
+                    properties: {
+                      path: { type: "string" },
+                      message: { type: "string" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        RateLimitedErrorResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["error"],
+          properties: {
+            error: {
+              type: "object",
+              additionalProperties: false,
+              required: ["code", "message"],
+              properties: {
+                code: { type: "string", const: "rate_limited" },
                 message: { type: "string" },
               },
             },
@@ -796,6 +915,119 @@ export function getOpenApiDocument() {
               description:
                 "Must match the canonical region when the job is linked to a directory university.",
             },
+          },
+        },
+        JobSuggestionChanges: {
+          type: "object",
+          additionalProperties: false,
+          minProperties: 1,
+          properties: {
+            positionName: { type: "string", minLength: 3, maxLength: 200 },
+            university: {
+              type: "string",
+              minLength: 2,
+              maxLength: 200,
+              description:
+                "University name or alias; directory matches use the canonical name and region.",
+            },
+            schoolDepartment: { type: "string", maxLength: 300 },
+            url: {
+              type: "string",
+              format: "uri",
+              maxLength: 2048,
+              pattern: "^https?://",
+              description: "Original employer posting URL.",
+            },
+            applicationUrl: {
+              ...optionalUriInput(),
+              description: "Direct application URL; send an empty string to propose clearing it.",
+            },
+            type: {
+              type: "array",
+              minItems: 1,
+              uniqueItems: true,
+              items: schemaRef("JobType"),
+            },
+            tenureTrack: schemaRef("TenureTrack"),
+            deadline: optionalDateInput(),
+            deadlineIsPriority: {
+              type: "boolean",
+              description:
+                "Whether a dated deadline is a priority review date and applications may remain open afterward.",
+            },
+            postedOn: {
+              ...optionalDateInput(),
+              description: "Best-known date when the employer originally posted the job.",
+            },
+            region: schemaRef("Region"),
+            seasonSlug: {
+              type: "string",
+              minLength: 4,
+              maxLength: 4,
+              pattern: "^\\d{4}$",
+              description: "Public four-digit starting year for the proposed season.",
+            },
+          },
+        },
+        JobSuggestionEvidence: {
+          type: "object",
+          additionalProperties: false,
+          required: ["url", "title"],
+          properties: {
+            url: {
+              type: "string",
+              format: "uri",
+              maxLength: 2048,
+              pattern: "^https?://",
+            },
+            title: { type: "string", minLength: 1, maxLength: 160 },
+            quote: { type: "string", maxLength: 500, default: "" },
+          },
+        },
+        JobEditSuggestionRequest: {
+          type: "object",
+          additionalProperties: false,
+          required: ["changes", "rationale", "evidence"],
+          properties: {
+            changes: schemaRef("JobSuggestionChanges"),
+            rationale: { type: "string", minLength: 1, maxLength: 2000 },
+            evidence: {
+              type: "array",
+              minItems: 1,
+              maxItems: 5,
+              items: schemaRef("JobSuggestionEvidence"),
+            },
+            confidence: { type: "number", minimum: 0, maximum: 1 },
+            externalId: { type: "string", minLength: 1, maxLength: 200 },
+          },
+        },
+        JobEditSuggestionReceipt: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "jobSlug", "status", "submittedAt", "permalink"],
+          properties: {
+            id: { type: "string", format: "uuid" },
+            jobSlug: {
+              type: "string",
+              minLength: 1,
+              maxLength: 240,
+              pattern: "^[a-z0-9]+(?:[-_][a-z0-9]+)*$",
+            },
+            status: { type: "string", const: "pending" },
+            submittedAt: { type: "string", format: "date-time" },
+            permalink: {
+              type: "string",
+              format: "uri",
+              description: "Public IS Jobs page for the job under review.",
+            },
+          },
+        },
+        JobEditSuggestionResponse: {
+          type: "object",
+          additionalProperties: false,
+          required: ["suggestion"],
+          properties: {
+            suggestion: schemaRef("JobEditSuggestionReceipt"),
           },
         },
         JobListResponse: {

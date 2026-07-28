@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 export const apiTokenScopes = [
   "jobs:read",
   "jobs:write",
+  "jobs:suggest",
   "jobs:edit",
   "tracker:read",
   "tracker:write",
@@ -52,6 +53,12 @@ const scopeOptions: Array<{
     value: "jobs:write",
     label: "Submit jobs",
     description: "Create job submissions through the API and MCP tools.",
+  },
+  {
+    value: "jobs:suggest",
+    label: "Suggest job corrections",
+    description:
+      "Propose public metadata corrections for moderator review. This permission cannot edit or unpublish a job.",
   },
   {
     value: "jobs:edit",

@@ -83,6 +83,7 @@ export async function ModerationJobsContent({
       q: filters.q,
       seasonSlug: filters.seasonSlug || undefined,
       status: filters.status,
+      suggestions: filters.suggestions,
       limit: moderationPageSize + 1,
       offset: (page - 1) * moderationPageSize,
       sort,
@@ -98,10 +99,13 @@ export async function ModerationJobsContent({
       <div className="mb-5 border-b pb-4">
         <h1 className="text-2xl font-semibold sm:text-3xl">Job moderation</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Approve pending submissions, archive stale openings, and keep the public database clean.
+          Approve pending submissions, review AI suggestions, archive stale openings, and keep the public database clean.
         </p>
       </div>
-      <form method="get" className="mb-4 grid gap-3 rounded-md border bg-card p-3 md:grid-cols-[minmax(0,1fr)_180px_180px_auto]">
+      <form
+        method="get"
+        className="mb-4 grid gap-3 rounded-md border bg-card p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_160px_160px_160px_auto]"
+      >
         {Object.entries(jobSortQuery(sort, privateJobsDefaultSort)).map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
         ))}
@@ -114,7 +118,18 @@ export async function ModerationJobsContent({
           <option value="active">Active queue</option>
           {jobStatuses.map((status) => <option key={status} value={status}>{titleize(status)}</option>)}
         </Select>
-        <Button type="submit">Apply filters</Button>
+        <Select
+          name="suggestions"
+          defaultValue={filters.suggestions}
+          aria-label="Filter by AI suggestions"
+        >
+          <option value="any">AI suggestions: Any</option>
+          <option value="pending">AI suggestions: Pending</option>
+          <option value="none">AI suggestions: None</option>
+        </Select>
+        <Button type="submit" className="md:col-span-2 xl:col-span-1">
+          Apply filters
+        </Button>
       </form>
       <JobDateSortControls sort={sort} links={sortLinks} className="mb-4 xl:hidden" />
       <div className="overflow-hidden rounded-md border bg-card">
@@ -144,6 +159,7 @@ export async function ModerationJobsContent({
                 sort={sort}
                 href={sortLinks.added}
               />
+              <TableHead>AI suggestions</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -193,6 +209,20 @@ export async function ModerationJobsContent({
                 <ResponsiveModerationCell label="Added to IS Jobs">
                   <time dateTime={job.createdAt}>{formatDate(job.createdAt.slice(0, 10))}</time>
                 </ResponsiveModerationCell>
+                <ResponsiveModerationCell label="AI suggestions">
+                  {job.pendingSuggestionCount > 0 ? (
+                    <Link
+                      href={`/jobs/${job.slug}#ai-edit-suggestions`}
+                      className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Badge variant="blue">
+                        {job.pendingSuggestionCount} pending
+                      </Badge>
+                    </Link>
+                  ) : (
+                    <span aria-label="No pending AI suggestions">—</span>
+                  )}
+                </ResponsiveModerationCell>
                 <TableCell className="block p-0 xl:table-cell xl:px-3 xl:py-2">
                   <ModerationActions jobId={job.id} status={job.status} />
                 </TableCell>
@@ -200,7 +230,7 @@ export async function ModerationJobsContent({
             ))}
             {jobs.length === 0 ? (
               <TableRow className="block xl:table-row">
-                <TableCell colSpan={8} className="block py-10 text-center text-muted-foreground xl:table-cell">
+                <TableCell colSpan={9} className="block py-10 text-center text-muted-foreground xl:table-cell">
                   No jobs match these filters.
                 </TableCell>
               </TableRow>

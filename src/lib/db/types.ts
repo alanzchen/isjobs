@@ -12,6 +12,17 @@ import type {
   AuthenticatorTransportFuture,
   CredentialDeviceType,
 } from "@simplewebauthn/server";
+import type {
+  JobSuggestionChanges,
+  JobSuggestionEvidence,
+  JobSuggestionField,
+  JobSuggestionReviewReason,
+} from "@/lib/job-suggestions";
+
+export type {
+  ReviewableJobEditSuggestion,
+  ReviewableSuggestionField,
+} from "@/lib/job-suggestions";
 
 export type UserRecord = {
   id: string;
@@ -180,6 +191,76 @@ export type JobRecord = {
   approvedAt: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type JobEditSuggestionStatus =
+  | "pending"
+  | "accepted"
+  | "partially_accepted"
+  | "declined"
+  | "superseded";
+
+export type JobEditSuggestionSourceKind =
+  | "personal_token"
+  | "oauth_access";
+
+export type JobEditSuggestionRecord = {
+  id: string;
+  jobId: string;
+  jobSlug: string;
+  status: JobEditSuggestionStatus;
+  proposedChanges: JobSuggestionChanges;
+  baseValues: JobSuggestionChanges;
+  derivedFields: JobSuggestionField[];
+  appliedChanges: JobSuggestionChanges;
+  declinedFields: JobSuggestionField[];
+  rationale: string;
+  evidence: JobSuggestionEvidence[];
+  confidence: number | null;
+  baseJobUpdatedAt: string;
+  baseUniversityId: string | null;
+  baseSeasonId: string | null;
+  proposedUniversityId: string | null;
+  proposedSeasonId: string | null;
+  contentHash: string;
+  requestHash: string;
+  externalId: string | null;
+  submittedByUserId: string | null;
+  submittedByTokenId: string | null;
+  sourceKind: JobEditSuggestionSourceKind;
+  sourceLabel: string;
+  sourceOAuthClientId: string | null;
+  reviewReason: JobSuggestionReviewReason | null;
+  reviewNote: string;
+  reviewedBy: string | null;
+  reviewerName: string | null;
+  reviewedAt: string | null;
+  resolvedAt: string | null;
+  submittedAt: string;
+  updatedAt: string;
+};
+
+export type JobEditSuggestionReceipt = {
+  id: string;
+  jobSlug: string;
+  status: "pending";
+  submittedAt: string;
+  permalink: string;
+};
+
+export type JobEditSuggestionReviewResult = {
+  suggestionId: string;
+  status:
+    | "accepted"
+    | "partially_accepted"
+    | "declined"
+    | "superseded";
+  changedJob: boolean;
+  slug: string;
+  previousSeasonSlug: string;
+  nextSeasonSlug: string;
+  appliedFields: JobSuggestionField[];
+  declinedFields: JobSuggestionField[];
 };
 
 export type ApplicationRecord = {

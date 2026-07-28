@@ -30,8 +30,16 @@ describe("OAuth authorization consent", () => {
       redirect_uri: "https://client.example/callback",
       code_challenge: "a".repeat(43),
       code_challenge_method: "S256",
-      scope: "jobs:read jobs:write jobs:edit tracker:read tracker:write",
-      scopes: ["jobs:read", "jobs:write", "jobs:edit", "tracker:read", "tracker:write"],
+      scope:
+        "jobs:read jobs:write jobs:suggest jobs:edit tracker:read tracker:write",
+      scopes: [
+        "jobs:read",
+        "jobs:write",
+        "jobs:suggest",
+        "jobs:edit",
+        "tracker:read",
+        "tracker:write",
+      ],
       resource: "https://isjobs.example/mcp",
       client: { clientName: "Research client" },
     });
@@ -42,7 +50,8 @@ describe("OAuth authorization consent", () => {
       await OAuthAuthorizeContent({
         searchParams: Promise.resolve({
           client_id: "isj_client_1234567890abcdef",
-          scope: "jobs:read jobs:write jobs:edit tracker:read tracker:write",
+          scope:
+            "jobs:read jobs:write jobs:suggest jobs:edit tracker:read tracker:write",
         }),
       }),
     );
@@ -52,6 +61,11 @@ describe("OAuth authorization consent", () => {
     expect(screen.getByText("Search and read published jobs.")).toBeInTheDocument();
     expect(
       screen.getByText("Submit jobs using your account."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Propose job corrections for moderator review without changing public listings.",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Edit or unpublish listings you submitted or have moderator authority for/i),

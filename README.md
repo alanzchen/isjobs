@@ -10,6 +10,7 @@ Postgres.
 - Private application tracking
 - Passkey and username/password authentication
 - Moderation and administration tools
+- Evidence-backed AI job-correction suggestions with human moderator review
 - Permission-scoped job editing and unpublishing over REST and MCP
 - REST, OpenAPI, MCP, and OAuth integrations
 
@@ -70,6 +71,37 @@ also manage listings within their authority. Unpublishing archives the record in
 it; only accounts with moderator authority can republish an archived listing or move a listing
 between seasons. Moving a listing also requires authority for the destination season. Full request
 and response details are published through `/docs` and `/openapi.json`.
+
+## AI job correction suggestions
+
+Agents can request the least-privilege `jobs:suggest` scope to propose corrections without gaining
+permission to edit or unpublish a job. Suggestions are private moderation records and do not change
+the public listing until an authorized moderator accepts them.
+
+Use either `POST /api/v1/jobs/{slug}/suggestions` or the MCP `suggest_job_edits` tool. A request must
+include a strict patch over supported public fields, a plain-text rationale, and one to five HTTP or
+HTTPS evidence links:
+
+```json
+{
+  "changes": {
+    "postedOn": "2026-07-15",
+    "tenureTrack": "non_tenure_track"
+  },
+  "rationale": "The employer posting supplies the date and appointment track.",
+  "evidence": [
+    {
+      "url": "https://example.edu/careers/123",
+      "title": "Official employer posting"
+    }
+  ],
+  "externalId": "audit-example-123-v1"
+}
+```
+
+`externalId` is optional but recommended for idempotent retries. Reusing the same ID with the same
+complete request returns its existing receipt; reusing it with any different request data is
+rejected.
 
 ## Contributing
 

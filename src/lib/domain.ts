@@ -10,9 +10,21 @@ import {
   type ApplicationStatus,
   type UserRole,
 } from "@/lib/domain-values";
+import {
+  jobSuggestionFields,
+  jobSuggestionReviewReasons,
+  type JobEditSuggestionReviewInput,
+  type JobSuggestionEvidence,
+} from "@/lib/job-suggestions";
 import { seasonSlugPattern } from "@/lib/seasons";
 
 export * from "@/lib/domain-values";
+export type {
+  JobEditSuggestionReviewInput,
+  JobSuggestionChanges,
+  JobSuggestionEvidence,
+  JobSuggestionField,
+} from "@/lib/job-suggestions";
 
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -120,6 +132,90 @@ export const jobEditPatchSchema = z
     }
   });
 export type JobEditPatch = z.infer<typeof jobEditPatchSchema>;
+
+export const jobSuggestionChangesSchema = z
+  .object({
+    seasonSlug: jobEditPatchSchema.shape.seasonSlug,
+    positionName: jobEditPatchSchema.shape.positionName,
+    university: jobEditPatchSchema.shape.university,
+    schoolDepartment: jobEditPatchSchema.shape.schoolDepartment,
+    url: jobEditPatchSchema.shape.url,
+    applicationUrl: jobEditPatchSchema.shape.applicationUrl,
+    type: jobEditPatchSchema.shape.type,
+    tenureTrack: jobEditPatchSchema.shape.tenureTrack,
+    deadline: jobEditPatchSchema.shape.deadline,
+    deadlineIsPriority: jobEditPatchSchema.shape.deadlineIsPriority,
+    postedOn: jobEditPatchSchema.shape.postedOn,
+    region: jobEditPatchSchema.shape.region,
+  })
+  .strict()
+  .refine(
+    (changes) =>
+      Object.values(changes).some((value) => value !== undefined),
+    "Provide at least one proposed change",
+  )
+  .superRefine((changes, context) => {
+    if (changes.deadline === "" && changes.deadlineIsPriority) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter a deadline date before marking it as priority",
+        path: ["deadlineIsPriority"],
+      });
+    }
+  });
+
+export const jobSuggestionEvidenceSchema: z.ZodType<JobSuggestionEvidence> = z
+  .object({
+    url: httpUrlSchema,
+    title: z.string().trim().min(1, "Evidence title is required").max(160),
+    quote: z.string().trim().max(500).optional().default(""),
+  })
+  .strict();
+
+export const jobEditSuggestionSchema = z
+  .object({
+    changes: jobSuggestionChangesSchema,
+    rationale: z
+      .string()
+      .trim()
+      .min(1, "A rationale is required")
+      .max(2000),
+    evidence: z.array(jobSuggestionEvidenceSchema).min(1).max(5),
+    confidence: z.number().min(0).max(1).optional(),
+    externalId: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict();
+export type JobEditSuggestionInput = z.infer<typeof jobEditSuggestionSchema>;
+
+export const jobSuggestionReviewReasonSchema = z.enum(
+  jobSuggestionReviewReasons,
+);
+
+export const jobSuggestionReviewSchema: z.ZodType<JobEditSuggestionReviewInput> =
+  z.discriminatedUnion("decision", [
+    z
+      .object({
+        suggestionId: uuidSchema,
+        decision: z.literal("accept"),
+        fields: z
+          .array(z.enum(jobSuggestionFields))
+          .min(1)
+          .max(jobSuggestionFields.length)
+          .refine(
+            (fields) => new Set(fields).size === fields.length,
+            "Selected fields must be unique",
+          ),
+      })
+      .strict(),
+    z
+      .object({
+        suggestionId: uuidSchema,
+        decision: z.literal("decline"),
+        reason: jobSuggestionReviewReasonSchema,
+        note: z.string().trim().max(1000).optional().default(""),
+      })
+      .strict(),
+  ]);
 
 export const applicationSchema = z.object({
   seasonId: uuidSchema.optional(),

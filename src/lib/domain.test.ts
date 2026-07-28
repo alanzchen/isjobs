@@ -13,6 +13,8 @@ import {
   correctApplicationStatus,
   detectDuplicateJob,
   jobEditPatchSchema,
+  jobEditSuggestionSchema,
+  jobSuggestionReviewSchema,
   jobSubmissionSchema,
   jobTypes,
   safeReturnTo,
@@ -203,6 +205,7 @@ describe("form validation", () => {
     expect(apiScopes).toEqual([
       "jobs:read",
       "jobs:write",
+      "jobs:suggest",
       "jobs:edit",
       "tracker:read",
       "tracker:write",
@@ -214,6 +217,113 @@ describe("form validation", () => {
         expiresInDays: 90,
       }).success,
     ).toBe(true);
+  });
+
+  it("validates strict evidence-backed job suggestions", () => {
+    const suggestion = jobEditSuggestionSchema.parse({
+      changes: {
+        university: "Example University",
+        postedOn: "2026-07-15",
+      },
+      rationale: "The official employer page identifies both values.",
+      evidence: [
+        {
+          url: "https://example.edu/jobs/42",
+          title: "Official employer posting",
+        },
+      ],
+      confidence: 0.94,
+      externalId: "audit-example-42-v1",
+    });
+
+    expect(suggestion).toMatchObject({
+      changes: {
+        university: "Example University",
+        postedOn: "2026-07-15",
+      },
+      evidence: [{ quote: "" }],
+      confidence: 0.94,
+    });
+  });
+
+  it("rejects empty, internal, unsupported, and unsafe suggestion data", () => {
+    const base = {
+      rationale: "Evidence-backed correction.",
+      evidence: [
+        {
+          url: "https://example.edu/jobs/42",
+          title: "Official employer posting",
+        },
+      ],
+    };
+
+    expect(
+      jobEditSuggestionSchema.safeParse({ ...base, changes: {} }).success,
+    ).toBe(false);
+    for (const changes of [
+      { seasonId: "550e8400-e29b-41d4-a716-446655440001" },
+      { universityId: "550e8400-e29b-41d4-a716-446655440002" },
+      { status: "published" },
+      { submittedBy: "550e8400-e29b-41d4-a716-446655440003" },
+    ]) {
+      expect(
+        jobEditSuggestionSchema.safeParse({ ...base, changes }).success,
+      ).toBe(false);
+    }
+    expect(
+      jobEditSuggestionSchema.safeParse({
+        ...base,
+        changes: { url: "javascript:alert(1)" },
+      }).success,
+    ).toBe(false);
+    expect(
+      jobEditSuggestionSchema.safeParse({
+        ...base,
+        changes: { postedOn: "2026-07-15" },
+        evidence: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      jobEditSuggestionSchema.safeParse({
+        ...base,
+        changes: { postedOn: "2026-07-15" },
+        confidence: 1.01,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates accept and decline suggestion decisions", () => {
+    const suggestionId = "550e8400-e29b-41d4-a716-446655440000";
+    expect(
+      jobSuggestionReviewSchema.parse({
+        suggestionId,
+        decision: "accept",
+        fields: ["university", "region"],
+      }),
+    ).toEqual({
+      suggestionId,
+      decision: "accept",
+      fields: ["university", "region"],
+    });
+    expect(
+      jobSuggestionReviewSchema.parse({
+        suggestionId,
+        decision: "decline",
+        reason: "insufficient_evidence",
+      }),
+    ).toEqual({
+      suggestionId,
+      decision: "decline",
+      reason: "insufficient_evidence",
+      note: "",
+    });
+    expect(
+      jobSuggestionReviewSchema.safeParse({
+        suggestionId,
+        decision: "accept",
+        fields: ["deadline", "deadline"],
+      }).success,
+    ).toBe(false);
   });
 
   it.each(["javascript:alert(1)", "data:text/html,hello", "ftp://example.edu/job"])(

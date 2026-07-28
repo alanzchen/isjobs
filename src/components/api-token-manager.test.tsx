@@ -43,6 +43,7 @@ describe("ApiTokenManager", () => {
     expect(apiTokenScopes).toEqual([
       "jobs:read",
       "jobs:write",
+      "jobs:suggest",
       "jobs:edit",
       "tracker:read",
       "tracker:write",
@@ -50,11 +51,16 @@ describe("ApiTokenManager", () => {
     expect(screen.getByRole("heading", { name: "Create API token", level: 3 })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /jobs:read/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /jobs:write/i })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /jobs:suggest/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /jobs:edit/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /tracker:read/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /tracker:write/i })).not.toBeChecked();
     expect(screen.getByRole("combobox", { name: "Expires after" })).toHaveValue("90");
     expect(screen.getByText("Submit jobs")).toBeInTheDocument();
+    expect(screen.getByText("Suggest job corrections")).toBeInTheDocument();
+    expect(
+      screen.getByText(/This permission cannot edit or unpublish a job/i),
+    ).toBeInTheDocument();
     expect(screen.getByText("Edit or unpublish jobs")).toBeInTheDocument();
     expect(
       screen.getByText(/Edit or unpublish listings you submitted/i),
@@ -79,6 +85,7 @@ describe("ApiTokenManager", () => {
       target: { value: "  MCP client  " },
     });
     fireEvent.click(screen.getByRole("checkbox", { name: /jobs:read/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /jobs:suggest/i }));
     fireEvent.click(screen.getByRole("checkbox", { name: /tracker:read/i }));
     fireEvent.change(screen.getByRole("combobox", { name: "Expires after" }), {
       target: { value: "365" },
@@ -93,7 +100,7 @@ describe("ApiTokenManager", () => {
         method: "POST",
         body: JSON.stringify({
           name: "MCP client",
-          scopes: ["jobs:read", "tracker:read"],
+          scopes: ["jobs:read", "jobs:suggest", "tracker:read"],
           expiresInDays: 365,
         }),
       }),

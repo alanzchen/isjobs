@@ -195,6 +195,7 @@ describe("DocsPage", () => {
     for (const permission of [
       "jobs:read",
       "jobs:write",
+      "jobs:suggest",
       "jobs:edit",
       "tracker:read",
       "tracker:write",
@@ -202,6 +203,12 @@ describe("DocsPage", () => {
       expect(within(permissionsTable).getByText(permission)).toBeInTheDocument();
     }
     expect(within(permissionsTable).getByText("Submit jobs")).toBeInTheDocument();
+    expect(
+      within(permissionsTable).getByText("Suggest job corrections"),
+    ).toBeInTheDocument();
+    expect(
+      within(permissionsTable).getByText(/without changing the listing/i),
+    ).toBeInTheDocument();
     expect(within(permissionsTable).getByText("Edit or unpublish jobs")).toBeInTheDocument();
     expect(
       within(permissionsTable).getByText(
@@ -218,6 +225,13 @@ describe("DocsPage", () => {
     expect(screen.queryByText(/Add this site’s address followed by/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Successful submissions appear immediately/i)).toBeInTheDocument();
     expect(screen.getByText(/It can edit or unpublish listings/i)).toBeInTheDocument();
+    expect(screen.getByText(/one to five HTTP or HTTPS evidence links/i)).toBeInTheDocument();
+    expect(screen.getByText(/private moderation record/i)).toBeInTheDocument();
+    expect(screen.getByText(/idempotent retries/i)).toBeInTheDocument();
+    expect(screen.getByText(/suggest_job_edits/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/POST \/api\/v1\/jobs\/\{slug\}\/suggestions/),
+    ).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: /Open API access settings/i })).toHaveAttribute(
       "href",

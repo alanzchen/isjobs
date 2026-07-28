@@ -665,6 +665,36 @@ describe("db queries", () => {
     expect(db.deadlineCalls).toEqual(["tracker.application-events"]);
   });
 
+  it("filters and maps private pending-suggestion counts for the moderation queue", async () => {
+    db.rowQueue = [[makeJobRow({
+      pending_suggestion_count: 2,
+      oldest_pending_suggestion_at: "2026-07-27T12:00:00.000Z",
+    })]];
+    const { listModerationJobs } = await import("@/lib/db/queries");
+
+    await expect(
+      listModerationJobs(
+        makeUser({ role: "moderator" }),
+        { suggestions: "pending" },
+      ),
+    ).resolves.toEqual([
+      expect.objectContaining({
+        id: "job_1",
+        pendingSuggestionCount: 2,
+        oldestPendingSuggestionAt: "2026-07-27T12:00:00.000Z",
+      }),
+    ]);
+
+    expect(db.calls[0].query).toContain("left join lateral");
+    expect(db.calls[0].query).toContain(
+      "job_edit_suggestions.status = 'pending'",
+    );
+    expect(db.calls[0].query).toContain(
+      "pending_suggestions.pending_count > 0",
+    );
+    expect(db.calls[0].values).toContain("pending");
+  });
+
   it.each<{ sort: JobSort; orderBy: string }>([
     {
       sort: { key: "deadline", direction: "asc" },
@@ -906,7 +936,13 @@ describe("db queries", () => {
 
       expect(db.calls[0].values).toContain(expectedStatus);
       expect(db.calls[0].values).toContain(nextStatus);
-      expect(db.calls[1].values).toContain(auditAction);
+      expect(
+        db.calls.find((call) => call.values.includes(auditAction))?.values,
+      ).toContain(auditAction);
+      if (action === "archive") {
+        expect(db.calls[1].query).toContain("update job_edit_suggestions");
+        expect(db.calls[1].query).toContain("status = 'superseded'");
+      }
     },
   );
 
@@ -923,7 +959,7 @@ describe("db queries", () => {
     })).resolves.toEqual({ slug: "job-slug", seasonSlug: "2026" });
 
     expect(db.beginCalls).toBe(1);
-    expect(db.calls).toHaveLength(2);
+    expect(db.calls).toHaveLength(3);
     expect(db.calls.every((call) => call.transaction)).toBe(true);
     expect(db.calls[0].query).toContain("actor.suspended_at is null");
     expect(db.calls[0].query).toContain("actor.role in ('moderator', 'admin')");
@@ -931,8 +967,36 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("season_moderators.season_id = jobs.season_id");
     expect(db.calls[0].query).toContain("jobs.status = 'published'");
     expect(db.calls[0].query).toContain("status = 'archived'");
-    expect(db.calls[1].values).toContain("job.archived");
-    expect(db.calls[1].values).toContain('{"from":"published","to":"archived"}');
+    expect(db.calls[1].query).toContain("update job_edit_suggestions");
+    expect(db.calls[1].query).toContain("status = 'superseded'");
+    expect(db.calls[2].values).toContain("job.archived");
+    expect(db.calls[2].values).toContain('{"from":"published","to":"archived"}');
+  });
+
+  it("supersedes and privately audits pending suggestions in the archive transaction", async () => {
+    db.rowQueue = [
+      [{ slug: "job-slug", season_slug: "2026" }],
+      [],
+      [],
+    ];
+    const { unpublishJobByActor } = await import("@/lib/db/queries");
+
+    await unpublishJobByActor({
+      actor: makeUser({ role: "admin" }),
+      jobId: "job_1",
+    });
+
+    expect(db.calls).toHaveLength(3);
+    expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.calls[1].query).toContain("update job_edit_suggestions");
+    expect(db.calls[1].query).toContain("insert into audit_log");
+    expect(db.calls[1].query).toContain("'job.suggestion_superseded'");
+    expect(db.calls[1].query).toContain("'job_edit_suggestion'");
+    expect(db.calls[1].values).toEqual(expect.arrayContaining([
+      "job_1",
+      "job_archived",
+    ]));
+    expect(db.calls[2].values).toContain("job.archived");
   });
 
   it("does not audit an unauthorized unpublish attempt", async () => {

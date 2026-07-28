@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0025"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0026"');
   });
 
   it("assigns every private application to a season with linked-job consistency", async () => {
@@ -345,6 +345,86 @@ describe("migration manifest", () => {
     expect(sql).toContain("'field', 'deadlineIsPriority'");
     expect(normalizedSql).toContain(
       "after update of position_name, university_id, university, school_department, url, application_url, job_types, tenure_track, deadline, deadline_is_priority, posted_on, region, season_id, status",
+    );
+  });
+
+  it("adds private evidence-backed job suggestions and a least-privilege scope", async () => {
+    const projectRoot = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../..",
+    );
+    const migrationsDirectory = path.join(
+      projectRoot,
+      "src/lib/db/migrations",
+    );
+    const [sql, migrationRunner] = await Promise.all([
+      readFile(
+        path.join(
+          migrationsDirectory,
+          "0026_ai_job_edit_suggestions.sql",
+        ),
+        "utf8",
+      ),
+      readFile(path.join(projectRoot, "scripts/migrate.mjs"), "utf8"),
+    ]);
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    expect(sql).toContain("set local lock_timeout = '2s'");
+    expect(sql).toContain("set local statement_timeout = '30s'");
+    expect(sql).toContain("create table public.job_edit_suggestions");
+    expect(sql).toContain("references public.jobs(id) on delete cascade");
+    expect(sql).toContain("'partially_accepted'");
+    expect(sql).toContain("proposed_changes <> '{}'::jsonb");
+    expect(sql).not.toContain("jsonb_object_length");
+    expect(sql).toContain("request_hash text not null");
+    expect(sql).toContain(
+      "reviewed_by uuid references public.users(id) on delete set null",
+    );
+    expect(sql).not.toContain(
+      "job_edit_suggestions_reviewer_pair_check",
+    );
+    expect(normalizedSql).toContain(
+      "status = 'accepted' and applied_changes <> '{}'::jsonb and cardinality(declined_fields) = 0 and review_reason is null and reviewed_at is not null and resolved_at is not null",
+    );
+    expect(normalizedSql).toContain(
+      "status = 'partially_accepted' and applied_changes <> '{}'::jsonb and cardinality(declined_fields) > 0 and review_reason is null and reviewed_at is not null and resolved_at is not null",
+    );
+    expect(sql).toContain("job_edit_suggestions_token_submitted_idx");
+    expect(sql).toContain("job_edit_suggestions_token_pending_idx");
+    expect(sql).toContain("job_edit_suggestions_submitter_submitted_idx");
+    expect(sql).toContain("job_edit_suggestions_token_external_id_idx");
+    expect(sql).toContain("job_edit_suggestions_token_pending_content_idx");
+    expect(normalizedSql).toContain(
+      "on public.job_edit_suggestions (submitted_by_token_id, submitted_at desc, id) where submitted_by_token_id is not null",
+    );
+    expect(normalizedSql).toContain(
+      "on public.job_edit_suggestions (submitted_by_token_id, submitted_at, id) where submitted_by_token_id is not null and status = 'pending'",
+    );
+    expect(sql).toContain(
+      "alter table public.job_edit_suggestions enable row level security",
+    );
+    expect(sql).toContain(
+      "create policy deny_data_api_access on public.job_edit_suggestions",
+    );
+    expect(sql).toContain(
+      "revoke all privileges on table public.job_edit_suggestions from public",
+    );
+    expect(sql).toContain(
+      "array['anon', 'authenticated', 'service_role']",
+    );
+    for (const table of [
+      "public.api_tokens",
+      "public.oauth_authorization_codes",
+      "public.oauth_refresh_tokens",
+    ]) {
+      expect(normalizedSql).toContain(`alter table ${table}`);
+    }
+    expect(normalizedSql).toContain(
+      "check (cardinality(scopes) between 1 and 6)",
+    );
+    expect(sql).toContain("'jobs:suggest'");
+    expect(migrationRunner).toContain(
+      'migrationCompatibilityFrontier = "0026"',
     );
   });
 

@@ -33,12 +33,24 @@ export function validationApiError(error: ZodError): ApiError {
 
 export function apiErrorResponse(
   error: unknown,
-  options: { resource?: "api" | "mcp"; authentication?: "bearer" | "session" } = {},
+  options: {
+    resource?: "api" | "mcp";
+    authentication?: "bearer" | "session";
+    unexpectedErrorLogging?: "full" | "metadata_only";
+  } = {},
 ): NextResponse {
   const apiError = error instanceof ApiError ? error : undefined;
   const requestId = apiError ? undefined : randomUUID();
   if (!apiError) {
-    console.error("Unexpected API failure", { requestId, error });
+    console.error(
+      "Unexpected API failure",
+      options.unexpectedErrorLogging === "metadata_only"
+        ? {
+            requestId,
+            errorName: error instanceof Error ? error.name : typeof error,
+          }
+        : { requestId, error },
+    );
   }
 
   const status = apiError?.status ?? 500;

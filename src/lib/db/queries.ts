@@ -121,7 +121,12 @@ export type ModerationJobFilters = CollectionPageOptions & {
   q?: string;
   seasonSlug?: string;
   status?: JobStatus | "active";
+  suggestions?: "any" | "pending" | "none";
   sort?: JobSort;
+};
+export type ModerationJobRecord = JobRecord & {
+  pendingSuggestionCount: number;
+  oldestPendingSuggestionAt?: string;
 };
 export type ApplicationEventListOptions = CollectionPageOptions;
 
@@ -557,12 +562,13 @@ export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<
 export async function listModerationJobs(
   user: PublicUser,
   filters: ModerationJobFilters = {},
-): Promise<JobRecord[]> {
+): Promise<ModerationJobRecord[]> {
   const sql = getSql();
   const globallyAuthorized = canModerateJobs(user.role);
   const query = filters.q?.trim() || null;
   const seasonSlug = filters.seasonSlug?.trim() || null;
   const status = filters.status ?? "active";
+  const suggestionFilter = filters.suggestions ?? "any";
   const limit = clampPrivateListLimit(filters.limit);
   const offset = clampPrivateListOffset(filters.offset);
   const orderBy = jobOrderByFragment(sql, filters.sort ?? privateJobsDefaultSort);
@@ -572,13 +578,34 @@ export async function listModerationJobs(
       seasons.slug as season_slug,
       seasons.name as season_name,
       universities.name as university_name,
-      universities.region as university_region
+      universities.region as university_region,
+      pending_suggestions.pending_count as pending_suggestion_count,
+      pending_suggestions.oldest_submitted_at as oldest_pending_suggestion_at
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
+    left join lateral (
+      select
+        count(*)::integer as pending_count,
+        min(job_edit_suggestions.submitted_at) as oldest_submitted_at
+      from job_edit_suggestions
+      where job_edit_suggestions.job_id = jobs.id
+        and job_edit_suggestions.status = 'pending'
+    ) as pending_suggestions on true
     where (
         (${status} = 'active' and jobs.status in ('pending', 'published'))
         or (${status} <> 'active' and jobs.status = ${status})
+      )
+      and (
+        ${suggestionFilter} = 'any'
+        or (
+          ${suggestionFilter} = 'pending'
+          and pending_suggestions.pending_count > 0
+        )
+        or (
+          ${suggestionFilter} = 'none'
+          and pending_suggestions.pending_count = 0
+        )
       )
       and (
         ${query}::text is null
@@ -602,7 +629,13 @@ export async function listModerationJobs(
     limit ${limit}
     offset ${offset}
   `;
-  return rows.map(mapJob);
+  return rows.map((row) => ({
+    ...mapJob(row),
+    pendingSuggestionCount: Number(row.pending_suggestion_count ?? 0),
+    ...(row.oldest_pending_suggestion_at
+      ? { oldestPendingSuggestionAt: asIso(row.oldest_pending_suggestion_at) }
+      : {}),
+  }));
 }
 
 export async function getModerationJobById(
@@ -940,6 +973,14 @@ export async function moderateJob({
     if (!rows[0]) {
       throw new Error("Unable to moderate this job");
     }
+    if (action === "archive") {
+      await supersedePendingJobEditSuggestionsWith(
+        transaction,
+        actor.id,
+        jobId,
+        `job_${nextStatus}`,
+      );
+    }
     await addAuditLogWith(transaction, actor.id, auditAction, "job", jobId, {
       from: expectedStatus,
       to: nextStatus,
@@ -1001,6 +1042,12 @@ export async function unpublishJobByActor({
       }
       throw new Error("Unable to unpublish this job");
     }
+    await supersedePendingJobEditSuggestionsWith(
+      transaction,
+      actor.id,
+      jobId,
+      "job_archived",
+    );
     await addAuditLogWith(transaction, actor.id, "job.archived", "job", jobId, {
       from: "published",
       to: "archived",
@@ -1012,24 +1059,41 @@ export async function unpublishJobByActor({
   });
 }
 
-export async function updateJobByModerator({
-  actor,
-  jobId,
-  input,
-  expectedStatus,
-}: {
-  actor: PublicUser;
-  jobId: string;
-  input: JobEditInput | JobEditPatch;
-  expectedStatus?: JobStatus;
-}): Promise<{
+export type UpdateJobResult = {
   slug: string;
   status: JobStatus;
   previousSeasonSlug: string;
   nextSeasonSlug: string;
   publishedJob?: PublicJobDetailRecord;
-}> {
-  return withFreshTransaction("moderation.update-job", async (transaction) => {
+};
+
+export type UpdateJobByActorArgs = {
+  actor: PublicUser;
+  jobId: string;
+  input: JobEditInput | JobEditPatch;
+  expectedStatus?: JobStatus;
+};
+
+export async function updateJobByModerator(
+  args: UpdateJobByActorArgs,
+): Promise<UpdateJobResult> {
+  return withFreshTransaction("moderation.update-job", (transaction) =>
+    updateJobByActorInTransaction(transaction, args),
+  );
+}
+
+export async function updateJobByActorInTransaction(
+  transaction: postgres.TransactionSql,
+  {
+    actor,
+    jobId,
+    input,
+    expectedStatus,
+    authorizationMode = "edit",
+  }: UpdateJobByActorArgs & {
+    authorizationMode?: "edit" | "moderation";
+  },
+): Promise<UpdateJobResult> {
     const targetRows = await transaction`
       with active_actor as materialized (
         select actor.id, actor.role
@@ -1047,7 +1111,7 @@ export async function updateJobByModerator({
           select 1
           from active_actor as actor
           where actor.role in ('moderator', 'admin')
-            or jobs.submitted_by = actor.id
+            or (${authorizationMode === "edit"} and jobs.submitted_by = actor.id)
             or exists (
               select 1
               from season_moderators
@@ -1251,7 +1315,6 @@ export async function updateJobByModerator({
       nextSeasonSlug: nextSeasonRows[0] ? String(nextSeasonRows[0].slug) : "",
       ...(publishedJob ? { publishedJob } : {}),
     };
-  });
 }
 
 export async function listAdminUsers(
@@ -3572,6 +3635,45 @@ async function addAuditLogWith(
   await sql`
     insert into audit_log (actor_id, action, entity_type, entity_id, metadata)
     values (${actorId}, ${action}, ${entityType}, ${entityId}, ${JSON.stringify(metadata)})
+  `;
+}
+
+async function supersedePendingJobEditSuggestionsWith(
+  sql: SqlExecutor,
+  actorId: string | null,
+  jobId: string,
+  reason: string,
+): Promise<void> {
+  await sql`
+    with superseded as (
+      update job_edit_suggestions
+      set
+        status = 'superseded',
+        resolved_at = statement_timestamp(),
+        updated_at = statement_timestamp()
+      where job_id = ${jobId}
+        and status = 'pending'
+      returning id
+    )
+    insert into audit_log (
+      actor_id,
+      action,
+      entity_type,
+      entity_id,
+      metadata
+    )
+    select
+      ${actorId},
+      'job.suggestion_superseded',
+      'job_edit_suggestion',
+      superseded.id,
+      jsonb_build_object(
+        'jobId',
+        ${jobId}::text,
+        'reason',
+        ${reason}::text
+      )
+    from superseded
   `;
 }
 

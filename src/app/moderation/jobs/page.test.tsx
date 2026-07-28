@@ -60,7 +60,7 @@ const moderator: PublicUser = {
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
-const datedJob: JobRecord = {
+const datedJob: JobRecord & { pendingSuggestionCount: number } = {
   id: "job_dated",
   slug: "dated-job",
   positionName: "Assistant Professor",
@@ -87,9 +87,10 @@ const datedJob: JobRecord = {
   approvedAt: null,
   createdAt: "2026-07-01T12:00:00.000Z",
   updatedAt: "2026-07-01T12:00:00.000Z",
+  pendingSuggestionCount: 2,
 };
 
-const undatedJob: JobRecord = {
+const undatedJob: JobRecord & { pendingSuggestionCount: number } = {
   ...datedJob,
   id: "job_undated",
   slug: "undated-job",
@@ -98,6 +99,7 @@ const undatedJob: JobRecord = {
   deadlineIsPriority: false,
   postedOn: "",
   createdAt: "2026-07-02T12:00:00.000Z",
+  pendingSuggestionCount: 0,
 };
 
 describe("job moderation page", () => {
@@ -129,6 +131,7 @@ describe("job moderation page", () => {
       q: "",
       seasonSlug: undefined,
       status: "active",
+      suggestions: "any",
       limit: 51,
       offset: 0,
       sort: defaultSort,
@@ -154,6 +157,11 @@ describe("job moderation page", () => {
     expect(screen.getByText("Jul 1, 2026")).toBeInTheDocument();
     expect(screen.getByText("Rolling")).toBeInTheDocument();
     expect(screen.getByText("Not provided")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "2 pending" })).toHaveAttribute(
+      "href",
+      "/jobs/dated-job#ai-edit-suggestions",
+    );
+    expect(screen.getByLabelText("No pending AI suggestions")).toBeInTheDocument();
   });
 
   it("passes normalized URL sorting to the query and pagination", async () => {
@@ -166,6 +174,7 @@ describe("job moderation page", () => {
           q: "security",
           season: "2026",
           status: "archived",
+          suggestions: "pending",
         }),
       }),
     );
@@ -174,20 +183,21 @@ describe("job moderation page", () => {
       q: "security",
       seasonSlug: "2026",
       status: "archived",
+      suggestions: "pending",
       limit: 51,
       offset: 50,
       sort: { key: "posted", direction: "asc" },
     });
     expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
       "href",
-      "/moderation/jobs?q=security&season=2026&status=archived&sort=posted&direction=asc",
+      "/moderation/jobs?q=security&season=2026&status=archived&suggestions=pending&sort=posted&direction=asc",
     );
     expect(screen.getByTestId("date-sort-controls")).toHaveAttribute(
       "data-links",
       JSON.stringify({
-        deadline: "/moderation/jobs?q=security&season=2026&status=archived&sort=deadline&direction=asc",
-        posted: "/moderation/jobs?q=security&season=2026&status=archived&sort=posted&direction=desc",
-        added: "/moderation/jobs?q=security&season=2026&status=archived",
+        deadline: "/moderation/jobs?q=security&season=2026&status=archived&suggestions=pending&sort=deadline&direction=asc",
+        posted: "/moderation/jobs?q=security&season=2026&status=archived&suggestions=pending&sort=posted&direction=desc",
+        added: "/moderation/jobs?q=security&season=2026&status=archived&suggestions=pending",
       }),
     );
   });

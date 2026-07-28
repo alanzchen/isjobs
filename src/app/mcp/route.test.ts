@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
     },
     scopes: ["jobs:read", "tracker:read"],
     tokenId: "550e8400-e29b-41d4-a716-446655440020",
+    tokenKind: "personal",
+    oauthClientId: null,
   },
 }));
 
@@ -86,6 +88,9 @@ vi.mock("@/lib/services/jobs", () => ({
     editHistory: [],
   })),
 }));
+vi.mock("@/lib/services/job-suggestions", () => ({
+  submitJobEditSuggestion: vi.fn(),
+}));
 vi.mock("@/lib/services/tracker", () => ({
   createTrackerApplication: vi.fn(),
   createTrackerEvent: vi.fn(),
@@ -102,6 +107,7 @@ import { authenticateApiRequest } from "@/lib/api-auth";
 import { apiErrorResponse } from "@/lib/api-errors";
 import { DELETE, GET, OPTIONS, POST, supportsMcpResourceLinks } from "@/app/mcp/route";
 import { unpublishJobForActor, updateJobForActor } from "@/lib/services/jobs";
+import { submitJobEditSuggestion } from "@/lib/services/job-suggestions";
 import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { revalidateTag } from "next/cache";
 
@@ -110,6 +116,14 @@ describe("/mcp Streamable HTTP route", () => {
     mocks.authenticationError = undefined;
     mocks.principal.scopes = ["jobs:read", "tracker:read"];
     vi.clearAllMocks();
+    vi.mocked(submitJobEditSuggestion).mockResolvedValue({
+      id: "663978ce-8267-4f05-a4ab-2b8fd1836956",
+      jobSlug: "assistant-professor-example-university-job-1",
+      status: "pending",
+      submittedAt: "2026-07-28T07:00:00.000Z",
+      permalink:
+        "https://isjobs.test/jobs/assistant-professor-example-university-job-1",
+    });
   });
 
   it("authenticates and negotiates an MCP initialization as a JSON response", async () => {
@@ -136,7 +150,7 @@ describe("/mcp Streamable HTTP route", () => {
       result: {
         protocolVersion: expect.any(String),
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: "isjobs", version: "1.8.0" },
+        serverInfo: { name: "isjobs", version: "1.9.0" },
       },
     });
     expect(authenticateApiRequest).toHaveBeenCalledOnce();
@@ -150,6 +164,9 @@ describe("/mcp Streamable HTTP route", () => {
     expect(listResponse.status).toBe(200);
     expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("search_jobs");
     expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("get_job");
+    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain(
+      "suggest_job_edits",
+    );
     expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("update_job");
     expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("unpublish_job");
 
@@ -304,6 +321,96 @@ describe("/mcp Streamable HTTP route", () => {
       error: { code: "insufficient_scope" },
     });
     expect(updateJobForActor).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
+    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
+  });
+
+  it("returns a jobs:suggest challenge before invoking suggest_job_edits", async () => {
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "suggest_job_edits",
+          arguments: {
+            slug: "assistant-professor-example-university-job-1",
+            changes: { postedOn: "2026-07-15" },
+            rationale: "The employer posting supplies the original posting date.",
+            evidence: [
+              {
+                url: "https://example.edu/jobs/1",
+                title: "Official employer posting",
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toContain(
+      'scope="jobs:suggest"',
+    );
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "insufficient_scope" },
+    });
+    expect(submitJobEditSuggestion).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
+    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
+  });
+
+  it("routes suggest_job_edits without invalidating public job caches", async () => {
+    mocks.principal.scopes = ["jobs:suggest"];
+    const slug = "assistant-professor-example-university-job-1";
+    const suggestionInput = {
+      changes: { postedOn: "2026-07-15" },
+      rationale: "The employer posting supplies the original posting date.",
+      evidence: [
+        {
+          url: "https://example.edu/jobs/1",
+          title: "Official employer posting",
+        },
+      ],
+      externalId: "audit-example-1-v1",
+    };
+
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "suggest_job_edits",
+          arguments: { slug, ...suggestionInput },
+        },
+      }),
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.result).toMatchObject({
+      structuredContent: {
+        result: {
+          id: "663978ce-8267-4f05-a4ab-2b8fd1836956",
+          jobSlug: slug,
+          status: "pending",
+        },
+      },
+    });
+    expect(submitJobEditSuggestion).toHaveBeenCalledWith(
+      mocks.principal,
+      slug,
+      {
+        ...suggestionInput,
+        evidence: [
+          {
+            ...suggestionInput.evidence[0],
+            quote: "",
+          },
+        ],
+      },
+    );
     expect(revalidateTag).not.toHaveBeenCalled();
     expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
