@@ -66,6 +66,21 @@ const principal = {
   oauthClientId: null,
 };
 const applicationId = "550e8400-e29b-41d4-a716-446655440030";
+const expectedToolScopes = {
+  search_jobs: "jobs:read",
+  get_job: "jobs:read",
+  suggest_job_edits: "jobs:suggest",
+  submit_job: "jobs:write",
+  update_job: "jobs:edit",
+  unpublish_job: "jobs:edit",
+  list_tracker: "tracker:read",
+  get_tracker_application: "tracker:read",
+  create_tracker_application: "tracker:write",
+  update_tracker_application: "tracker:write",
+  delete_tracker_application: "tracker:write",
+  list_tracker_events: "tracker:read",
+  add_tracker_event: "tracker:write",
+} as const;
 
 const connections: Array<{
   client: Client;
@@ -140,6 +155,18 @@ describe("IS Jobs MCP server", () => {
       "list_tracker_events",
       "add_tracker_event",
     ]);
+    expect(
+      Object.fromEntries(
+        tools.tools.map((tool) => [tool.name, tool._meta?.securitySchemes]),
+      ),
+    ).toEqual(
+      Object.fromEntries(
+        Object.entries(expectedToolScopes).map(([name, scope]) => [
+          name,
+          [{ type: "oauth2", scopes: [scope] }],
+        ]),
+      ),
+    );
     expect(tools.tools.find((tool) => tool.name === "search_jobs")?.inputSchema).toMatchObject({
       properties: {
         limit: expect.objectContaining({ default: 500, maximum: 1000 }),
@@ -610,6 +637,7 @@ describe("IS Jobs MCP server", () => {
 
     expect(result.isError).toBe(true);
     expect(result.content).toContainEqual({ type: "text", text: "Unable to edit this job" });
+    expect(result._meta).toBeUndefined();
     expect(onPublicJobsChanged).not.toHaveBeenCalled();
   });
 
@@ -636,7 +664,11 @@ describe("IS Jobs MCP server", () => {
   it("skips suggestion persistence when jobs:suggest is missing", async () => {
     const scopeError = Object.assign(
       new Error("The jobs:suggest scope is required."),
-      { status: 403 },
+      {
+        status: 403,
+        code: "insufficient_scope",
+        requiredScope: "jobs:suggest",
+      },
     );
     vi.mocked(assertApiScope).mockImplementationOnce(() => {
       throw scopeError;
@@ -663,6 +695,11 @@ describe("IS Jobs MCP server", () => {
     expect(result.content).toContainEqual({
       type: "text",
       text: "The jobs:suggest scope is required.",
+    });
+    expect(result._meta).toEqual({
+      "mcp/www_authenticate": [
+        'Bearer resource_metadata="https://isjobs.test/.well-known/oauth-protected-resource/mcp", scope="jobs:suggest", error="insufficient_scope", error_description="The jobs:suggest scope is required."',
+      ],
     });
     expect(submitJobEditSuggestion).not.toHaveBeenCalled();
     expect(onPublicJobsChanged).not.toHaveBeenCalled();
@@ -905,6 +942,7 @@ describe("IS Jobs MCP server", () => {
     expect(result.content).toEqual([
       expect.objectContaining({ text: "The token does not have tracker:read access." }),
     ]);
+    expect(result._meta).toBeUndefined();
     expect(listTrackerApplications).not.toHaveBeenCalled();
   });
 });

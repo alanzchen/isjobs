@@ -40,7 +40,7 @@ import {
 type McpPrincipal = Parameters<typeof assertApiScope>[0];
 type ApiScope = Parameters<typeof assertApiScope>[1];
 
-const toolScopes: Readonly<Record<string, ApiScope | undefined>> = {
+const toolScopes = {
   search_jobs: "jobs:read",
   get_job: "jobs:read",
   suggest_job_edits: "jobs:suggest",
@@ -54,10 +54,22 @@ const toolScopes: Readonly<Record<string, ApiScope | undefined>> = {
   delete_tracker_application: "tracker:write",
   list_tracker_events: "tracker:read",
   add_tracker_event: "tracker:write",
-};
+} as const satisfies Readonly<Record<string, ApiScope>>;
 
-export function requiredScopeForMcpTool(toolName: string): ApiScope | undefined {
-  return toolScopes[toolName];
+type McpToolName = keyof typeof toolScopes;
+const mcpScopes = new Set<ApiScope>(Object.values(toolScopes));
+
+function mcpToolMetadata(toolName: McpToolName): Record<string, unknown> {
+  return {
+    // MCP SDK v1 exposes extension fields through _meta. The HTTP route also
+    // mirrors this value to the top-level ChatGPT tool descriptor field.
+    securitySchemes: [
+      {
+        type: "oauth2",
+        scopes: [toolScopes[toolName]],
+      },
+    ],
+  };
 }
 
 const applicationIdSchema = z.object({ applicationId: uuidSchema });
@@ -165,6 +177,7 @@ export function createMcpServer(
         `Search published IS jobs with the jobs:read scope. Page through results with limit (maximum ${mcpJobSearchMaximumLimit}) and offset.`,
       inputSchema: mcpJobFiltersSchema,
       annotations: readOnlyAnnotations,
+      _meta: mcpToolMetadata("search_jobs"),
     },
     async (input) => executeScoped("jobs:read", () => listApiJobs(input)),
   );
@@ -177,6 +190,7 @@ export function createMcpServer(
         "Read one published job by its IS Jobs slug with the jobs:read scope. The result includes the original posting URL, deadline policy, best-known original posting date, a permanent IS Jobs page link, and its public-field edit history.",
       inputSchema: publishedJobInputSchema,
       annotations: readOnlyAnnotations,
+      _meta: mcpToolMetadata("get_job"),
     },
     async ({ slug }) => executeScoped("jobs:read", () => getApiJobBySlug(slug)),
   );
@@ -189,6 +203,7 @@ export function createMcpServer(
         "Propose corrections to mutable public fields on a published IS Jobs listing for human moderator review. This tool does not change the job. Include a rationale and at least one evidence URL. Requires jobs:suggest.",
       inputSchema: jobEditSuggestionToolInputSchema,
       annotations: createAnnotations,
+      _meta: mcpToolMetadata("suggest_job_edits"),
     },
     async ({ slug, ...input }) =>
       executeScoped("jobs:suggest", () =>
@@ -204,6 +219,7 @@ export function createMcpServer(
         "Submit an IS job with the authenticated account, optionally including the best-known original posting date and marking a dated deadline as a priority review date that may roll afterward; valid submissions are published immediately.",
       inputSchema: jobSubmissionSchema,
       annotations: createAnnotations,
+      _meta: mcpToolMetadata("submit_job"),
     },
     async (input) =>
       executeScoped("jobs:write", async () => {
@@ -221,6 +237,7 @@ export function createMcpServer(
         "Update mutable public fields on a published job by its IS Jobs slug, including whether a dated deadline is final or priority-then-rolling. Requires jobs:edit plus ownership of the submission or moderator authority for the job's current season. Only moderators can move a job by setting seasonSlug, and they also need authority for the destination season. A canonical university determines the stored university name and region, so conflicting region input is rejected. The slug, status, provenance, ownership, and audit fields cannot be changed.",
       inputSchema: publishedJobUpdateInputSchema,
       annotations: updateAnnotations,
+      _meta: mcpToolMetadata("update_job"),
     },
     async ({ slug, ...changes }) =>
       executeScoped("jobs:edit", async () => {
@@ -238,6 +255,7 @@ export function createMcpServer(
         "Remove a currently published job from public views by archiving it, without deleting its record. Requires jobs:edit plus ownership of the submission or moderator authority for the job's current season. Republishing requires moderator authority.",
       inputSchema: publishedJobInputSchema,
       annotations: deleteAnnotations,
+      _meta: mcpToolMetadata("unpublish_job"),
     },
     async ({ slug }) =>
       executeScoped("jobs:edit", async () => {
@@ -255,6 +273,7 @@ export function createMcpServer(
         "List applications in the authenticated user's private per-season trackers. Filter by seasonSlug, or omit it for compatibility access across all seasons. Omit limit and offset for the complete collection, or supply either field for a bounded page.",
       inputSchema: trackerListInputSchema,
       annotations: readOnlyAnnotations,
+      _meta: mcpToolMetadata("list_tracker"),
     },
     async ({ statuses, seasonSlug, limit, offset }) =>
       executeScoped("tracker:read", async () => {
@@ -280,6 +299,7 @@ export function createMcpServer(
       description: "Get one application from the authenticated user's private tracker.",
       inputSchema: applicationIdSchema,
       annotations: readOnlyAnnotations,
+      _meta: mcpToolMetadata("get_tracker_application"),
     },
     async ({ applicationId }) =>
       executeScoped("tracker:read", () =>
@@ -295,6 +315,7 @@ export function createMcpServer(
         "Add a public job to its listing season or an external opportunity to an explicit or current private season tracker.",
       inputSchema: trackerApplicationCreateSchema,
       annotations: createAnnotations,
+      _meta: mcpToolMetadata("create_tracker_application"),
     },
     async (input) =>
       executeScoped("tracker:write", () =>
@@ -309,6 +330,7 @@ export function createMcpServer(
       description: "Update mutable fields on an application in the authenticated user's private tracker.",
       inputSchema: trackerApplicationUpdateInputSchema,
       annotations: updateAnnotations,
+      _meta: mcpToolMetadata("update_tracker_application"),
     },
     async ({ applicationId, ...changes }) =>
       executeScoped("tracker:write", () =>
@@ -323,6 +345,7 @@ export function createMcpServer(
       description: "Permanently remove an application and its events from the authenticated user's tracker.",
       inputSchema: applicationIdSchema,
       annotations: deleteAnnotations,
+      _meta: mcpToolMetadata("delete_tracker_application"),
     },
     async ({ applicationId }) =>
       executeScoped("tracker:write", async () => {
@@ -339,6 +362,7 @@ export function createMcpServer(
         "List timeline events for an application in the authenticated user's private tracker. Omit limit and offset for the complete timeline, or supply either field for a bounded page.",
       inputSchema: trackerEventListInputSchema,
       annotations: readOnlyAnnotations,
+      _meta: mcpToolMetadata("list_tracker_events"),
     },
     async ({ applicationId, limit, offset }) =>
       executeScoped("tracker:read", async () => {
@@ -359,6 +383,7 @@ export function createMcpServer(
       description: "Append a note or event to an application in the authenticated user's private tracker.",
       inputSchema: trackerEventToolInputSchema,
       annotations: createAnnotations,
+      _meta: mcpToolMetadata("add_tracker_event"),
     },
     async ({ applicationId, ...event }) =>
       executeScoped("tracker:write", () =>
@@ -522,9 +547,17 @@ function jobResourceName(record: Record<string, unknown>): string {
 
 function errorResult(error: unknown): CallToolResult {
   if (isSafeClientError(error)) {
+    const authenticationChallenge = mcpAuthenticationChallenge(error);
     return {
       isError: true,
       content: [{ type: "text", text: error.message }],
+      ...(authenticationChallenge
+        ? {
+            _meta: {
+              "mcp/www_authenticate": [authenticationChallenge],
+            },
+          }
+        : {}),
     };
   }
 
@@ -542,6 +575,26 @@ function errorResult(error: unknown): CallToolResult {
       },
     ],
   };
+}
+
+function mcpAuthenticationChallenge(error: unknown): string | undefined {
+  if (
+    !isRecord(error) ||
+    error.status !== 403 ||
+    error.code !== "insufficient_scope" ||
+    typeof error.requiredScope !== "string" ||
+    !mcpScopes.has(error.requiredScope as ApiScope)
+  ) {
+    return undefined;
+  }
+
+  const scope = error.requiredScope as ApiScope;
+  return [
+    `Bearer resource_metadata="${getAppUrl()}/.well-known/oauth-protected-resource/mcp"`,
+    `scope="${scope}"`,
+    'error="insufficient_scope"',
+    `error_description="The ${scope} scope is required."`,
+  ].join(", ");
 }
 
 function isSafeClientError(error: unknown): error is { message: string } {

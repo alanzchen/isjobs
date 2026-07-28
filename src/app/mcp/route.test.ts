@@ -17,6 +17,22 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+const expectedToolScopes = {
+  search_jobs: "jobs:read",
+  get_job: "jobs:read",
+  suggest_job_edits: "jobs:suggest",
+  submit_job: "jobs:write",
+  update_job: "jobs:edit",
+  unpublish_job: "jobs:edit",
+  list_tracker: "tracker:read",
+  get_tracker_application: "tracker:read",
+  create_tracker_application: "tracker:write",
+  update_tracker_application: "tracker:write",
+  delete_tracker_application: "tracker:write",
+  list_tracker_events: "tracker:read",
+  add_tracker_event: "tracker:write",
+} as const;
+
 vi.mock("@/lib/api-auth", () => ({
   authenticateApiRequest: vi.fn(async () => {
     if (mocks.authenticationError) {
@@ -106,8 +122,17 @@ vi.mock("@/lib/vercel-cache", () => ({ invalidateVercelCdnTag: vi.fn() }));
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { apiErrorResponse } from "@/lib/api-errors";
 import { DELETE, GET, OPTIONS, POST, supportsMcpResourceLinks } from "@/app/mcp/route";
-import { unpublishJobForActor, updateJobForActor } from "@/lib/services/jobs";
+import {
+  listApiJobs,
+  submitJobForActor,
+  unpublishJobForActor,
+  updateJobForActor,
+} from "@/lib/services/jobs";
 import { submitJobEditSuggestion } from "@/lib/services/job-suggestions";
+import {
+  deleteTrackerApplication,
+  listTrackerApplications,
+} from "@/lib/services/tracker";
 import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { revalidateTag } from "next/cache";
 
@@ -162,13 +187,19 @@ describe("/mcp Streamable HTTP route", () => {
     );
     const listBody = await listResponse.json();
     expect(listResponse.status).toBe(200);
-    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("search_jobs");
-    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("get_job");
-    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain(
-      "suggest_job_edits",
-    );
-    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("update_job");
-    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain("unpublish_job");
+    const listedTools = listBody.result.tools as Array<{
+      name: string;
+      securitySchemes?: unknown;
+      _meta?: { securitySchemes?: unknown };
+    }>;
+    expect(listedTools.map((tool) => tool.name)).toEqual(Object.keys(expectedToolScopes));
+    for (const [name, scope] of Object.entries(expectedToolScopes)) {
+      const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
+      expect(listedTools.find((tool) => tool.name === name)).toMatchObject({
+        securitySchemes,
+        _meta: { securitySchemes },
+      });
+    }
 
     const callResponse = await POST(
       mcpRequest({
@@ -185,7 +216,7 @@ describe("/mcp Streamable HTTP route", () => {
     });
   });
 
-  it("returns a scope-upgrade challenge for database reads without jobs:read", async () => {
+  it("returns an MCP scope-upgrade challenge for database reads without jobs:read", async () => {
     mocks.principal.scopes = ["tracker:read"];
 
     const response = await POST(
@@ -197,11 +228,17 @@ describe("/mcp Streamable HTTP route", () => {
       }),
     );
 
-    expect(response.status).toBe(403);
-    expect(response.headers.get("www-authenticate")).toContain('scope="jobs:read"');
+    expect(response.status).toBe(200);
+    expect(response.headers.get("www-authenticate")).toBeNull();
     await expect(response.json()).resolves.toMatchObject({
-      error: { code: "insufficient_scope" },
+      result: {
+        isError: true,
+        _meta: {
+          "mcp/www_authenticate": [mcpScopeChallenge("jobs:read")],
+        },
+      },
     });
+    expect(listApiJobs).not.toHaveBeenCalled();
   });
 
   it("emits resource links only for protocol versions that define them", () => {
@@ -282,21 +319,41 @@ describe("/mcp Streamable HTTP route", () => {
     expect(apiErrorResponse).toHaveBeenCalledWith(mocks.authenticationError, { resource: "mcp" });
   });
 
-  it("returns an HTTP 403 scope-upgrade challenge before invoking a protected tool", async () => {
+  it("returns a jobs:write MCP challenge before invoking submit_job", async () => {
     const response = await POST(
       mcpRequest({
         jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
-        params: { name: "submit_job", arguments: {} },
+        params: {
+          name: "submit_job",
+          arguments: {
+            positionName: "Assistant Professor",
+            university: "Example University",
+            url: "https://example.edu/jobs/1",
+            applicationUrl: "https://apply.example.edu/jobs/1",
+            type: ["Assistant Professor"],
+            tenureTrack: "tenure_track",
+            deadline: "2026-10-01",
+            deadlineIsPriority: true,
+            postedOn: "2026-04-15",
+            region: "North America",
+          },
+        },
       }),
     );
 
-    expect(response.status).toBe(403);
-    expect(response.headers.get("www-authenticate")).toContain('scope="jobs:write"');
+    expect(response.status).toBe(200);
+    expect(response.headers.get("www-authenticate")).toBeNull();
     await expect(response.json()).resolves.toMatchObject({
-      error: { code: "insufficient_scope" },
+      result: {
+        isError: true,
+        _meta: {
+          "mcp/www_authenticate": [mcpScopeChallenge("jobs:write")],
+        },
+      },
     });
+    expect(submitJobForActor).not.toHaveBeenCalled();
   });
 
   it("returns a jobs:edit challenge before invoking update_job", async () => {
@@ -315,10 +372,15 @@ describe("/mcp Streamable HTTP route", () => {
       }),
     );
 
-    expect(response.status).toBe(403);
-    expect(response.headers.get("www-authenticate")).toContain('scope="jobs:edit"');
+    expect(response.status).toBe(200);
+    expect(response.headers.get("www-authenticate")).toBeNull();
     await expect(response.json()).resolves.toMatchObject({
-      error: { code: "insufficient_scope" },
+      result: {
+        isError: true,
+        _meta: {
+          "mcp/www_authenticate": [mcpScopeChallenge("jobs:edit")],
+        },
+      },
     });
     expect(updateJobForActor).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
@@ -348,16 +410,75 @@ describe("/mcp Streamable HTTP route", () => {
       }),
     );
 
-    expect(response.status).toBe(403);
-    expect(response.headers.get("www-authenticate")).toContain(
-      'scope="jobs:suggest"',
-    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("www-authenticate")).toBeNull();
     await expect(response.json()).resolves.toMatchObject({
-      error: { code: "insufficient_scope" },
+      result: {
+        isError: true,
+        _meta: {
+          "mcp/www_authenticate": [mcpScopeChallenge("jobs:suggest")],
+        },
+      },
     });
     expect(submitJobEditSuggestion).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
     expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
+  });
+
+  it("returns a tracker:read MCP challenge before invoking list_tracker", async () => {
+    mocks.principal.scopes = ["jobs:read"];
+
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "list_tracker",
+          arguments: {},
+        },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("www-authenticate")).toBeNull();
+    await expect(response.json()).resolves.toMatchObject({
+      result: {
+        isError: true,
+        _meta: {
+          "mcp/www_authenticate": [mcpScopeChallenge("tracker:read")],
+        },
+      },
+    });
+    expect(listTrackerApplications).not.toHaveBeenCalled();
+  });
+
+  it("returns a tracker:write MCP challenge before invoking delete_tracker_application", async () => {
+    const response = await POST(
+      mcpRequest({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "delete_tracker_application",
+          arguments: {
+            applicationId: "550e8400-e29b-41d4-a716-446655440030",
+          },
+        },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("www-authenticate")).toBeNull();
+    await expect(response.json()).resolves.toMatchObject({
+      result: {
+        isError: true,
+        _meta: {
+          "mcp/www_authenticate": [mcpScopeChallenge("tracker:write")],
+        },
+      },
+    });
+    expect(deleteTrackerApplication).not.toHaveBeenCalled();
   });
 
   it("routes suggest_job_edits without invalidating public job caches", async () => {
@@ -464,10 +585,15 @@ describe("/mcp Streamable HTTP route", () => {
       }),
     );
 
-    expect(response.status).toBe(403);
-    expect(response.headers.get("www-authenticate")).toContain('scope="jobs:edit"');
+    expect(response.status).toBe(200);
+    expect(response.headers.get("www-authenticate")).toBeNull();
     await expect(response.json()).resolves.toMatchObject({
-      error: { code: "insufficient_scope" },
+      result: {
+        isError: true,
+        _meta: {
+          "mcp/www_authenticate": [mcpScopeChallenge("jobs:edit")],
+        },
+      },
     });
     expect(unpublishJobForActor).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
@@ -569,4 +695,13 @@ function mcpRequest(body: unknown, headers: Record<string, string> = {}): Reques
     },
     body: JSON.stringify(body),
   });
+}
+
+function mcpScopeChallenge(scope: string): string {
+  return [
+    'Bearer resource_metadata="https://isjobs.test/.well-known/oauth-protected-resource/mcp"',
+    `scope="${scope}"`,
+    'error="insufficient_scope"',
+    `error_description="The ${scope} scope is required."`,
+  ].join(", ");
 }

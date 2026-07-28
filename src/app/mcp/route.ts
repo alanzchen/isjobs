@@ -2,14 +2,13 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 
-import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
+import { authenticateApiRequest } from "@/lib/api-auth";
 import { ApiError, apiErrorResponse } from "@/lib/api-errors";
 import { getAllowedMcpOrigins } from "@/lib/app-url";
 import {
   createMcpServer,
   mcpJobSearchDefaultLimit,
   mcpJobSearchMaximumLimit,
-  requiredScopeForMcpTool,
 } from "@/lib/mcp/server";
 import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
@@ -67,7 +66,7 @@ async function handleMcpPost(request: Request): Promise<Response> {
 
   try {
     const principal = await authenticateApiRequest(request);
-    await assertRequestedToolScopes(request, principal);
+    const includesToolsList = await validateMcpRequestLimits(request);
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,
       sessionIdGenerator: undefined,
@@ -80,7 +79,11 @@ async function handleMcpPost(request: Request): Promise<Response> {
       },
     });
     await server.connect(transport);
-    return withCors(request, await transport.handleRequest(request));
+    const response = await transport.handleRequest(request);
+    return withCors(
+      request,
+      includesToolsList ? await withTopLevelToolSecuritySchemes(response) : response,
+    );
   } catch (error) {
     return withCors(request, apiErrorResponse(error, { resource: "mcp" }));
   }
@@ -90,10 +93,7 @@ export function supportsMcpResourceLinks(protocolVersion: string | null): boolea
   return protocolVersion !== null && resourceLinkProtocolVersions.has(protocolVersion);
 }
 
-async function assertRequestedToolScopes(
-  request: Request,
-  principal: Awaited<ReturnType<typeof authenticateApiRequest>>,
-): Promise<void> {
+async function validateMcpRequestLimits(request: Request): Promise<boolean> {
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (Number.isFinite(contentLength) && contentLength > maximumMcpBodyBytes) {
     throw new ApiError(413, "payload_too_large", "The MCP request body is too large.");
@@ -103,7 +103,7 @@ async function assertRequestedToolScopes(
   try {
     text = await request.clone().text();
   } catch {
-    return;
+    return false;
   }
   if (Buffer.byteLength(text, "utf8") > maximumMcpBodyBytes) {
     throw new ApiError(413, "payload_too_large", "The MCP request body is too large.");
@@ -113,7 +113,7 @@ async function assertRequestedToolScopes(
   try {
     payload = JSON.parse(text) as unknown;
   } catch {
-    return;
+    return false;
   }
 
   if (Array.isArray(payload)) {
@@ -135,8 +135,12 @@ async function assertRequestedToolScopes(
   }
 
   const messages = Array.isArray(payload) ? payload : [payload];
+  let includesToolsList = false;
   let requestedSearchRows = 0;
   for (const message of messages) {
+    if (isRecord(message) && message.method === "tools/list") {
+      includesToolsList = true;
+    }
     if (!isRecord(message) || message.method !== "tools/call" || !isRecord(message.params)) {
       continue;
     }
@@ -164,15 +168,62 @@ async function assertRequestedToolScopes(
         );
       }
     }
-    const scope = requiredScopeForMcpTool(toolName);
-    if (scope) {
-      assertApiScope(principal, scope);
-    }
   }
+  return includesToolsList;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+// MCP SDK v1 keeps extension fields under _meta. Mirror the OAuth scheme onto
+// the current top-level ChatGPT descriptor without reaching into SDK internals.
+async function withTopLevelToolSecuritySchemes(response: Response): Promise<Response> {
+  if (
+    response.status !== 200 ||
+    !response.body ||
+    !response.headers.get("content-type")?.includes("application/json")
+  ) {
+    return response;
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.clone().json();
+  } catch {
+    return response;
+  }
+
+  let changed = false;
+  const messages = Array.isArray(payload) ? payload : [payload];
+  for (const message of messages) {
+    if (!isRecord(message) || !isRecord(message.result) || !Array.isArray(message.result.tools)) {
+      continue;
+    }
+    for (const tool of message.result.tools) {
+      if (!isRecord(tool) || !isRecord(tool._meta)) {
+        continue;
+      }
+      const securitySchemes = tool._meta.securitySchemes;
+      if (!Array.isArray(securitySchemes)) {
+        continue;
+      }
+      tool.securitySchemes = securitySchemes;
+      changed = true;
+    }
+  }
+
+  if (!changed) {
+    return response;
+  }
+
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return new Response(JSON.stringify(payload), {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 async function authenticatedMethodNotAllowed(request: Request): Promise<Response> {
