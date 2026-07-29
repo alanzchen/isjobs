@@ -7,6 +7,7 @@ import { CollectionPagination } from "@/components/collection-pagination";
 import { JobEditSuggestionsPanel } from "@/components/job-edit-suggestions-panel";
 import { ModerationPageHeader } from "@/components/moderation-page-header";
 import { requirePageModerator } from "@/lib/auth";
+import { getModerationAttentionCounts } from "@/lib/db/queries";
 import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
 import {
   listPendingJobEditSuggestionQueueForModerator,
@@ -47,10 +48,13 @@ export async function ModerationJobSuggestionsContent({
   const page = normalizeJobPage(params.page);
   if (page > maximumCollectionPage) notFound();
 
-  const pageRows = await listPendingJobEditSuggestionQueueForModerator(user, {
-    limit: suggestionPageSize + 1,
-    offset: (page - 1) * suggestionPageSize,
-  });
+  const [pageRows, attentionCounts] = await Promise.all([
+    listPendingJobEditSuggestionQueueForModerator(user, {
+      limit: suggestionPageSize + 1,
+      offset: (page - 1) * suggestionPageSize,
+    }),
+    getModerationAttentionCounts(user),
+  ]);
   const hasNextPage = pageRows.length > suggestionPageSize;
   const queueItems = pageRows.slice(0, suggestionPageSize);
   if (page > 1 && queueItems.length === 0) notFound();
@@ -62,7 +66,10 @@ export async function ModerationJobSuggestionsContent({
       tabIndex={-1}
       className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6"
     >
-      <ModerationPageHeader activeView="suggestions" />
+      <ModerationPageHeader
+        activeView="suggestions"
+        attentionCounts={attentionCounts}
+      />
       <div className="mb-4">
         <h2 className="text-lg font-semibold">Pending AI suggestions</h2>
         <p className="mt-1 text-sm leading-6 text-muted-foreground">

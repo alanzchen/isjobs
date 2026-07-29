@@ -128,6 +128,10 @@ export type ModerationJobRecord = JobRecord & {
   pendingSuggestionCount: number;
   oldestPendingSuggestionAt?: string;
 };
+export type ModerationAttentionCounts = {
+  pendingJobs: number;
+  pendingSuggestions: number;
+};
 export type ApplicationEventListOptions = CollectionPageOptions;
 
 const defaultPublicJobLimit = 500;
@@ -637,6 +641,61 @@ export async function listModerationJobs(
       : {}),
   }));
 }
+
+export function getModerationAttentionCounts(
+  user: PublicUser,
+): Promise<ModerationAttentionCounts> {
+  return getModerationAttentionCountsForActor(user.id, user.role);
+}
+
+const getModerationAttentionCountsForActor = cache(
+  async (
+    userId: string,
+    role: UserRole,
+  ): Promise<ModerationAttentionCounts> => {
+    const globallyAuthorized = canModerateJobs(role);
+    const rows = await executeQueryWithDeadline(
+      "moderation.attention-counts",
+      (sql) => sql`
+        with authorized_jobs as materialized (
+          select jobs.id, jobs.status
+          from jobs
+          where jobs.status in ('pending', 'published')
+            and (
+              ${globallyAuthorized}
+              or exists (
+                select 1
+                from season_moderators
+                where season_moderators.user_id = ${userId}
+                  and season_moderators.season_id = jobs.season_id
+              )
+            )
+        )
+        select
+          count(*) filter (
+            where authorized_jobs.status = 'pending'
+          )::integer as pending_job_count,
+          (
+            select count(*)::integer
+            from job_edit_suggestions
+            join authorized_jobs as suggestion_jobs
+              on suggestion_jobs.id = job_edit_suggestions.job_id
+            where job_edit_suggestions.status = 'pending'
+              and suggestion_jobs.status = 'published'
+          ) as pending_suggestion_count
+        from authorized_jobs
+      `,
+    );
+    const row = rows[0];
+    return {
+      pendingJobs: Math.max(0, Number(row?.pending_job_count ?? 0)),
+      pendingSuggestions: Math.max(
+        0,
+        Number(row?.pending_suggestion_count ?? 0),
+      ),
+    };
+  },
+);
 
 export async function getModerationJobById(
   user: PublicUser,

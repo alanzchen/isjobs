@@ -1,10 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JobRecord, PublicUser } from "@/lib/db/types";
 import type { JobSort, JobSortKey } from "@/lib/job-sort";
 
 const mocks = vi.hoisted(() => ({
+  getModerationAttentionCounts: vi.fn(),
   requirePageModerator: vi.fn(),
   listModerationJobs: vi.fn(),
   listSeasons: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 vi.mock("@/lib/db/queries", () => ({
+  getModerationAttentionCounts: mocks.getModerationAttentionCounts,
   listModerationJobs: mocks.listModerationJobs,
   listSeasons: mocks.listSeasons,
 }));
@@ -106,6 +108,10 @@ describe("job moderation page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requirePageModerator.mockResolvedValue(moderator);
+    mocks.getModerationAttentionCounts.mockResolvedValue({
+      pendingJobs: 3,
+      pendingSuggestions: 4,
+    });
     mocks.listModerationJobs.mockResolvedValue([datedJob, undatedJob]);
     mocks.listSeasons.mockResolvedValue([
       {
@@ -133,9 +139,24 @@ describe("job moderation page", () => {
     expect(
       moderationViews.querySelector('[aria-current="page"]'),
     ).toHaveTextContent("Jobs");
+    const suggestionsTab = within(moderationViews).getByRole("link", {
+      name: "AI suggestions, 4 items requiring attention",
+    });
+    expect(suggestionsTab).toHaveAttribute(
+      "href",
+      "/moderation/jobs/suggestions",
+    );
     expect(
-      screen.getByRole("link", { name: "AI suggestions" }),
-    ).toHaveAttribute("href", "/moderation/jobs/suggestions");
+      suggestionsTab.querySelector('[aria-hidden="true"]'),
+    ).toHaveTextContent("4");
+    const jobsTab = within(moderationViews).getByRole("link", {
+      name: "Jobs, 3 items requiring attention",
+    });
+    expect(jobsTab).toHaveAttribute("aria-current", "page");
+    expect(jobsTab.querySelector('[aria-hidden="true"]')).toHaveTextContent(
+      "3",
+    );
+    expect(mocks.getModerationAttentionCounts).toHaveBeenCalledWith(moderator);
     const defaultSort = { key: "added", direction: "desc" };
     expect(mocks.listModerationJobs).toHaveBeenCalledWith(moderator, {
       q: "",

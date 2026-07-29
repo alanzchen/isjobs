@@ -1,5 +1,10 @@
 import Link from "next/link";
 
+import {
+  ModerationAttentionBadge,
+  moderationAttentionLabel,
+} from "@/components/moderation-attention-badge";
+import type { ModerationAttentionCounts } from "@/lib/db/queries";
 import { cn } from "@/lib/utils";
 
 const moderationViews = [
@@ -15,8 +20,10 @@ export type ModerationView = (typeof moderationViews)[number]["id"];
 
 export function ModerationPageHeader({
   activeView,
+  attentionCounts,
 }: {
   activeView: ModerationView;
+  attentionCounts: ModerationAttentionCounts;
 }) {
   return (
     <div className="mb-5 border-b">
@@ -28,19 +35,25 @@ export function ModerationPageHeader({
       <nav aria-label="Job moderation views" className="mt-4 flex gap-5">
         {moderationViews.map((view) => {
           const active = activeView === view.id;
+          const count =
+            view.id === "jobs"
+              ? attentionCounts.pendingJobs
+              : attentionCounts.pendingSuggestions;
           return (
             <Link
               key={view.id}
               href={view.href}
+              aria-label={moderationAttentionLabel(view.label, count)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "-mb-px border-b-2 px-0.5 pb-3 text-sm font-medium transition-colors",
+                "-mb-px inline-flex items-center gap-2 border-b-2 px-0.5 pb-3 text-sm font-medium transition-colors",
                 active
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
               )}
             >
               {view.label}
+              <ModerationAttentionBadge count={count} />
             </Link>
           );
         })}

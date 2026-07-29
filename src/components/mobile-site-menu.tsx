@@ -56,6 +56,7 @@ const getServerMobileSiteMenuDialogSnapshot = () => false;
 export type MobileSiteMenuProps = {
   currentJobsHref: string;
   currentJobsLabel: string;
+  moderationAttentionCount?: number;
   showModeration?: boolean;
   user?: PublicUser;
 };

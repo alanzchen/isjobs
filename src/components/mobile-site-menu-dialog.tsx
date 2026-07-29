@@ -20,6 +20,10 @@ import { signOutAction } from "@/app/actions/auth";
 import { ActiveLink } from "@/components/active-link";
 import { getDashboardNavigationItems } from "@/components/dashboard-navigation";
 import type { MobileSiteMenuProps } from "@/components/mobile-site-menu";
+import {
+  ModerationAttentionBadge,
+  moderationAttentionLabel,
+} from "@/components/moderation-attention-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { titleize } from "@/lib/utils";
@@ -32,6 +36,7 @@ type MobileSiteMenuDialogProps = MobileSiteMenuProps & {
 export function MobileSiteMenuDialog({
   currentJobsHref,
   currentJobsLabel,
+  moderationAttentionCount = 0,
   onOpenChange,
   open,
   showModeration = false,
@@ -97,6 +102,11 @@ export function MobileSiteMenuDialog({
                     href={item.href}
                     exact={item.exact}
                     icon={item.icon}
+                    attentionCount={
+                      item.href === "/moderation/jobs"
+                        ? moderationAttentionCount
+                        : 0
+                    }
                     onNavigate={() => onOpenChange(false)}
                   >
                     {item.label}
@@ -176,17 +186,23 @@ function MobileNavLink({
   children,
   exact,
   icon: Icon,
+  attentionCount = 0,
   onNavigate,
 }: {
   href: string;
   children: React.ReactNode;
   exact?: boolean;
   icon?: LucideIcon;
+  attentionCount?: number;
   onNavigate: () => void;
 }) {
+  const label = typeof children === "string" ? children : "";
   return (
     <ActiveLink
       href={href}
+      ariaLabel={
+        label ? moderationAttentionLabel(label, attentionCount) : undefined
+      }
       exact={exact}
       className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
       activeClassName="bg-accent text-foreground"
@@ -194,6 +210,7 @@ function MobileNavLink({
     >
       {Icon ? <Icon aria-hidden="true" className="h-4 w-4 shrink-0" /> : null}
       {children}
+      <ModerationAttentionBadge count={attentionCount} className="ml-auto" />
     </ActiveLink>
   );
 }

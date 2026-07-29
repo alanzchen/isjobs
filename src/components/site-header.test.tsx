@@ -134,11 +134,21 @@ describe("SiteHeader", () => {
 
   it("puts the authenticated workspace and account actions in the mobile drawer", async () => {
     navigationState.pathname = "/dashboard/tracker";
-    render(<SiteHeader currentSeasonSlug="2025" showModeration user={user} />);
+    render(
+      <SiteHeader
+        currentSeasonSlug="2025"
+        moderationAttentionCount={6}
+        showModeration
+        user={user}
+      />,
+    );
 
     const desktopNavigation = screen.getByRole("navigation", { name: "Desktop" });
-    const modLink = within(desktopNavigation).getByRole("link", { name: "Mod" });
+    const modLink = within(desktopNavigation).getByRole("link", {
+      name: "Mod, 6 items requiring attention",
+    });
     expect(modLink).toHaveAttribute("href", "/moderation/jobs");
+    expect(modLink.querySelector('[aria-hidden="true"]')).toHaveTextContent("6");
     expect(modLink.querySelector('[aria-hidden="true"]')).toHaveClass(
       "rounded-full",
       "bg-destructive",
@@ -167,9 +177,13 @@ describe("SiteHeader", () => {
       "href",
       "/dashboard/settings",
     );
-    expect(within(workspace).getByRole("link", { name: "Moderation" })).toHaveAttribute(
-      "href",
-      "/moderation/jobs",
+    const mobileModerationLink = within(workspace).getByRole("link", {
+      name: "Moderation, 6 items requiring attention",
+    });
+    expect(mobileModerationLink).toHaveAttribute("href", "/moderation/jobs");
+    expect(within(mobileModerationLink).getByText("6")).toHaveAttribute(
+      "aria-hidden",
+      "true",
     );
     expect(within(workspace).queryByRole("link", { name: "User admin" })).not.toBeInTheDocument();
     expect(within(workspace).getByRole("link", { name: "Post a public job" })).toHaveAttribute(

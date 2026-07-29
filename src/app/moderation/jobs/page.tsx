@@ -25,7 +25,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { requirePageModerator } from "@/lib/auth";
-import { listModerationJobs, listSeasons } from "@/lib/db/queries";
+import {
+  getModerationAttentionCounts,
+  listModerationJobs,
+  listSeasons,
+} from "@/lib/db/queries";
 import { jobStatuses } from "@/lib/domain-values";
 import { normalizeJobPage, type SearchParamValue } from "@/lib/job-filter-utils";
 import {
@@ -79,7 +83,7 @@ export async function ModerationJobsContent({
   const sort = normalizeJobSort(params, privateJobsDefaultSort);
   const sortLinks = buildModerationSortLinks(filters, sort);
   if (page > maximumCollectionPage) notFound();
-  const [pageRows, seasons] = await Promise.all([
+  const [pageRows, seasons, attentionCounts] = await Promise.all([
     listModerationJobs(user, {
       q: filters.q,
       seasonSlug: filters.seasonSlug || undefined,
@@ -90,6 +94,7 @@ export async function ModerationJobsContent({
       sort,
     }),
     listSeasons(),
+    getModerationAttentionCounts(user),
   ]);
   const hasNextPage = pageRows.length > moderationPageSize;
   const jobs = pageRows.slice(0, moderationPageSize);
@@ -97,7 +102,10 @@ export async function ModerationJobsContent({
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
-      <ModerationPageHeader activeView="jobs" />
+      <ModerationPageHeader
+        activeView="jobs"
+        attentionCounts={attentionCounts}
+      />
       <form
         method="get"
         className="mb-4 grid gap-3 rounded-md border bg-card p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_160px_160px_160px_auto]"
