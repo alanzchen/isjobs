@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => {
     findJobEditSuggestionByExternalId: vi.fn(),
     getPublishedJobSuggestionSubmissionSource: vi.fn(),
     insertJobEditSuggestion: vi.fn(),
+    listPendingJobEditSuggestionQueueSources: vi.fn(),
     listPendingJobEditSuggestionReviewSources: vi.fn(),
     normalizePublicJobPatch: vi.fn(),
     reviewJobEditSuggestionInDatabase: vi.fn(),
@@ -45,6 +46,8 @@ vi.mock("@/lib/db/job-suggestions", () => ({
   getPublishedJobSuggestionSubmissionSource:
     mocks.getPublishedJobSuggestionSubmissionSource,
   insertJobEditSuggestion: mocks.insertJobEditSuggestion,
+  listPendingJobEditSuggestionQueueSources:
+    mocks.listPendingJobEditSuggestionQueueSources,
   listPendingJobEditSuggestionReviewSources:
     mocks.listPendingJobEditSuggestionReviewSources,
   reviewJobEditSuggestionInDatabase:
@@ -58,6 +61,7 @@ vi.mock("@/lib/services/jobs", () => ({
 
 import { JobSuggestionDatabaseError } from "@/lib/db/job-suggestions";
 import {
+  listPendingJobEditSuggestionQueueForModerator,
   listPendingJobEditSuggestionsForModerator,
   reviewJobEditSuggestion,
   submitJobEditSuggestion,
@@ -78,6 +82,7 @@ describe("job edit suggestion service", () => {
       derivedFields: [],
     });
     mocks.insertJobEditSuggestion.mockResolvedValue(makeSuggestion());
+    mocks.listPendingJobEditSuggestionQueueSources.mockResolvedValue([]);
     mocks.listPendingJobEditSuggestionReviewSources.mockResolvedValue([]);
   });
 
@@ -614,6 +619,56 @@ describe("job edit suggestion service", () => {
   });
 
   describe("moderator review presentation", () => {
+    it("adds job context to each item in the aggregate suggestion queue", async () => {
+      const actor = makeActor();
+      const suggestion = makeSuggestion();
+      mocks.listPendingJobEditSuggestionQueueSources.mockResolvedValue([
+        {
+          suggestion,
+          currentValues: {
+            positionName: "Assistant Professor",
+            university: "Example University",
+            region: "North America",
+            seasonSlug: "2026",
+          },
+          currentUniversityId: null,
+          currentSeasonId:
+            "550e8400-e29b-41d4-a716-446655440404",
+          destinationAuthorized: true,
+          universityTargetValid: true,
+          seasonTargetValid: true,
+        },
+      ]);
+
+      const [item] =
+        await listPendingJobEditSuggestionQueueForModerator(actor, {
+          limit: 26,
+          offset: 25,
+        });
+
+      expect(
+        mocks.listPendingJobEditSuggestionQueueSources,
+      ).toHaveBeenCalledWith(actor, { limit: 26, offset: 25 });
+      expect(item).toMatchObject({
+        job: {
+          id: suggestion.jobId,
+          slug: suggestion.jobSlug,
+          positionName: "Assistant Professor",
+          university: "Example University",
+          seasonSlug: "2026",
+        },
+        suggestion: {
+          id: suggestion.id,
+          fields: [
+            {
+              field: "positionName",
+              state: "ready",
+            },
+          ],
+        },
+      });
+    });
+
     it("classifies ready, current, dependency-guard conflict, and unauthorized destination states", async () => {
       const suggestion = makeSuggestion({
         proposedChanges: {

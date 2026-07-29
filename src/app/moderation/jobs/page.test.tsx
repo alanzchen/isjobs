@@ -126,6 +126,16 @@ describe("job moderation page", () => {
   it("uses the private default sort and renders all three job dates", async () => {
     render(await ModerationJobsContent({ searchParams: Promise.resolve({}) }));
 
+    const moderationViews = screen.getByRole("navigation", {
+      name: "Job moderation views",
+    });
+    expect(screen.getByRole("heading", { name: "Job moderation" })).toBeInTheDocument();
+    expect(
+      moderationViews.querySelector('[aria-current="page"]'),
+    ).toHaveTextContent("Jobs");
+    expect(
+      screen.getByRole("link", { name: "AI suggestions" }),
+    ).toHaveAttribute("href", "/moderation/jobs/suggestions");
     const defaultSort = { key: "added", direction: "desc" };
     expect(mocks.listModerationJobs).toHaveBeenCalledWith(moderator, {
       q: "",
@@ -159,7 +169,7 @@ describe("job moderation page", () => {
     expect(screen.getByText("Not provided")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "2 pending" })).toHaveAttribute(
       "href",
-      "/jobs/dated-job#ai-edit-suggestions",
+      "/moderation/jobs/suggestions",
     );
     expect(screen.getByLabelText("No pending AI suggestions")).toBeInTheDocument();
   });
