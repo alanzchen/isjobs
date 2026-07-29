@@ -695,6 +695,41 @@ describe("db queries", () => {
     expect(db.calls[0].values).toContain("pending");
   });
 
+  it("counts authorized pending jobs and reviewable AI suggestions in one query", async () => {
+    db.rowQueue = [[{
+      pending_job_count: "4",
+      pending_suggestion_count: "7",
+    }]];
+    const { getModerationAttentionCounts } = await import("@/lib/db/queries");
+
+    await expect(
+      getModerationAttentionCounts(makeUser({ role: "member" })),
+    ).resolves.toEqual({
+      pendingJobs: 4,
+      pendingSuggestions: 7,
+    });
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("with authorized_jobs as materialized");
+    expect(db.calls[0].query).toContain(
+      "jobs.status in ('pending', 'published')",
+    );
+    expect(db.calls[0].query).toContain(
+      "authorized_jobs.status = 'pending'",
+    );
+    expect(db.calls[0].query).toContain(
+      "job_edit_suggestions.status = 'pending'",
+    );
+    expect(db.calls[0].query).toContain(
+      "suggestion_jobs.status = 'published'",
+    );
+    expect(db.calls[0].query).toContain("from season_moderators");
+    expect(db.calls[0].values).toEqual(
+      expect.arrayContaining([false, "user_1"]),
+    );
+    expect(db.deadlineCalls).toEqual(["moderation.attention-counts"]);
+  });
+
   it.each<{ sort: JobSort; orderBy: string }>([
     {
       sort: { key: "deadline", direction: "asc" },

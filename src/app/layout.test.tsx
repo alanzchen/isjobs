@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import RootLayout, { RequestSiteHeader } from "@/app/layout";
 import { getCurrentUser } from "@/lib/auth";
-import { userHasSeasonModeratorGrant } from "@/lib/db/queries";
+import {
+  getModerationAttentionCounts,
+  userHasSeasonModeratorGrant,
+} from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
 import { getPublicCurrentSeason } from "@/lib/public-data";
 
@@ -22,12 +25,18 @@ vi.mock("@/components/site-header", () => ({
   PublicDesktopSiteHeaderNavigation: () => <span>Public navigation</span>,
   SiteHeaderRequestContent: ({
     currentSeasonSlug,
+    moderationAttentionCount,
     showModeration,
   }: {
     currentSeasonSlug?: string;
+    moderationAttentionCount?: number;
     showModeration?: boolean;
   }) => (
-    <span data-moderation={String(showModeration)} data-season={currentSeasonSlug}>
+    <span
+      data-attention={moderationAttentionCount}
+      data-moderation={String(showModeration)}
+      data-season={currentSeasonSlug}
+    >
       Request navigation
     </span>
   ),
@@ -44,6 +53,10 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/lib/db/queries", () => ({
+  getModerationAttentionCounts: vi.fn(async () => ({
+    pendingJobs: 0,
+    pendingSuggestions: 0,
+  })),
   userHasSeasonModeratorGrant: vi.fn(async () => false),
 }));
 
@@ -64,6 +77,10 @@ describe("RootLayout", () => {
     vi.clearAllMocks();
     vi.mocked(getCurrentUser).mockResolvedValue(undefined);
     vi.mocked(getPublicCurrentSeason).mockResolvedValue(undefined);
+    vi.mocked(getModerationAttentionCounts).mockResolvedValue({
+      pendingJobs: 0,
+      pendingSuggestions: 0,
+    });
     vi.mocked(userHasSeasonModeratorGrant).mockResolvedValue(false);
   });
 
@@ -86,27 +103,53 @@ describe("RootLayout", () => {
     const markup = renderToStaticMarkup(await RequestSiteHeader());
 
     expect(markup).toContain('data-moderation="false"');
+    expect(markup).toContain('data-attention="0"');
+    expect(getModerationAttentionCounts).not.toHaveBeenCalled();
     expect(userHasSeasonModeratorGrant).not.toHaveBeenCalled();
+  });
+
+  it("does not query moderation attention counts for an unauthorized member", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(user);
+
+    const markup = renderToStaticMarkup(await RequestSiteHeader());
+
+    expect(markup).toContain('data-moderation="false"');
+    expect(markup).toContain('data-attention="0"');
+    expect(userHasSeasonModeratorGrant).toHaveBeenCalledWith("user_1");
+    expect(getModerationAttentionCounts).not.toHaveBeenCalled();
   });
 
   it("passes a season moderator grant to the authenticated mobile menu", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(user);
     vi.mocked(userHasSeasonModeratorGrant).mockResolvedValue(true);
+    vi.mocked(getModerationAttentionCounts).mockResolvedValue({
+      pendingJobs: 2,
+      pendingSuggestions: 3,
+    });
     vi.mocked(getPublicCurrentSeason).mockResolvedValue({ slug: "2025" } as never);
 
     const markup = renderToStaticMarkup(await RequestSiteHeader());
 
     expect(markup).toContain('data-moderation="true"');
+    expect(markup).toContain('data-attention="5"');
     expect(markup).toContain('data-season="2025"');
+    expect(getModerationAttentionCounts).toHaveBeenCalledWith(user);
     expect(userHasSeasonModeratorGrant).toHaveBeenCalledWith("user_1");
   });
 
   it("uses an administrator role without making a redundant grant query", async () => {
-    vi.mocked(getCurrentUser).mockResolvedValue({ ...user, role: "admin" });
+    const admin = { ...user, role: "admin" as const };
+    vi.mocked(getCurrentUser).mockResolvedValue(admin);
+    vi.mocked(getModerationAttentionCounts).mockResolvedValue({
+      pendingJobs: 4,
+      pendingSuggestions: 7,
+    });
 
     const markup = renderToStaticMarkup(await RequestSiteHeader());
 
     expect(markup).toContain('data-moderation="true"');
+    expect(markup).toContain('data-attention="11"');
+    expect(getModerationAttentionCounts).toHaveBeenCalledWith(admin);
     expect(userHasSeasonModeratorGrant).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import type { PublicUser } from "@/lib/db/types";
 import type { ReviewableJobEditSuggestion } from "@/lib/job-suggestions";
 
 const mocks = vi.hoisted(() => ({
+  getModerationAttentionCounts: vi.fn(),
   listPendingJobEditSuggestionQueueForModerator: vi.fn(),
   requirePageModerator: vi.fn(),
 }));
@@ -14,6 +15,9 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("next/server", () => ({
   connection: vi.fn(async () => undefined),
+}));
+vi.mock("@/lib/db/queries", () => ({
+  getModerationAttentionCounts: mocks.getModerationAttentionCounts,
 }));
 vi.mock("@/lib/services/job-suggestions", () => ({
   listPendingJobEditSuggestionQueueForModerator:
@@ -63,6 +67,10 @@ describe("AI suggestion moderation page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requirePageModerator.mockResolvedValue(moderator);
+    mocks.getModerationAttentionCounts.mockResolvedValue({
+      pendingJobs: 2,
+      pendingSuggestions: 3,
+    });
     mocks.listPendingJobEditSuggestionQueueForModerator.mockResolvedValue([]);
   });
 
@@ -95,13 +103,21 @@ describe("AI suggestion moderation page", () => {
     const views = screen.getByRole("navigation", {
       name: "Job moderation views",
     });
-    expect(within(views).getByRole("link", { name: "Jobs" })).toHaveAttribute(
-      "href",
-      "/moderation/jobs",
+    const jobsTab = within(views).getByRole("link", {
+      name: "Jobs, 2 items requiring attention",
+    });
+    expect(jobsTab).toHaveAttribute("href", "/moderation/jobs");
+    expect(jobsTab.querySelector('[aria-hidden="true"]')).toHaveTextContent(
+      "2",
     );
+    const suggestionsTab = within(views).getByRole("link", {
+      name: "AI suggestions, 3 items requiring attention",
+    });
+    expect(suggestionsTab).toHaveAttribute("aria-current", "page");
     expect(
-      within(views).getByRole("link", { name: "AI suggestions" }),
-    ).toHaveAttribute("aria-current", "page");
+      suggestionsTab.querySelector('[aria-hidden="true"]'),
+    ).toHaveTextContent("3");
+    expect(mocks.getModerationAttentionCounts).toHaveBeenCalledWith(moderator);
 
     const firstJob = screen.getByRole("region", {
       name: "AI suggestions for Assistant Professor",

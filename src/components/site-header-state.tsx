@@ -16,6 +16,7 @@ import type { PublicUser } from "@/lib/db/types";
 export type SiteHeaderState = {
   currentJobsHref: string;
   currentJobsLabel: string;
+  moderationAttentionCount: number;
   showModeration: boolean;
   user?: PublicUser;
 };
@@ -23,6 +24,7 @@ export type SiteHeaderState = {
 export const publicSiteHeaderState: SiteHeaderState = {
   currentJobsHref: "/jobs",
   currentJobsLabel: "Jobs",
+  moderationAttentionCount: 0,
   showModeration: false,
 };
 

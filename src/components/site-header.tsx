@@ -4,6 +4,10 @@ import { BriefcaseBusiness } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 import { ActiveLink } from "@/components/active-link";
 import { MobileSiteMenu } from "@/components/mobile-site-menu";
+import {
+  ModerationAttentionBadge,
+  moderationAttentionLabel,
+} from "@/components/moderation-attention-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,15 +20,22 @@ import type { PublicUser } from "@/lib/db/types";
 export function SiteHeader({
   user,
   currentSeasonSlug,
+  moderationAttentionCount = 0,
   showModeration = false,
   desktopNavigation,
 }: {
   user?: PublicUser;
   currentSeasonSlug?: string;
+  moderationAttentionCount?: number;
   showModeration?: boolean;
   desktopNavigation?: React.ReactNode;
 }) {
-  const state = createSiteHeaderState({ currentSeasonSlug, showModeration, user });
+  const state = createSiteHeaderState({
+    currentSeasonSlug,
+    moderationAttentionCount,
+    showModeration,
+    user,
+  });
 
   return (
     <SiteHeaderStateProvider initialState={state}>
@@ -50,13 +61,20 @@ export function SiteHeader({
 export function SiteHeaderRequestContent({
   user,
   currentSeasonSlug,
+  moderationAttentionCount = 0,
   showModeration = false,
 }: {
   user?: PublicUser;
   currentSeasonSlug?: string;
+  moderationAttentionCount?: number;
   showModeration?: boolean;
 }) {
-  const state = createSiteHeaderState({ currentSeasonSlug, showModeration, user });
+  const state = createSiteHeaderState({
+    currentSeasonSlug,
+    moderationAttentionCount,
+    showModeration,
+    user,
+  });
   return (
     <>
       <SiteHeaderStateHydrator state={state} />
@@ -68,6 +86,7 @@ export function SiteHeaderRequestContent({
 export function DesktopSiteHeaderNavigation({
   currentJobsHref = "/jobs",
   currentJobsLabel = "Jobs",
+  moderationAttentionCount = 0,
   showModeration = false,
   user,
 }: Partial<SiteHeaderState>) {
@@ -104,13 +123,17 @@ export function DesktopSiteHeaderNavigation({
           {canShowModeration ? (
             <ActiveLink
               href="/moderation/jobs"
+              ariaLabel={moderationAttentionLabel(
+                "Mod",
+                moderationAttentionCount,
+              )}
               className="inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
               activeClassName="bg-accent text-foreground"
             >
               Mod
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-destructive ring-2 ring-destructive/20"
+              <ModerationAttentionBadge
+                count={moderationAttentionCount}
+                className="h-4 min-w-4 px-1 text-[10px]"
               />
             </ActiveLink>
           ) : null}
@@ -155,16 +178,19 @@ export function PublicDesktopSiteHeaderNavigation() {
 
 function createSiteHeaderState({
   currentSeasonSlug,
+  moderationAttentionCount = 0,
   showModeration = false,
   user,
 }: {
   currentSeasonSlug?: string;
+  moderationAttentionCount?: number;
   showModeration?: boolean;
   user?: PublicUser;
 }): SiteHeaderState {
   return {
     currentJobsHref: currentSeasonSlug ? `/seasons/${currentSeasonSlug}` : "/jobs",
     currentJobsLabel: currentSeasonSlug ? `${currentSeasonSlug} Jobs` : "Jobs",
+    moderationAttentionCount,
     showModeration,
     user,
   };

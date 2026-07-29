@@ -12,6 +12,7 @@ export function ActiveLink({
   activeClassName,
   exact = false,
   onClick,
+  ariaLabel,
 }: {
   href: string;
   children: React.ReactNode;
@@ -19,6 +20,7 @@ export function ActiveLink({
   activeClassName?: string;
   exact?: boolean;
   onClick?: React.MouseEventHandler<HTMLAnchorElement>;
+  ariaLabel?: string;
 }) {
   const pathname = usePathname();
   const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -26,6 +28,7 @@ export function ActiveLink({
   return (
     <Link
       href={href}
+      aria-label={ariaLabel}
       aria-current={active ? "page" : undefined}
       className={cn(className, active && activeClassName)}
       onClick={onClick}

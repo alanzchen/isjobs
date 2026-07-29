@@ -12,7 +12,10 @@ import {
 } from "@/components/site-header";
 import { ThemeProvider } from "@/components/theme-provider";
 import { getCurrentUser } from "@/lib/auth";
-import { userHasSeasonModeratorGrant } from "@/lib/db/queries";
+import {
+  getModerationAttentionCounts,
+  userHasSeasonModeratorGrant,
+} from "@/lib/db/queries";
 import { canModerateJobs } from "@/lib/domain";
 import { getPublicCurrentSeason } from "@/lib/public-data";
 import "./globals.css";
@@ -82,14 +85,24 @@ export async function RequestSiteHeader() {
       ? Promise.resolve(true)
       : userHasSeasonModeratorGrant(user.id)
     : Promise.resolve(false);
-  const [currentSeason, showModeration] = await Promise.all([
+  const attentionCountsPromise = showModerationPromise.then(
+    (showModeration) =>
+      showModeration && user
+        ? getModerationAttentionCounts(user)
+        : { pendingJobs: 0, pendingSuggestions: 0 },
+  );
+  const [currentSeason, showModeration, attentionCounts] = await Promise.all([
     currentSeasonPromise,
     showModerationPromise,
+    attentionCountsPromise,
   ]);
   return (
     <SiteHeaderRequestContent
       user={user}
       currentSeasonSlug={currentSeason?.slug}
+      moderationAttentionCount={
+        attentionCounts.pendingJobs + attentionCounts.pendingSuggestions
+      }
       showModeration={showModeration}
     />
   );
