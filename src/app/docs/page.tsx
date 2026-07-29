@@ -361,19 +361,35 @@ export default function DocsPage() {
               <h3 className="font-semibold">Correct or unpublish an existing listing</h3>
               <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
                 A listing submitted while signed in belongs to that account and can be edited from
-                its contribution history. API and MCP clients with jobs:edit can also unpublish it,
-                which archives rather than deletes the record. Moderators, admins, and people with
-                a moderator grant for the listing’s season can manage it directly. Republishing
-                archived listings requires moderator authority. For a listing you do not own or
-                moderate, follow its Season maintainers link and send the exact correction with the
-                employer’s original posting. Do not submit the same job again as a correction.
+                its contribution history. API and MCP clients with{" "}
+                <code className="text-foreground">jobs:edit</code> can also edit or unpublish
+                listings within the account’s authority; unpublishing archives rather than deletes
+                the record. Moderators, admins, and people with a moderator grant for the listing’s
+                season can manage it directly. Republishing archived listings requires moderator
+                authority.
               </p>
-              <Link
-                href="/seasons"
-                className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-              >
-                Find the relevant season <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
+                A connected tool that should only recommend a correction can request{" "}
+                <code className="text-foreground">jobs:suggest</code> instead. Its evidence-backed
+                suggestion enters a private moderator queue and never changes the public listing
+                automatically. For a listing you do not own or moderate, you can also follow its
+                Season maintainers link and send the exact correction with the employer’s original
+                posting. Do not submit the same job again as a correction.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+                <a
+                  href="#mcp-api-setup"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                >
+                  Learn about AI suggestions <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+                <Link
+                  href="/seasons"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                >
+                  Find the relevant season <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
           </section>
 
@@ -407,11 +423,11 @@ export default function DocsPage() {
             </div>
 
             <div className="mt-8">
-              <h3 className="font-semibold">Use the moderation queue</h3>
+              <h3 className="font-semibold">Use the moderation queues</h3>
               <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
-                Search the queue or filter it by season and status. Open the employer’s source
-                posting before changing a record, then choose the action that matches its current
-                state.
+                The Jobs and AI suggestions tabs separate listing review from agent-proposed
+                corrections. Attention counts show how many items need review, and both views
+                include only jobs within your moderation authority.
               </p>
               <div className="mt-3 divide-y rounded-md border bg-card">
                 <InfoRow
@@ -426,17 +442,32 @@ export default function DocsPage() {
                   title="Archived or rejected listing"
                   description="Republish an archived listing, or reopen a rejected listing so it can be reviewed again."
                 />
+                <InfoRow
+                  title="AI suggestion"
+                  description="Suggestions are grouped by job. Compare the current and proposed values, review the agent’s rationale and evidence, then apply selected corrections or decline the suggestion."
+                />
               </div>
               <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
                 Moving a listing to another season requires authority for the destination season as
                 well as its current season. A season moderator cannot use a move to extend their
                 access beyond assigned seasons.
               </p>
-              <Button asChild variant="outline" className="mt-5 w-full sm:w-auto">
-                <Link href="/moderation/jobs">
-                  Open job moderation <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              </Button>
+              <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
+                If a job changed after a suggestion was submitted, conflicting fields cannot be
+                applied from the queue. Open the full edit form to review those fields directly.
+              </p>
+              <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
+                <Button asChild variant="outline" className="w-full sm:w-auto">
+                  <Link href="/moderation/jobs">
+                    Open job moderation <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+                <Button asChild variant="ghost" className="w-full sm:w-auto">
+                  <Link href="/moderation/jobs/suggestions">
+                    Open AI suggestion queue <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
             </div>
 
             <div className="mt-8 grid gap-3 lg:grid-cols-2">
@@ -708,7 +739,9 @@ export default function DocsPage() {
                 should identify corrections without receiving edit access. Every suggestion must
                 include the proposed public-field changes, a plain-text rationale, and one to five
                 HTTP or HTTPS evidence links. Submitting a suggestion creates a private moderation
-                record; it never changes the public job until an authorized moderator accepts it.
+                record; it never changes the public job automatically. An authorized moderator can
+                apply selected proposed fields or decline the suggestion from the AI suggestions
+                queue.
               </p>
               <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
                 Include a stable <code className="text-foreground">externalId</code> for idempotent
