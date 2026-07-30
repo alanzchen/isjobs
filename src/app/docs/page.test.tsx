@@ -69,6 +69,18 @@ describe("DocsPage", () => {
     expect(
       screen.getByText(/moderator grant for the listing’s season can manage it directly/i),
     ).toBeInTheDocument();
+    const contributionSection = screen
+      .getByRole("heading", { level: 2, name: "Add or correct a listing" })
+      .closest("section");
+    expect(contributionSection).not.toBeNull();
+    expect(within(contributionSection!).getByText("jobs:edit")).toBeInTheDocument();
+    expect(within(contributionSection!).getByText("jobs:suggest")).toBeInTheDocument();
+    expect(
+      within(contributionSection!).getByText(/enters a private moderator queue/i),
+    ).toBeInTheDocument();
+    expect(
+      within(contributionSection!).getByRole("link", { name: /Learn about AI suggestions/i }),
+    ).toHaveAttribute("href", "#mcp-api-setup");
 
     const accountTable = screen.getByRole("table", { name: "Account requirements" });
     expect(within(accountTable).getAllByText("No account needed")).toHaveLength(2);
@@ -125,6 +137,19 @@ describe("DocsPage", () => {
     expect(screen.getByText("Global moderator or administrator")).toBeInTheDocument();
     expect(screen.getByText(/only for seasons assigned to their account/i)).toBeInTheDocument();
     expect(screen.getByText(/manage listings across every season/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Use the moderation queues" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Jobs and AI suggestions tabs/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Attention counts show how many items need review/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Suggestions are grouped by job/i)).toBeInTheDocument();
+    expect(screen.getByText(/review the agent’s rationale and evidence/i)).toBeInTheDocument();
+    expect(screen.getByText(/apply selected corrections or decline/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/conflicting fields cannot be applied from the queue/i),
+    ).toBeInTheDocument();
     expect(screen.getByText(/authority for the destination season/i)).toBeInTheDocument();
     expect(screen.getByText(/archives the record instead of deleting it/i)).toBeInTheDocument();
     expect(
@@ -136,6 +161,10 @@ describe("DocsPage", () => {
     expect(screen.getByRole("link", { name: /Open job moderation/i })).toHaveAttribute(
       "href",
       "/moderation/jobs",
+    );
+    expect(screen.getByRole("link", { name: /Open AI suggestion queue/i })).toHaveAttribute(
+      "href",
+      "/moderation/jobs/suggestions",
     );
   });
 
@@ -227,6 +256,8 @@ describe("DocsPage", () => {
     expect(screen.getByText(/It can edit or unpublish listings/i)).toBeInTheDocument();
     expect(screen.getByText(/one to five HTTP or HTTPS evidence links/i)).toBeInTheDocument();
     expect(screen.getByText(/private moderation record/i)).toBeInTheDocument();
+    expect(screen.getByText(/never changes the public job automatically/i)).toBeInTheDocument();
+    expect(screen.getByText(/apply selected proposed fields or decline/i)).toBeInTheDocument();
     expect(screen.getByText(/idempotent retries/i)).toBeInTheDocument();
     expect(screen.getByText(/suggest_job_edits/)).toBeInTheDocument();
     expect(
