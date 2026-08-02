@@ -10,8 +10,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
-  getAllowedMcpOrigins: () =>
-    new Set(["https://isjobs.test", "https://browser-client.example"]),
 }));
 
 vi.mock("@/lib/api-auth", () => ({
@@ -133,7 +131,7 @@ describe("/api/v1/jobs/{slug}", () => {
     });
   });
 
-  it("rejects a foreign browser origin before service work", async () => {
+  it("allows an arbitrary browser origin for public reads", async () => {
     const response = await GET(
       new Request("https://isjobs.test/api/v1/jobs/assistant-professor-job-1", {
         headers: { origin: "https://foreign.example" },
@@ -141,8 +139,11 @@ describe("/api/v1/jobs/{slug}", () => {
       context,
     );
 
-    expect(response.status).toBe(403);
-    expect(mocks.getApiJobBySlug).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      "https://foreign.example",
+    );
+    expect(mocks.getApiJobBySlug).toHaveBeenCalledWith("assistant-professor-job-1");
   });
 
   it("updates a job with bearer scope and expires public caches", async () => {
@@ -332,7 +333,8 @@ describe("/api/v1/jobs/{slug}", () => {
     expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
-  it("rejects a foreign edit Origin before authentication or service work", async () => {
+  it("allows an arbitrary browser origin for authenticated edits", async () => {
+    const patch = { deadline: "2026-11-01" };
     const response = await PATCH(
       new Request("https://isjobs.test/api/v1/jobs/assistant-professor-job-1", {
         method: "PATCH",
@@ -340,14 +342,21 @@ describe("/api/v1/jobs/{slug}", () => {
           origin: "https://foreign.example",
           "content-type": "application/json",
         },
-        body: JSON.stringify({ deadline: "2026-11-01" }),
+        body: JSON.stringify(patch),
       }),
       context,
     );
 
-    expect(response.status).toBe(403);
-    expect(authenticateApiRequest).not.toHaveBeenCalled();
-    expect(updateJobForActor).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      "https://foreign.example",
+    );
+    expect(authenticateApiRequest).toHaveBeenCalledOnce();
+    expect(updateJobForActor).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "user_1", role: "moderator" }),
+      "assistant-professor-job-1",
+      patch,
+    );
   });
 
   it("advertises public reads and authenticated mutations in CORS preflight", async () => {

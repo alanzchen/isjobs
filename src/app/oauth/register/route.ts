@@ -1,27 +1,8 @@
 import { registerOAuthClient, OAuthError, readOAuthJsonRequest } from "@/lib/oauth";
-import { consumeAuthRateLimit } from "@/lib/db/queries";
-import { clientAddress } from "@/lib/passkey-http";
-import { hashToken } from "@/lib/token-crypto";
-import {
-  oauthCorsPreflight,
-  validateOAuthOrigin,
-  withOAuthCors,
-} from "@/lib/oauth-http";
+import { oauthCorsPreflight, withOAuthCors } from "@/lib/oauth-http";
 
 export async function POST(request: Request) {
-  const originFailure = validateOAuthOrigin(request);
-  if (originFailure) {
-    return originFailure;
-  }
   try {
-    const allowed = await consumeAuthRateLimit({
-      key: `oauth:register:address:${hashToken(clientAddress(request))}`,
-      limit: 20,
-      windowSeconds: 60 * 60,
-    });
-    if (!allowed) {
-      throw new OAuthError("temporarily_unavailable", "Too many client registration attempts.", 429);
-    }
     const client = await registerOAuthClient(await readOAuthJsonRequest(request));
     return withOAuthCors(request, Response.json(
       {

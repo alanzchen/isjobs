@@ -11,10 +11,6 @@ const document = {
 vi.mock("@/lib/openapi", () => ({
   getOpenApiDocument: vi.fn(() => document),
 }));
-vi.mock("@/lib/app-url", () => ({
-  getAllowedMcpOrigins: () => new Set(["https://client.example"]),
-}));
-
 describe("GET /openapi.json", () => {
   it("serves the generated document as cacheable JSON", async () => {
     const response = await GET(

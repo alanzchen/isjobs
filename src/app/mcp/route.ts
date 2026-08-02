@@ -4,7 +4,6 @@ import { NextResponse } from "next/server";
 
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { ApiError, apiErrorResponse } from "@/lib/api-errors";
-import { getAllowedMcpOrigins } from "@/lib/app-url";
 import {
   createMcpServer,
   mcpJobSearchDefaultLimit,
@@ -31,11 +30,6 @@ export async function DELETE(request: Request): Promise<Response> {
 }
 
 export async function OPTIONS(request: Request): Promise<Response> {
-  const originFailure = validateOrigin(request);
-  if (originFailure) {
-    return originFailure;
-  }
-
   return withCors(
     request,
     new Response(null, {
@@ -59,11 +53,6 @@ export async function OPTIONS(request: Request): Promise<Response> {
 }
 
 async function handleMcpPost(request: Request): Promise<Response> {
-  const originFailure = validateOrigin(request);
-  if (originFailure) {
-    return originFailure;
-  }
-
   try {
     const principal = await authenticateApiRequest(request);
     const includesToolsList = await validateMcpRequestLimits(request);
@@ -227,11 +216,6 @@ async function withTopLevelToolSecuritySchemes(response: Response): Promise<Resp
 }
 
 async function authenticatedMethodNotAllowed(request: Request): Promise<Response> {
-  const originFailure = validateOrigin(request);
-  if (originFailure) {
-    return originFailure;
-  }
-
   try {
     await authenticateApiRequest(request);
     return withCors(
@@ -246,21 +230,10 @@ async function authenticatedMethodNotAllowed(request: Request): Promise<Response
   }
 }
 
-function validateOrigin(request: Request): Response | undefined {
-  const origin = request.headers.get("origin");
-  if (!origin || getAllowedMcpOrigins().has(origin)) {
-    return undefined;
-  }
-
-  return NextResponse.json(
-    { error: { code: "invalid_origin", message: "Origin is not allowed." } },
-    { status: 403, headers: { "cache-control": "no-store", vary: "Origin" } },
-  );
-}
-
 function withCors(request: Request, response: Response): Response {
   const headers = new Headers(response.headers);
   const origin = request.headers.get("origin");
+  // Hosted MCP clients may run on arbitrary browser origins.
   if (origin) {
     headers.set("access-control-allow-origin", origin);
     headers.set(

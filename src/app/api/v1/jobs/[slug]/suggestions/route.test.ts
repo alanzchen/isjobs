@@ -9,8 +9,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
-  getAllowedMcpOrigins: () =>
-    new Set(["https://isjobs.test", "https://browser-client.example"]),
 }));
 vi.mock("@/lib/api-auth", () => ({
   authenticateApiRequest: vi.fn(async () => {
@@ -194,7 +192,7 @@ describe("POST /api/v1/jobs/{slug}/suggestions", () => {
     expect(submitJobEditSuggestion).not.toHaveBeenCalled();
   });
 
-  it("rejects a foreign browser Origin before authentication", async () => {
+  it("allows an arbitrary browser origin for authenticated suggestions", async () => {
     const response = await POST(
       new Request(
         "https://isjobs.test/api/v1/jobs/assistant-professor-example-university-job-1/suggestions",
@@ -210,9 +208,16 @@ describe("POST /api/v1/jobs/{slug}/suggestions", () => {
       context,
     );
 
-    expect(response.status).toBe(403);
-    expect(authenticateApiRequest).not.toHaveBeenCalled();
-    expect(submitJobEditSuggestion).not.toHaveBeenCalled();
+    expect(response.status).toBe(201);
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      "https://foreign.example",
+    );
+    expect(authenticateApiRequest).toHaveBeenCalledOnce();
+    expect(submitJobEditSuggestion).toHaveBeenCalledWith(
+      expect.objectContaining({ user: expect.objectContaining({ id: expect.any(String) }) }),
+      "assistant-professor-example-university-job-1",
+      input,
+    );
   });
 
   it("rejects malformed JSON before suggestion service work", async () => {

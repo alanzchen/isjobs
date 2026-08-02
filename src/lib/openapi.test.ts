@@ -103,6 +103,16 @@ describe("OpenAPI document", () => {
     expect(new Set(operationIds).size).toBe(operationIds.length);
   });
 
+  it("documents dynamic client registration without an IP rate-limit response", () => {
+    const paths = getOpenApiDocument().paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation>
+    >;
+
+    expect(paths["/oauth/register"].post.responses).toHaveProperty("201");
+    expect(paths["/oauth/register"].post.responses).not.toHaveProperty("429");
+  });
+
   it("assigns the required OAuth scopes while allowing personal bearer tokens", () => {
     const paths = getOpenApiDocument().paths as unknown as Record<string, Record<string, OpenApiOperation>>;
 

@@ -2,7 +2,7 @@ import { revalidateTag } from "next/cache";
 
 import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
-import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
+import { apiCorsPreflight, withApiCors } from "@/lib/api-cors";
 import { apiJson, publicApiJson, readJsonBody } from "@/lib/api-request";
 import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 import {
@@ -15,8 +15,6 @@ import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 type RouteContext = { params: Promise<{ slug: string }> };
 
 export async function GET(request: Request, context: RouteContext) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const job = await getApiJobBySlug((await context.params).slug);
     return withApiCors(request, publicApiJson({ job }));
@@ -26,8 +24,6 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "jobs:edit");
@@ -45,8 +41,6 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "jobs:edit");

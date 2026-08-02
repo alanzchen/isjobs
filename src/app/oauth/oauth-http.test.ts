@@ -13,8 +13,6 @@ const db = vi.hoisted(() => ({
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
-  getAllowedMcpOrigins: () =>
-    new Set(["https://isjobs.test", "https://desktop-client.example"]),
 }));
 vi.mock("@/lib/db/queries", () => db);
 vi.mock("@/lib/passkey-http", () => ({ clientAddress: () => "192.0.2.1" }));
@@ -55,12 +53,24 @@ describe("OAuth browser HTTP access", () => {
   });
 
   it.each([
-    ["registration", registerPost, "application/json", "{}"],
-    ["token", tokenPost, "application/x-www-form-urlencoded", "grant_type=refresh_token"],
-    ["revocation", revokePost, "application/x-www-form-urlencoded", "token=opaque"],
+    ["registration", registerPost, "application/json", "{}", "invalid_client_metadata"],
+    [
+      "token",
+      tokenPost,
+      "application/x-www-form-urlencoded",
+      "grant_type=refresh_token",
+      "invalid_request",
+    ],
+    [
+      "revocation",
+      revokePost,
+      "application/x-www-form-urlencoded",
+      "token=opaque",
+      "invalid_request",
+    ],
   ])(
-    "rejects a foreign Origin before processing an OAuth %s request",
-    async (_name, handler, contentType, body) => {
+    "allows an arbitrary Origin to make an OAuth %s request",
+    async (_name, handler, contentType, body, expectedError) => {
       const response = await handler(
         new Request("https://isjobs.test/oauth/token", {
           method: "POST",
@@ -69,11 +79,45 @@ describe("OAuth browser HTTP access", () => {
         }),
       );
 
-      expect(response.status).toBe(403);
-      expect(response.headers.get("access-control-allow-origin")).toBeNull();
-      await expect(response.json()).resolves.toMatchObject({ error: "invalid_request" });
+      expect(response.status).toBe(400);
+      expect(response.headers.get("access-control-allow-origin")).toBe(foreignOrigin);
+      await expect(response.json()).resolves.toMatchObject({ error: expectedError });
     },
   );
+
+  it("registers a public client without consuming an IP rate limit", async () => {
+    db.insertOAuthClient.mockResolvedValueOnce({
+      clientId: "isj_client_1234567890abcdef",
+      clientName: "Gemini Spark",
+      redirectUris: ["https://gemini.google.com/oauth/callback"],
+      grantTypes: ["authorization_code", "refresh_token"],
+      tokenEndpointAuthMethod: "none",
+      createdAt: "2026-08-02T00:00:00.000Z",
+      updatedAt: "2026-08-02T00:00:00.000Z",
+    });
+
+    const response = await registerPost(
+      new Request("https://isjobs.test/oauth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: foreignOrigin },
+        body: JSON.stringify({
+          client_name: "Gemini Spark",
+          redirect_uris: ["https://gemini.google.com/oauth/callback"],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(response.headers.get("access-control-allow-origin")).toBe(foreignOrigin);
+    await expect(response.json()).resolves.toMatchObject({
+      client_id: "isj_client_1234567890abcdef",
+      client_name: "Gemini Spark",
+    });
+    expect(db.consumeAuthRateLimit).not.toHaveBeenCalled();
+  });
 
   it("adds CORS headers to token endpoint error responses", async () => {
     const response = await tokenPost(
