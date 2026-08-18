@@ -1,18 +1,10 @@
 import { consumeAuthRateLimit } from "@/lib/db/queries";
 import { exchangeOAuthToken, OAuthError, readOAuthFormRequest } from "@/lib/oauth";
-import {
-  oauthCorsPreflight,
-  validateOAuthOrigin,
-  withOAuthCors,
-} from "@/lib/oauth-http";
+import { oauthCorsPreflight, withOAuthCors } from "@/lib/oauth-http";
 import { clientAddress } from "@/lib/passkey-http";
 import { hashToken } from "@/lib/token-crypto";
 
 export async function POST(request: Request) {
-  const originFailure = validateOAuthOrigin(request);
-  if (originFailure) {
-    return originFailure;
-  }
   try {
     const allowed = await consumeAuthRateLimit({
       key: `oauth:token:address:${hashToken(clientAddress(request))}`,

@@ -1,15 +1,12 @@
 import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
-import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
+import { apiCorsPreflight, withApiCors } from "@/lib/api-cors";
 import { apiJson, readJsonBody } from "@/lib/api-request";
 import { submitJobEditSuggestion } from "@/lib/services/job-suggestions";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
 export async function POST(request: Request, context: RouteContext) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
-
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "jobs:suggest");

@@ -1,6 +1,6 @@
 import { ApiError, apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
-import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
+import { apiCorsPreflight, withApiCors } from "@/lib/api-cors";
 import { apiJson, parseApiListPagination, readJsonBody } from "@/lib/api-request";
 import { applicationStatuses, type ApplicationStatus } from "@/lib/domain";
 import { isSeasonSlug } from "@/lib/seasons";
@@ -10,8 +10,6 @@ import {
 } from "@/lib/services/tracker";
 
 export async function GET(request: Request) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "tracker:read");
@@ -50,8 +48,6 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "tracker:write");

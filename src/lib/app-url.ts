@@ -24,28 +24,3 @@ export function getAppUrl(): string {
 
   return url.origin;
 }
-
-export function getAllowedMcpOrigins(): Set<string> {
-  const origins = new Set([getAppUrl()]);
-  for (const configured of (process.env.MCP_ALLOWED_ORIGINS ?? "").split(",")) {
-    const value = configured.trim();
-    if (!value) {
-      continue;
-    }
-    let url: URL;
-    try {
-      url = new URL(value);
-    } catch {
-      throw new Error("MCP_ALLOWED_ORIGINS must contain absolute origins");
-    }
-    if (
-      url.origin !== value ||
-      (url.protocol !== "http:" && url.protocol !== "https:") ||
-      (process.env.NODE_ENV === "production" && url.protocol !== "https:")
-    ) {
-      throw new Error("MCP_ALLOWED_ORIGINS must contain exact HTTPS origins in production");
-    }
-    origins.add(url.origin);
-  }
-  return origins;
-}

@@ -77,7 +77,6 @@ vi.mock("@/lib/api-errors", async (importOriginal) => {
 });
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
-  getAllowedMcpOrigins: () => new Set(["https://isjobs.test"]),
 }));
 vi.mock("@/lib/services/jobs", () => ({
   getApiJobBySlug: vi.fn(),
@@ -632,7 +631,7 @@ describe("/mcp Streamable HTTP route", () => {
     expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
   });
 
-  it("rejects a foreign Origin before authentication", async () => {
+  it("allows an arbitrary Origin and exposes the response to that browser", async () => {
     const request = mcpRequest(
       { jsonrpc: "2.0", id: 1, method: "tools/list" },
       { origin: "https://evil.example" },
@@ -640,23 +639,21 @@ describe("/mcp Streamable HTTP route", () => {
 
     const response = await POST(request);
 
-    expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "invalid_origin", message: "Origin is not allowed." },
-    });
-    expect(authenticateApiRequest).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe("https://evil.example");
+    expect(authenticateApiRequest).toHaveBeenCalledOnce();
   });
 
-  it("allows an absent or exact application Origin and advertises MCP preflight headers", async () => {
+  it("allows any preflight Origin and advertises MCP headers", async () => {
     const response = await OPTIONS(
       new Request("https://isjobs.test/mcp", {
         method: "OPTIONS",
-        headers: { origin: "https://isjobs.test" },
+        headers: { origin: "https://gemini.google.com" },
       }),
     );
 
     expect(response.status).toBe(204);
-    expect(response.headers.get("access-control-allow-origin")).toBe("https://isjobs.test");
+    expect(response.headers.get("access-control-allow-origin")).toBe("https://gemini.google.com");
     expect(response.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
     expect(response.headers.get("access-control-allow-headers")).toContain("Authorization");
     expect(response.headers.get("access-control-allow-headers")).toContain(

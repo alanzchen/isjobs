@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
-  getAllowedMcpOrigins: () => new Set(["https://isjobs.test"]),
 }));
 vi.mock("@/lib/api-auth", () => ({
   authenticateApiRequest: vi.fn(async () => ({

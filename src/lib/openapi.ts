@@ -488,7 +488,6 @@ export function getOpenApiDocument() {
             "201": jsonResponse("OAuth client registered.", schemaRef("OAuthClientRegistrationResponse")),
             "400": jsonResponse("Invalid client metadata.", schemaRef("OAuthError")),
             "413": jsonResponse("OAuth request body is too large.", schemaRef("OAuthError")),
-            "429": jsonResponse("Registration rate limit exceeded.", schemaRef("OAuthError")),
           },
         },
       },

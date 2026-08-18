@@ -2,15 +2,13 @@ import { revalidateTag } from "next/cache";
 
 import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
-import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
+import { apiCorsPreflight, withApiCors } from "@/lib/api-cors";
 import { apiJson, publicApiJson, readJsonBody } from "@/lib/api-request";
 import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 import { listApiJobs, submitJobForActor } from "@/lib/services/jobs";
 import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
 export async function GET(request: Request) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const params = new URL(request.url).searchParams;
     const types = [...params.getAll("type"), ...splitParameter(params.get("types"))];
@@ -34,8 +32,6 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "jobs:write");

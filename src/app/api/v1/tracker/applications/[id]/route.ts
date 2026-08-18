@@ -1,6 +1,6 @@
 import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
-import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
+import { apiCorsPreflight, withApiCors } from "@/lib/api-cors";
 import { apiJson, parseUuid, readJsonBody } from "@/lib/api-request";
 import {
   deleteTrackerApplication,
@@ -11,8 +11,6 @@ import {
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, context: RouteContext) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "tracker:read");
@@ -27,8 +25,6 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "tracker:write");
@@ -44,8 +40,6 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) return originFailure;
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "tracker:write");

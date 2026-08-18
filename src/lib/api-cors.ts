@@ -1,23 +1,4 @@
-import { getAllowedMcpOrigins } from "@/lib/app-url";
-
-export function validateApiOrigin(request: Request): Response | undefined {
-  const origin = request.headers.get("origin");
-  if (!origin || getAllowedMcpOrigins().has(origin)) {
-    return undefined;
-  }
-
-  return Response.json(
-    { error: { code: "invalid_origin", message: "Origin is not allowed." } },
-    { status: 403, headers: { "cache-control": "no-store", vary: "Origin" } },
-  );
-}
-
 export function apiCorsPreflight(request: Request, methods: string): Response {
-  const originFailure = validateApiOrigin(request);
-  if (originFailure) {
-    return originFailure;
-  }
-
   return withApiCors(
     request,
     new Response(null, {
@@ -36,7 +17,8 @@ export function apiCorsPreflight(request: Request, methods: string): Response {
 export function withApiCors(request: Request, response: Response): Response {
   const headers = new Headers(response.headers);
   const origin = request.headers.get("origin");
-  if (origin && getAllowedMcpOrigins().has(origin)) {
+  // Public bearer-token clients may run on any browser origin.
+  if (origin) {
     headers.set("access-control-allow-origin", origin);
     headers.set("access-control-expose-headers", "WWW-Authenticate");
   }

@@ -6,8 +6,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
-  getAllowedMcpOrigins: () =>
-    new Set(["https://isjobs.test", "https://browser-client.example"]),
 }));
 vi.mock("@/lib/api-auth", () => ({
   authenticateApiRequest: vi.fn(async () => {
@@ -110,7 +108,9 @@ describe("REST API browser CORS", () => {
     },
   );
 
-  it("rejects a foreign job submission Origin before authentication or service work", async () => {
+  it("allows an arbitrary job submission Origin while enforcing bearer authentication", async () => {
+    vi.mocked(submitJobForActor).mockResolvedValueOnce({ id: "job_1" } as never);
+
     const response = await postJob(
       new Request("https://isjobs.test/api/v1/jobs", {
         method: "POST",
@@ -119,24 +119,23 @@ describe("REST API browser CORS", () => {
       }),
     );
 
-    expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "invalid_origin", message: "Origin is not allowed." },
-    });
-    expect(authenticateApiRequest).not.toHaveBeenCalled();
-    expect(submitJobForActor).not.toHaveBeenCalled();
+    expect(response.status).toBe(201);
+    expect(response.headers.get("access-control-allow-origin")).toBe(foreignOrigin);
+    expect(authenticateApiRequest).toHaveBeenCalledOnce();
+    expect(submitJobForActor).toHaveBeenCalledOnce();
   });
 
-  it("rejects a foreign tracker Origin before authentication or service work", async () => {
+  it("allows an arbitrary tracker Origin while preserving authorization", async () => {
     const response = await getTrackerApplications(
       new Request("https://isjobs.test/api/v1/tracker/applications", {
         headers: { origin: foreignOrigin },
       }),
     );
 
-    expect(response.status).toBe(403);
-    expect(authenticateApiRequest).not.toHaveBeenCalled();
-    expect(listTrackerApplications).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe(foreignOrigin);
+    expect(authenticateApiRequest).toHaveBeenCalledOnce();
+    expect(listTrackerApplications).toHaveBeenCalledOnce();
   });
 
   it("adds the configured Origin to a successful public jobs response", async () => {
