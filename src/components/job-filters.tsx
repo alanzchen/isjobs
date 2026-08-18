@@ -425,7 +425,7 @@ function FilterMenu({
         aria-labelledby={triggerId}
         hidden={!open}
         className={cn(
-          "absolute z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border bg-card p-2 shadow-lg",
+          "absolute z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border bg-card p-2 shadow-lg",
           align === "end" ? "right-0" : "left-0",
         )}
       >

@@ -91,13 +91,13 @@ describe("JobFilters", () => {
     expect(screen.queryByRole("button", { name: "Show results" })).not.toBeInTheDocument();
   });
 
-  it("anchors the left-column tenure-track menu inside the mobile viewport", () => {
+  it("anchors the tenure-track menu inside the mobile viewport and above table controls", () => {
     render(<JobFilters basePath="/seasons/2025" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Tenure track" }));
 
     const panel = screen.getByRole("group", { name: "Tenure track" });
-    expect(panel).toHaveClass("left-0");
+    expect(panel).toHaveClass("left-0", "z-30");
     expect(panel).not.toHaveClass("right-0");
   });
 
