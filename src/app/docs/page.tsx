@@ -786,6 +786,9 @@ export default function DocsPage() {
               <Button asChild variant="ghost" className="w-full sm:w-auto">
                 <a href="/openapi.json">View the API reference</a>
               </Button>
+              <Button asChild variant="ghost" className="w-full sm:w-auto">
+                <Link href="/developers">Read the developer guide</Link>
+              </Button>
             </div>
           </section>
 

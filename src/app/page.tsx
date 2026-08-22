@@ -17,6 +17,14 @@ import { formatSeasonLabel } from "@/lib/seasons";
 export const metadata: Metadata = {
   title: { absolute: "IS Jobs" },
   description: "Search community-maintained Information Systems jobs and track applications privately.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    title: "IS Jobs — Academic Information Systems jobs",
+    description:
+      "Search community-maintained academic Information Systems jobs and track applications privately.",
+  },
 };
 
 export default function HomePage() {
@@ -70,6 +78,8 @@ export async function HomePageContent() {
         </div>
       </section>
 
+      <AgentReadyIntroduction />
+
       <section className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 sm:mt-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
         <div className="min-w-0">
           <div className="mb-3 flex items-start justify-between gap-3">
@@ -120,7 +130,7 @@ export async function HomePageContent() {
   );
 }
 
-function HomePageFallback() {
+export function HomePageFallback() {
   return (
     <main
       id="main-content"
@@ -144,7 +154,48 @@ function HomePageFallback() {
           </Button>
         </div>
       </section>
+      <AgentReadyIntroduction />
       <p className="mt-6 text-sm text-muted-foreground">Loading recently added openings…</p>
     </main>
+  );
+}
+
+function AgentReadyIntroduction() {
+  return (
+    <section aria-labelledby="how-is-jobs-helps" className="border-b py-6 sm:py-7">
+      <div className="max-w-3xl">
+        <h2 id="how-is-jobs-helps" className="text-xl font-semibold sm:text-2xl">
+          A public database and a private workflow
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+          IS Jobs keeps public academic Information Systems openings easy to find while giving
+          candidates an optional private place to organize applications. Employer postings remain
+          the authoritative source for qualifications, deadlines, and application instructions.
+        </p>
+      </div>
+      <div className="mt-5 grid gap-3 md:grid-cols-3">
+        <article className="rounded-md border bg-card p-4">
+          <h3 className="font-semibold">Search public jobs</h3>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Browse current and historical hiring seasons, filter structured listings, and follow
+            every record back to the institution’s original job posting. No account is required.
+          </p>
+        </article>
+        <article className="rounded-md border bg-card p-4">
+          <h3 className="font-semibold">Contribute reliable listings</h3>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Share a missing opening with the community or propose an evidence-backed correction.
+            Automated suggestions wait for human moderation and never edit a job by themselves.
+          </p>
+        </article>
+        <article className="rounded-md border bg-card p-4">
+          <h3 className="font-semibold">Track applications privately</h3>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            A free account can save searches, stages, deadlines, notes, and history. Private tracker
+            details stay separate from the public jobs database and its developer APIs.
+          </p>
+        </article>
+      </div>
+    </section>
   );
 }

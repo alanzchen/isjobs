@@ -8,6 +8,7 @@ import {
   listSeasonModeratorNames,
   listSeasons,
   listUniversityOptions,
+  maximumPublicJobLimit,
   type JobFilters,
   type PublishedJobsPage,
 } from "@/lib/db/queries";
@@ -69,6 +70,15 @@ const loadPublicHomepageJobs = unstable_cache(
   ],
   {
     revalidate: publicJobsCacheRevalidate,
+    tags: [publicJobsCacheTag],
+  },
+);
+
+const loadPublicSitemapJobs = unstable_cache(
+  () => listPublishedJobs({ limit: maximumPublicJobLimit }),
+  ["public-sitemap-jobs"],
+  {
+    revalidate: publicReferenceCacheRevalidate,
     tags: [publicJobsCacheTag],
   },
 );
@@ -146,6 +156,10 @@ export async function listPublicHomepageJobs(
   seasonSlug?: string,
 ): Promise<PublicJobRecord[]> {
   return loadPublicHomepageJobs(seasonSlug);
+}
+
+export async function listPublicSitemapJobs(): Promise<PublicJobRecord[]> {
+  return loadPublicSitemapJobs();
 }
 
 export async function getPublicPublishedJobBySlug(

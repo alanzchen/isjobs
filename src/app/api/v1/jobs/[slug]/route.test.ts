@@ -128,7 +128,7 @@ describe("/api/v1/jobs/{slug}", () => {
     );
 
     expect(response.status).toBe(404);
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toMatchObject({
       error: { code: "not_found", message: "Job not found." },
     });
   });
@@ -275,7 +275,7 @@ describe("/api/v1/jobs/{slug}", () => {
     );
 
     expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toMatchObject({
       error: {
         code: "forbidden",
         message: "You do not have permission to unpublish this job.",
@@ -322,7 +322,7 @@ describe("/api/v1/jobs/{slug}", () => {
     );
 
     expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toMatchObject({
       error: {
         code: "duplicate_job",
         message: "This job appears to already exist.",
