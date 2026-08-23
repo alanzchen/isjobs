@@ -642,7 +642,11 @@ describe("/mcp Streamable HTTP route", () => {
 
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "invalid_origin", message: "Origin is not allowed." },
+      error: {
+        code: "invalid_origin",
+        message: "Origin is not allowed.",
+        resolution: expect.stringContaining("Origin header"),
+      },
     });
     expect(authenticateApiRequest).not.toHaveBeenCalled();
   });

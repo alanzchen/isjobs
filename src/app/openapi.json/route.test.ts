@@ -12,6 +12,7 @@ vi.mock("@/lib/openapi", () => ({
   getOpenApiDocument: vi.fn(() => document),
 }));
 vi.mock("@/lib/app-url", () => ({
+  getAppUrl: () => "https://isjobs.test",
   getAllowedMcpOrigins: () => new Set(["https://client.example"]),
 }));
 

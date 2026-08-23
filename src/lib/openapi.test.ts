@@ -24,6 +24,7 @@ type OpenApiOperation = {
 };
 
 const expectedPaths = [
+  "/api",
   "/api/v1/jobs",
   "/api/v1/jobs/{slug}",
   "/api/v1/jobs/{slug}/suggestions",
@@ -46,7 +47,11 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.9.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.10.0" });
+    expect(document.externalDocs).toEqual({
+      description: "IS Jobs API, MCP, authentication, errors, and version lifecycle guide",
+      url: "https://jobs.example.test/developers",
+    });
   });
 
   it("declares OAuth authorization-code and opaque bearer authentication", () => {
@@ -78,6 +83,7 @@ describe("OpenAPI document", () => {
 
     const operationIds = operations(paths).map((operation) => operation.operationId);
     expect(operationIds).toEqual([
+      "getApiIndex",
       "listJobs",
       "submitJob",
       "getJob",
@@ -101,6 +107,33 @@ describe("OpenAPI document", () => {
       "handleMcpRequest",
     ]);
     expect(new Set(operationIds).size).toBe(operationIds.length);
+  });
+
+  it("documents the discoverable API index and actionable JSON errors", () => {
+    const document = getOpenApiDocument();
+    const paths = document.paths as unknown as Record<
+      string,
+      Record<string, OpenApiOperation>
+    >;
+    const errorSchema = document.components.schemas.ErrorResponse as unknown as {
+      properties: { error: { required: string[]; properties: Record<string, unknown> } };
+    };
+
+    expect(paths["/api"].get).toMatchObject({
+      operationId: "getApiIndex",
+      security: [],
+      responses: {
+        "200": {
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ApiIndex" },
+            },
+          },
+        },
+      },
+    });
+    expect(errorSchema.properties.error.required).toContain("resolution");
+    expect(errorSchema.properties.error.properties).toHaveProperty("resolution");
   });
 
   it("assigns the required OAuth scopes while allowing personal bearer tokens", () => {
@@ -512,7 +545,7 @@ describe("OpenAPI document", () => {
       required: ["error"],
       properties: {
         error: {
-          required: ["code", "message"],
+          required: ["code", "message", "resolution"],
         },
       },
     });

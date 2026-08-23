@@ -272,6 +272,10 @@ describe("DocsPage", () => {
       "href",
       "/openapi.json",
     );
+    expect(screen.getByRole("link", { name: /Read the developer guide/i })).toHaveAttribute(
+      "href",
+      "/developers",
+    );
     expect(screen.getAllByText(/\/mcp/).length).toBeGreaterThan(0);
   });
 

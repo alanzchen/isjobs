@@ -109,11 +109,15 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.9.0",
+      version: "1.10.0",
       description:
-        "Search and read the published Information Systems jobs database, submit jobs, propose evidence-backed corrections for human review, correct and unpublish authorized jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model.",
+        "Search and read the published Information Systems jobs database, submit jobs, propose evidence-backed corrections for human review, correct and unpublish authorized jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model. Stable REST operations use URL versioning; the lifecycle policy is published in the IS Jobs developer guide.",
     },
     servers: [{ url: getAppUrl(), description: "IS Jobs" }],
+    externalDocs: {
+      description: "IS Jobs API, MCP, authentication, errors, and version lifecycle guide",
+      url: `${getAppUrl()}/developers`,
+    },
     tags: [
       { name: "Jobs", description: "Public job discovery, submission, correction, and unpublishing." },
       { name: "Tracker", description: "Private per-season application tracker management." },
@@ -122,6 +126,19 @@ export function getOpenApiDocument() {
       { name: "MCP", description: "Model Context Protocol Streamable HTTP transport." },
     ],
     paths: {
+      "/api": {
+        get: {
+          operationId: "getApiIndex",
+          summary: "Discover IS Jobs developer interfaces",
+          description:
+            "Returns absolute links to the current REST version, OpenAPI contract, MCP server, self-service credentials, and deprecation policy.",
+          tags: ["Jobs"],
+          security: [],
+          responses: {
+            "200": jsonResponse("IS Jobs API index.", schemaRef("ApiIndex")),
+          },
+        },
+      },
       "/api/v1/jobs": {
         get: {
           operationId: "listJobs",
@@ -628,6 +645,12 @@ export function getOpenApiDocument() {
         },
         RateLimited: {
           description: "The authenticated credential exceeded a suggestion submission quota.",
+          headers: {
+            "Retry-After": {
+              description: "Seconds the client should wait before checking the quota again.",
+              schema: { type: "integer", minimum: 1 },
+            },
+          },
           content: {
             "application/json": {
               schema: schemaRef("RateLimitedErrorResponse"),
@@ -648,6 +671,32 @@ export function getOpenApiDocument() {
         JobStatus: stringEnum(jobStatuses),
         ApplicationStatus: stringEnum(applicationStatuses),
         ApplicationPriority: stringEnum(applicationPriorities),
+        ApiIndex: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "name",
+            "description",
+            "apiVersion",
+            "documentationUrl",
+            "openapiUrl",
+            "jobsUrl",
+            "mcpUrl",
+            "authenticationUrl",
+            "deprecationPolicyUrl",
+          ],
+          properties: {
+            name: { type: "string", const: "IS Jobs API" },
+            description: { type: "string" },
+            apiVersion: { type: "string", const: "v1" },
+            documentationUrl: { type: "string", format: "uri" },
+            openapiUrl: { type: "string", format: "uri" },
+            jobsUrl: { type: "string", format: "uri" },
+            mcpUrl: { type: "string", format: "uri" },
+            authenticationUrl: { type: "string", format: "uri" },
+            deprecationPolicyUrl: { type: "string", format: "uri" },
+          },
+        },
         ErrorResponse: {
           type: "object",
           additionalProperties: false,
@@ -656,10 +705,14 @@ export function getOpenApiDocument() {
             error: {
               type: "object",
               additionalProperties: false,
-              required: ["code", "message"],
+              required: ["code", "message", "resolution"],
               properties: {
                 code: { type: "string" },
                 message: { type: "string" },
+                resolution: {
+                  type: "string",
+                  description: "A safe next step an automated client can take to resolve the failure.",
+                },
                 details: {
                   type: "array",
                   items: {
@@ -685,10 +738,11 @@ export function getOpenApiDocument() {
             error: {
               type: "object",
               additionalProperties: false,
-              required: ["code", "message"],
+              required: ["code", "message", "resolution"],
               properties: {
                 code: { type: "string", const: "duplicate_job" },
                 message: { type: "string" },
+                resolution: { type: "string" },
               },
             },
           },
@@ -701,13 +755,14 @@ export function getOpenApiDocument() {
             error: {
               type: "object",
               additionalProperties: false,
-              required: ["code", "message"],
+              required: ["code", "message", "resolution"],
               properties: {
                 code: {
                   type: "string",
                   enum: ["duplicate_suggestion", "idempotency_conflict"],
                 },
                 message: { type: "string" },
+                resolution: { type: "string" },
               },
             },
           },
@@ -720,13 +775,14 @@ export function getOpenApiDocument() {
             error: {
               type: "object",
               additionalProperties: false,
-              required: ["code", "message"],
+              required: ["code", "message", "resolution"],
               properties: {
                 code: {
                   type: "string",
                   enum: ["validation_error", "suggestion_no_effect"],
                 },
                 message: { type: "string" },
+                resolution: { type: "string" },
                 details: {
                   type: "array",
                   items: {
@@ -751,10 +807,11 @@ export function getOpenApiDocument() {
             error: {
               type: "object",
               additionalProperties: false,
-              required: ["code", "message"],
+              required: ["code", "message", "resolution"],
               properties: {
                 code: { type: "string", const: "rate_limited" },
                 message: { type: "string" },
+                resolution: { type: "string" },
               },
             },
           },
@@ -767,10 +824,11 @@ export function getOpenApiDocument() {
             error: {
               type: "object",
               additionalProperties: false,
-              required: ["code", "message"],
+              required: ["code", "message", "resolution"],
               properties: {
                 code: { type: "string", const: "already_tracked" },
                 message: { type: "string" },
+                resolution: { type: "string" },
               },
             },
           },

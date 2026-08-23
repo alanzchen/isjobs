@@ -48,9 +48,14 @@ to it.
 
 - `/jobs` — public job database
 - `/dashboard` — private season trackers and account tools
-- `/docs` — API and integration documentation
+- `/docs` — user, contributor, moderator, and integration guide
+- `/developers` — IS Jobs REST API, MCP, authentication, error, and lifecycle guide
+- `/api` — machine-readable API discovery index
+- `/api/v1/jobs` — public unauthenticated jobs endpoint
 - `/openapi.json` — OpenAPI 3.1 contract
 - `/mcp` — authenticated Streamable HTTP MCP endpoint
+- `/llms.txt` — agent use cases and machine-interface index
+- `/sitemap.xml` — indexable public pages, seasons, and job records
 
 ## Authentication
 

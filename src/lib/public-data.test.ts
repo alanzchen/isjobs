@@ -36,6 +36,7 @@ vi.mock("@/lib/db/queries", () => ({
   listSeasonModeratorNames: mocks.listSeasonModeratorNames,
   listSeasons: mocks.listSeasons,
   listUniversityOptions: mocks.listUniversityOptions,
+  maximumPublicJobLimit: 1000,
 }));
 
 const seasons: SeasonRecord[] = [
@@ -72,7 +73,7 @@ describe("public data cache", () => {
       publicUniversitiesCacheTag,
     } = await import("@/lib/public-data");
 
-    expect(mocks.unstableCache).toHaveBeenCalledTimes(6);
+    expect(mocks.unstableCache).toHaveBeenCalledTimes(7);
     expect(mocks.unstableCache.mock.calls.map(([, keyParts, options]) => ({
       keyParts,
       options,
@@ -95,6 +96,10 @@ describe("public data cache", () => {
           privateJobsDefaultSort.direction,
         ],
         options: { revalidate: 60, tags: [publicJobsCacheTag] },
+      },
+      {
+        keyParts: ["public-sitemap-jobs"],
+        options: { revalidate: 300, tags: [publicJobsCacheTag] },
       },
       {
         keyParts: ["public-published-job-by-slug"],
@@ -126,6 +131,14 @@ describe("public data cache", () => {
       sort: privateJobsDefaultSort,
     });
     expect(mocks.listSeasons).not.toHaveBeenCalled();
+  });
+
+  it("loads the maximum public job set for sitemap generation", async () => {
+    const { listPublicSitemapJobs } = await import("@/lib/public-data");
+
+    await listPublicSitemapJobs();
+
+    expect(mocks.listPublishedJobs).toHaveBeenCalledWith({ limit: 1000 });
   });
 
   it("defers public database work when the build has no database URL", async () => {

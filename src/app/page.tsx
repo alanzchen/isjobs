@@ -17,6 +17,14 @@ import { formatSeasonLabel } from "@/lib/seasons";
 export const metadata: Metadata = {
   title: { absolute: "IS Jobs" },
   description: "Search community-maintained Information Systems jobs and track applications privately.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    title: "IS Jobs — Academic Information Systems jobs",
+    description:
+      "Search community-maintained academic Information Systems jobs and track applications privately.",
+  },
 };
 
 export default function HomePage() {

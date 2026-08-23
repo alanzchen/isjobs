@@ -237,7 +237,13 @@ async function authenticatedMethodNotAllowed(request: Request): Promise<Response
     return withCors(
       request,
       NextResponse.json(
-        { error: { code: "method_not_allowed", message: "Use POST for stateless MCP requests." } },
+        {
+          error: {
+            code: "method_not_allowed",
+            message: "Use POST for stateless MCP requests.",
+            resolution: "Send a JSON-RPC request with POST or use OPTIONS for CORS discovery.",
+          },
+        },
         { status: 405, headers: { allow: "POST, OPTIONS" } },
       ),
     );
@@ -253,7 +259,14 @@ function validateOrigin(request: Request): Response | undefined {
   }
 
   return NextResponse.json(
-    { error: { code: "invalid_origin", message: "Origin is not allowed." } },
+    {
+      error: {
+        code: "invalid_origin",
+        message: "Origin is not allowed.",
+        resolution:
+          "Send the request without a browser Origin header or use an origin allowed by the service.",
+      },
+    },
     { status: 403, headers: { "cache-control": "no-store", vary: "Origin" } },
   );
 }

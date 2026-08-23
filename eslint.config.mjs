@@ -5,7 +5,14 @@ const config = [
   ...nextVitals,
   ...nextTs,
   {
-    ignores: [".next/**", ".worktrees/**", "node_modules/**", "coverage/**"],
+    ignores: [
+      ".next/**",
+      ".vercel/**",
+      ".worktrees/**",
+      "node_modules/**",
+      "coverage/**",
+      "tmp/**",
+    ],
   },
 ];
 

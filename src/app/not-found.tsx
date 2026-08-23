@@ -15,9 +15,16 @@ export default function NotFound() {
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
           This page may have moved, or the listing may no longer be public.
         </p>
-        <Button asChild className="mt-4">
-          <Link href="/jobs">Browse jobs</Link>
-        </Button>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+          Use one of these indexes to find a current page:
+        </p>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+          <li><Link className="font-medium text-primary hover:underline" href="/jobs">Browse jobs</Link></li>
+          <li><Link className="font-medium text-primary hover:underline" href="/developers">Open the IS Jobs developer guide</Link></li>
+          <li><a className="font-medium text-primary hover:underline" href="/sitemap.xml">Read the XML sitemap</a></li>
+          <li><a className="font-medium text-primary hover:underline" href="/llms.txt">Read agent instructions</a></li>
+        </ul>
+        <Button asChild className="mt-4"><Link href="/">Return to IS Jobs</Link></Button>
       </div>
     </main>
   );

@@ -311,7 +311,7 @@ describe("POST /api/v1/jobs/{slug}/suggestions", () => {
     );
 
     expect(response.status).toBe(status);
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toMatchObject({
       error: { code, message: `Synthetic ${code} error.` },
     });
     expect(revalidateTag).not.toHaveBeenCalled();

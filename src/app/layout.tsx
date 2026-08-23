@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Script from "next/script";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { connection } from "next/server";
@@ -17,22 +18,49 @@ import {
   userHasSeasonModeratorGrant,
 } from "@/lib/db/queries";
 import { canModerateJobs } from "@/lib/domain";
+import { getAppUrl } from "@/lib/app-url";
 import { getPublicCurrentSeason } from "@/lib/public-data";
+import { getSiteStructuredData, serializeStructuredData } from "@/lib/site-metadata";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getAppUrl()),
+  applicationName: "IS Jobs",
   title: {
     default: "IS Jobs",
     template: "%s | IS Jobs",
   },
   description:
     "A public database for Information Systems job postings with private job market tracking.",
+  openGraph: {
+    type: "website",
+    siteName: "IS Jobs",
+    title: "IS Jobs",
+    description:
+      "Search community-maintained academic Information Systems job postings and track applications privately.",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "IS Jobs" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "IS Jobs",
+    description:
+      "Search community-maintained academic Information Systems job postings and track applications privately.",
+    images: ["/opengraph-image"],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
+        <Script
+          id="is-jobs-structured-data"
+          type="application/ld+json"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{
+            __html: serializeStructuredData(getSiteStructuredData()),
+          }}
+        />
         <a
           href="#main-content"
           className="fixed left-3 top-3 z-[100] -translate-y-20 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground shadow-lg transition-transform focus:translate-y-0"
@@ -62,6 +90,23 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   </Link>
                   .
                 </p>
+                <nav aria-label="Project information" className="flex flex-wrap gap-x-4 gap-y-1">
+                  <Link href="/about" className="font-medium hover:text-foreground hover:underline">
+                    About
+                  </Link>
+                  <Link href="/contact" className="font-medium hover:text-foreground hover:underline">
+                    Contact
+                  </Link>
+                  <Link href="/privacy" className="font-medium hover:text-foreground hover:underline">
+                    Privacy
+                  </Link>
+                  <Link href="/developers" className="font-medium hover:text-foreground hover:underline">
+                    Developers
+                  </Link>
+                  <a href="/openapi.json" className="font-medium hover:text-foreground hover:underline">
+                    OpenAPI
+                  </a>
+                </nav>
               </div>
             </footer>
           </div>

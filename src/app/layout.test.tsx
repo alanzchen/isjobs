@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import RootLayout, { RequestSiteHeader } from "@/app/layout";
+import RootLayout, { metadata, RequestSiteHeader } from "@/app/layout";
 import { getCurrentUser } from "@/lib/auth";
 import {
   getModerationAttentionCounts,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/db/queries";
 import type { PublicUser } from "@/lib/db/types";
 import { getPublicCurrentSeason } from "@/lib/public-data";
+import { getAppUrl } from "@/lib/app-url";
 
 vi.mock("@/components/site-header", () => ({
   SiteHeader: ({
@@ -95,8 +96,25 @@ describe("RootLayout", () => {
     expect(markup).toContain("Skip to main content");
     expect(markup).toContain("Private tracker data is visible only to your account");
     expect(markup).toContain('href="/seasons"');
+    expect(markup).toContain('href="/about"');
+    expect(markup).toContain('href="/contact"');
+    expect(markup).toContain('href="/privacy"');
+    expect(markup).toContain('href="/developers"');
     expect(markup).toContain("<button");
     expect(markup).toContain("Open menu</button>");
+  });
+
+  it("publishes complete site identity and social metadata", () => {
+    expect(metadata.metadataBase).toEqual(new URL(getAppUrl()));
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "IS Jobs",
+      images: [expect.objectContaining({ url: "/opengraph-image" })],
+    });
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/opengraph-image"],
+    });
   });
 
   it("does not check moderation grants for a signed-out header", async () => {
