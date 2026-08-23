@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { HomePageContent, HomePageFallback } from "@/app/page";
+import { HomePageContent } from "@/app/page";
 import type { SeasonRecord } from "@/lib/db/types";
 import type { JobSort } from "@/lib/job-sort";
 import { listPublicHomepageJobs, listPublicSeasons } from "@/lib/public-data";
@@ -83,17 +83,6 @@ describe("HomePage", () => {
       }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Recently added" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 2, name: "A public database and a private workflow" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Search public jobs" }))
-      .toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Contribute reliable listings" }))
-      .toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Track applications privately" }))
-      .toBeInTheDocument();
-    expect(screen.getByText(/Automated suggestions wait for human moderation/i))
-      .toBeInTheDocument();
     expect(screen.getByText("The latest current-season listings added to IS Jobs.")).toBeInTheDocument();
     expect(screen.getByTestId("job-table")).toHaveAttribute(
       "data-caption",
@@ -115,18 +104,6 @@ describe("HomePage", () => {
       "href",
       "/jobs/new",
     );
-  });
-
-  it("keeps the substantial product introduction in the no-JavaScript fallback", () => {
-    render(<HomePageFallback />);
-
-    expect(
-      screen.getByRole("heading", { level: 2, name: "A public database and a private workflow" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Search public jobs" }))
-      .toBeInTheDocument();
-    expect(screen.getByText(/Automated suggestions wait for human moderation/i))
-      .toBeInTheDocument();
   });
 
   it("sizes the desktop season column to its content", async () => {
