@@ -1,4 +1,4 @@
-import { attachDatabasePool } from "@vercel/functions";
+import { attachDatabasePool, waitUntil } from "@vercel/functions";
 import postgres from "postgres";
 
 type PostgresOptionsWithPipeline = postgres.Options<
@@ -88,9 +88,17 @@ export async function executeQueryWithDeadline<TResult>(
       primaryReadState = state;
     },
   );
+  const outcome = Promise.race([read, deadline]);
+  // Next may run stale cache revalidation after the response has been sent.
+  // Register the database work explicitly so Fluid Compute does not suspend
+  // the function while connection and deadline timers are still in flight.
+  waitUntil(outcome.then(
+    () => undefined,
+    () => undefined,
+  ));
 
   try {
-    return await Promise.race([read, deadline]);
+    return await outcome;
   } finally {
     if (timeout !== undefined) {
       clearTimeout(timeout);
