@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { attachDatabasePoolMock, poolReleaseMock, postgresMock } = vi.hoisted(() => ({
+const {
+  attachDatabasePoolMock,
+  poolReleaseMock,
+  postgresMock,
+  trackedReadPromises,
+  waitUntilMock,
+} = vi.hoisted(() => ({
   attachDatabasePoolMock: vi.fn(),
   poolReleaseMock: vi.fn(),
   postgresMock: vi.fn(),
+  trackedReadPromises: [] as Promise<unknown>[],
+  waitUntilMock: vi.fn(),
 }));
 
 vi.mock("@vercel/functions", () => ({
   attachDatabasePool: attachDatabasePoolMock,
+  waitUntil: waitUntilMock,
 }));
 vi.mock("postgres", () => ({ default: postgresMock }));
 
@@ -18,6 +27,11 @@ describe("database configuration", () => {
     vi.resetModules();
     attachDatabasePoolMock.mockReset();
     poolReleaseMock.mockReset();
+    trackedReadPromises.length = 0;
+    waitUntilMock.mockReset();
+    waitUntilMock.mockImplementation((promise: Promise<unknown>) => {
+      trackedReadPromises.push(promise);
+    });
     attachDatabasePoolMock.mockImplementation((pool: {
       on?: (event: "release", listener: () => void) => void;
     }) => {
@@ -104,6 +118,7 @@ describe("database configuration", () => {
       options: { idleTimeoutMillis: 5_000 },
       on: expect.any(Function),
     });
+    expect(waitUntilMock).toHaveBeenCalledOnce();
     expect(queryFactory).toHaveBeenCalledWith(read);
   });
 
@@ -152,6 +167,7 @@ describe("database configuration", () => {
     expect(queryFactory).toHaveBeenCalledOnce();
     expect(cancel).not.toHaveBeenCalled();
     expect(stale.end).not.toHaveBeenCalled();
+    await expect(trackedReadPromises[0]).resolves.toBeUndefined();
     expect(telemetry).toHaveBeenCalledWith("Database query deadline exceeded", {
       operation: "public.test-read",
       timeoutMs: 25,
@@ -272,6 +288,8 @@ describe("database configuration", () => {
     expect(telemetry).not.toHaveBeenCalled();
     expect(sql.end).not.toHaveBeenCalled();
     expect(poolReleaseMock).toHaveBeenCalledOnce();
+    expect(waitUntilMock).toHaveBeenCalledOnce();
+    await expect(trackedReadPromises[0]).resolves.toBeUndefined();
   });
 
   it("translates SQLSTATE 57014 without replaying the primary read", async () => {
@@ -536,6 +554,7 @@ describe("database configuration", () => {
       connect_timeout: 10,
     });
     expect(attachDatabasePoolMock).not.toHaveBeenCalled();
+    expect(waitUntilMock).not.toHaveBeenCalled();
     expect(transactionFactory).toHaveBeenCalledOnce();
     expect(transactionFactory).toHaveBeenCalledWith(sql);
     expect(renderSqlCalls(sql)).toEqual([
