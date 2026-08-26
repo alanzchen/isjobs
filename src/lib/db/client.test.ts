@@ -402,6 +402,37 @@ describe("database configuration", () => {
     expect(poolReleaseMock).toHaveBeenCalledOnce();
   });
 
+  it("preserves retry eligibility across suspended wall-clock time", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
+    const stale = makeSql();
+    const fresh = makeSql();
+    postgresMock
+      .mockReturnValueOnce(stale)
+      .mockReturnValueOnce(fresh);
+    const staleRead = deferred<string[]>();
+    const connectionError = Object.assign(new Error("connect timeout"), {
+      code: "CONNECT_TIMEOUT",
+    });
+    const queryFactory = vi.fn((sql: unknown) => (
+      sql === stale ? staleRead.promise : Promise.resolve(["fresh"])
+    ));
+    const timeoutTelemetry = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { executeQueryWithDeadline } = await import("@/lib/db/client");
+
+    const startedAt = Date.now();
+    const result = executeQueryWithDeadline("public.test-read", queryFactory);
+    vi.setSystemTime(startedAt + 60_000);
+    staleRead.reject(connectionError);
+    await vi.advanceTimersByTimeAsync(0);
+
+    await expect(result).resolves.toEqual(["fresh"]);
+    expect(queryFactory).toHaveBeenCalledTimes(2);
+    expect(timeoutTelemetry).not.toHaveBeenCalled();
+    expect(poolReleaseMock).toHaveBeenCalledOnce();
+  });
+
   it("does not retry a second connection failure", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
     const stale = makeSql();

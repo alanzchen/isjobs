@@ -56,10 +56,12 @@ export async function executeQueryWithDeadline<TResult>(
   timeoutMs = databaseQueryDeadlineMs,
 ): Promise<TResult> {
   const startedAt = Date.now();
+  let deadlineExpired = false;
   let primaryReadState: DatabaseClientState | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timeout = setTimeout(() => {
+      deadlineExpired = true;
       reportQueryTimeout({
         operation,
         timeoutMs,
@@ -81,6 +83,7 @@ export async function executeQueryWithDeadline<TResult>(
     queryFactory,
     timeoutMs,
     startedAt,
+    () => deadlineExpired,
     (state) => {
       primaryReadState = state;
     },
@@ -256,6 +259,7 @@ async function executeReadQuery<TResult>(
   queryFactory: (sql: postgres.Sql) => PromiseLike<TResult>,
   timeoutMs: number,
   startedAt: number,
+  isDeadlineExpired: () => boolean,
   onPrimaryReadStart: (state: DatabaseClientState) => void,
 ): Promise<TResult> {
   for (let attempt = 1; attempt <= databaseReadMaxAttempts; attempt += 1) {
@@ -284,7 +288,7 @@ async function executeReadQuery<TResult>(
 
       void retireReadClient(state);
       const canRetry = attempt < databaseReadMaxAttempts
-        && Date.now() - startedAt < timeoutMs;
+        && !isDeadlineExpired();
       if (!canRetry) {
         throw error;
       }
