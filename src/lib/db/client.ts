@@ -12,6 +12,7 @@ type DatabaseClientState = {
   activeReads: number;
   lastSuccessfulReadAt: number;
   livenessCheck?: Promise<void>;
+  resolveReadsDrained?: () => void;
   retirement?: Promise<void>;
   retired: boolean;
 };
@@ -65,8 +66,9 @@ export async function executeQueryWithDeadline<TResult>(
       });
       if (primaryReadState) {
         // This generation is exclusively read-only. Detach it synchronously so
-        // later requests cannot queue behind a frozen socket, then close every
-        // connection in that generation. No mutation can be interrupted.
+        // later requests cannot queue behind a frozen socket. Its connection is
+        // closed only after reads already assigned to it settle, so one expired
+        // caller cannot destroy unrelated concurrent reads.
         void retireReadClient(primaryReadState);
       }
       reject(new DatabaseQueryTimeoutError(operation, timeoutMs));
@@ -253,7 +255,7 @@ async function executeReadQuery<TResult>(
     // Invoked exactly once. Errors after this point never replay the read.
     query = queryFactory(state.sql);
   } catch (error) {
-    state.activeReads = Math.max(0, state.activeReads - 1);
+    releaseReadClient(state);
     throw error;
   }
 
@@ -279,8 +281,19 @@ async function executeReadQuery<TResult>(
     .finally(() => {
       // Keep the generation busy until the underlying query actually settles,
       // even when the application deadline has already returned to the caller.
-      state.activeReads = Math.max(0, state.activeReads - 1);
+      releaseReadClient(state);
     });
+}
+
+function releaseReadClient(state: DatabaseClientState): void {
+  state.activeReads = Math.max(0, state.activeReads - 1);
+  if (state.activeReads !== 0) {
+    return;
+  }
+
+  const resolveReadsDrained = state.resolveReadsDrained;
+  state.resolveReadsDrained = undefined;
+  resolveReadsDrained?.();
 }
 
 async function ensureDatabaseLiveness(
@@ -362,28 +375,33 @@ async function runDatabaseLivenessCheck(
 }
 
 async function retireReadClient(state: DatabaseClientState): Promise<void> {
-  if (state.retired) {
-    await state.retirement;
-    return;
+  if (!state.retired) {
+    state.retired = true;
+    if (readClientState === state) {
+      readClientState = undefined;
+    }
+    state.retirement = closeReadClientWhenDrained(state);
   }
-  state.retired = true;
-  if (readClientState === state) {
-    readClientState = undefined;
+
+  await state.retirement;
+}
+
+async function closeReadClientWhenDrained(
+  state: DatabaseClientState,
+): Promise<void> {
+  if (state.activeReads > 0) {
+    await new Promise<void>((resolve) => {
+      state.resolveReadsDrained = resolve;
+    });
   }
 
   try {
-    state.retirement = state.sql.end({ timeout: 0 }).catch((error) => {
-      console.error("Unable to recycle database client", {
-        reason: errorCode(error) ?? "connection_error",
-      });
-    });
+    await state.sql.end({ timeout: 0 });
   } catch (error) {
     console.error("Unable to recycle database client", {
       reason: errorCode(error) ?? "connection_error",
     });
-    state.retirement = Promise.resolve();
   }
-  await state.retirement;
 }
 
 function hasSqlState(error: unknown, sqlState: string): boolean {

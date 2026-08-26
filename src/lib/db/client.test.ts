@@ -106,7 +106,7 @@ describe("database configuration", () => {
     expect(sql).not.toHaveBeenCalled();
   });
 
-  it("retires a timed-out read generation without cancelling or replaying it", async () => {
+  it("retires a timed-out read generation after its query settles", async () => {
     vi.useFakeTimers();
     vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
     const stale = makeSql();
@@ -115,7 +115,8 @@ describe("database configuration", () => {
       .mockReturnValueOnce(stale)
       .mockReturnValueOnce(fresh);
     const cancel = vi.fn();
-    const query = Object.assign(new Promise<never>(() => undefined), { cancel });
+    const staleQuery = deferred<string[]>();
+    const query = Object.assign(staleQuery.promise, { cancel });
     const queryFactory = vi.fn(() => query);
     const telemetry = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { executeQueryWithDeadline } = await import("@/lib/db/client");
@@ -133,8 +134,7 @@ describe("database configuration", () => {
     await rejection;
     expect(queryFactory).toHaveBeenCalledOnce();
     expect(cancel).not.toHaveBeenCalled();
-    expect(stale.end).toHaveBeenCalledOnce();
-    expect(stale.end).toHaveBeenCalledWith({ timeout: 0 });
+    expect(stale.end).not.toHaveBeenCalled();
     expect(telemetry).toHaveBeenCalledWith("Database query deadline exceeded", {
       operation: "public.test-read",
       timeoutMs: 25,
@@ -148,6 +148,59 @@ describe("database configuration", () => {
     ).resolves.toEqual(["fresh"]);
     expect(freshFactory).toHaveBeenCalledWith(fresh);
     expect(postgresMock).toHaveBeenCalledTimes(2);
+
+    staleQuery.resolve(["late"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stale.end).toHaveBeenCalledOnce();
+    expect(stale.end).toHaveBeenCalledWith({ timeout: 0 });
+  });
+
+  it("does not destroy concurrent reads when one caller times out", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
+    const stale = makeSql();
+    const fresh = makeSql();
+    postgresMock
+      .mockReturnValueOnce(stale)
+      .mockReturnValueOnce(fresh);
+    const expiredQuery = deferred<string[]>();
+    const concurrentQuery = deferred<string[]>();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { executeQueryWithDeadline } = await import("@/lib/db/client");
+
+    const expired = executeQueryWithDeadline(
+      "public.expired",
+      () => expiredQuery.promise,
+      25,
+    );
+    const concurrent = executeQueryWithDeadline(
+      "public.concurrent",
+      () => concurrentQuery.promise,
+      100,
+    );
+    const expiredRejection = expect(expired).rejects.toMatchObject({
+      operation: "public.expired",
+      timeoutMs: 25,
+      source: "application",
+    });
+
+    await vi.advanceTimersByTimeAsync(25);
+    await expiredRejection;
+    expect(stale.end).not.toHaveBeenCalled();
+
+    concurrentQuery.resolve(["concurrent"]);
+    await expect(concurrent).resolves.toEqual(["concurrent"]);
+    expect(stale.end).not.toHaveBeenCalled();
+
+    await expect(
+      executeQueryWithDeadline("public.fresh", async () => ["fresh"]),
+    ).resolves.toEqual(["fresh"]);
+    expect(postgresMock).toHaveBeenCalledTimes(2);
+
+    expiredQuery.resolve(["late"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stale.end).toHaveBeenCalledOnce();
+    expect(stale.end).toHaveBeenCalledWith({ timeout: 0 });
   });
 
   it("returns a completed read without timeout telemetry", async () => {
