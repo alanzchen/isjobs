@@ -371,6 +371,37 @@ describe("database configuration", () => {
     expect(postgresMock).toHaveBeenCalledTimes(2);
   });
 
+  it("gives the recovery attempt a full connection window", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
+    const stale = makeSql();
+    const fresh = makeSql();
+    postgresMock
+      .mockReturnValueOnce(stale)
+      .mockReturnValueOnce(fresh);
+    const connectionError = Object.assign(new Error("connect timeout"), {
+      code: "CONNECT_TIMEOUT",
+    });
+    const queryFactory = vi.fn((sql: unknown) => new Promise<string[]>((resolve, reject) => {
+      if (sql === stale) {
+        setTimeout(() => reject(connectionError), 5_000);
+        return;
+      }
+      setTimeout(() => resolve(["fresh"]), 5_000);
+    }));
+    const timeoutTelemetry = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { executeQueryWithDeadline } = await import("@/lib/db/client");
+
+    const result = executeQueryWithDeadline("public.test-read", queryFactory);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(result).resolves.toEqual(["fresh"]);
+    expect(queryFactory).toHaveBeenCalledTimes(2);
+    expect(timeoutTelemetry).not.toHaveBeenCalled();
+    expect(poolReleaseMock).toHaveBeenCalledOnce();
+  });
+
   it("does not retry a second connection failure", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
     const stale = makeSql();
@@ -492,7 +523,7 @@ describe("database configuration", () => {
     );
     const sql = makeSql((call) => (
       call === 0
-        ? Promise.resolve([{ set_config: "10000" }])
+        ? Promise.resolve([{ set_config: "12000" }])
         : Promise.reject(statementTimeout)
     ));
     postgresMock.mockReturnValue(sql);
@@ -506,14 +537,14 @@ describe("database configuration", () => {
       ),
     ).rejects.toMatchObject({
       operation: "moderation.update-job",
-      timeoutMs: 10_000,
+      timeoutMs: 12_000,
       source: "database",
     });
 
     expect(sql.end).toHaveBeenCalledOnce();
     expect(telemetry).toHaveBeenCalledWith("Database query deadline exceeded", {
       operation: "moderation.update-job",
-      timeoutMs: 10_000,
+      timeoutMs: 12_000,
       elapsedMs: expect.any(Number),
       source: "database",
       sqlState: "57014",

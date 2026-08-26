@@ -21,7 +21,7 @@ type DatabaseClientState = {
 let readClientState: DatabaseClientState | undefined;
 let directSql: postgres.Sql | undefined;
 
-export const databaseQueryDeadlineMs = 10_000;
+export const databaseQueryDeadlineMs = 12_000;
 const databaseReadPoolSize = 2;
 const databaseDirectPoolSize = 1;
 const databaseReadMaxPipeline = 0;
