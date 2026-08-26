@@ -66,8 +66,8 @@ describe("database configuration", () => {
         {
           max: 1,
           prepare: false,
-          idle_timeout: 20,
-          connect_timeout: 5,
+          idle_timeout: 5,
+          connect_timeout: 3,
           max_lifetime: 60 * 30,
           max_pipeline: 1,
         },
@@ -75,10 +75,10 @@ describe("database configuration", () => {
       [
         "postgres://localhost/isjobs_test",
         {
-          max: 1,
+          max: 2,
           prepare: false,
-          idle_timeout: 20,
-          connect_timeout: 5,
+          idle_timeout: 5,
+          connect_timeout: 3,
           max_lifetime: 60 * 30,
           max_pipeline: 0,
         },
@@ -153,6 +153,40 @@ describe("database configuration", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(stale.end).toHaveBeenCalledOnce();
     expect(stale.end).toHaveBeenCalledWith({ timeout: 0 });
+  });
+
+  it("does not recover a connection failure after the application deadline", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
+    const stale = makeSql();
+    const fresh = makeSql();
+    postgresMock
+      .mockReturnValueOnce(stale)
+      .mockReturnValueOnce(fresh);
+    const staleQuery = deferred<string[]>();
+    const connectionError = Object.assign(new Error("connection reset"), {
+      code: "ECONNRESET",
+    });
+    const queryFactory = vi.fn(() => staleQuery.promise);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { executeQueryWithDeadline } = await import("@/lib/db/client");
+
+    const result = executeQueryWithDeadline("public.test-read", queryFactory, 25);
+    const rejection = expect(result).rejects.toMatchObject({
+      operation: "public.test-read",
+      timeoutMs: 25,
+      source: "application",
+    });
+    await vi.advanceTimersByTimeAsync(25);
+    await rejection;
+
+    staleQuery.reject(connectionError);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryFactory).toHaveBeenCalledOnce();
+    expect(postgresMock).toHaveBeenCalledOnce();
+    expect(stale.end).toHaveBeenCalledOnce();
   });
 
   it("does not destroy concurrent reads when one caller times out", async () => {
@@ -253,28 +287,34 @@ describe("database configuration", () => {
     });
   });
 
-  it("does not issue a liveness query after the driver idle timeout", async () => {
+  it("replaces a read generation that was idle across a suspended timer", async () => {
     vi.useFakeTimers();
     vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
-    const sql = makeSql();
-    postgresMock.mockReturnValue(sql);
+    const stale = makeSql();
+    const fresh = makeSql();
+    postgresMock
+      .mockReturnValueOnce(stale)
+      .mockReturnValueOnce(fresh);
     const firstFactory = vi.fn(async () => ["first"]);
     const secondFactory = vi.fn(async () => ["second"]);
     const { executeQueryWithDeadline } = await import("@/lib/db/client");
 
     await executeQueryWithDeadline("public.first", firstFactory);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(5_000);
     await executeQueryWithDeadline("public.second", secondFactory);
 
     expect(firstFactory).toHaveBeenCalledOnce();
     expect(secondFactory).toHaveBeenCalledOnce();
-    expect(firstFactory).toHaveBeenCalledWith(sql);
-    expect(secondFactory).toHaveBeenCalledWith(sql);
-    expect(sql).not.toHaveBeenCalled();
-    expect(postgresMock).toHaveBeenCalledOnce();
+    expect(firstFactory).toHaveBeenCalledWith(stale);
+    expect(secondFactory).toHaveBeenCalledWith(fresh);
+    expect(stale).not.toHaveBeenCalled();
+    expect(fresh).not.toHaveBeenCalled();
+    expect(stale.end).toHaveBeenCalledOnce();
+    expect(stale.end).toHaveBeenCalledWith({ timeout: 0 });
+    expect(postgresMock).toHaveBeenCalledTimes(2);
   });
 
-  it("recycles but does not retry after a connection error", async () => {
+  it("retries a read once on a fresh generation after a connection error", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
     const stale = makeSql();
     const fresh = makeSql();
@@ -284,23 +324,99 @@ describe("database configuration", () => {
     const connectionError = Object.assign(new Error("connection reset"), {
       code: "ECONNRESET",
     });
-    const queryFactory = vi.fn(() => Promise.reject(connectionError));
+    const queryFactory = vi.fn((sql: unknown) => (
+      sql === stale ? Promise.reject(connectionError) : Promise.resolve(["fresh"])
+    ));
+    const telemetry = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { executeQueryWithDeadline } = await import("@/lib/db/client");
 
     await expect(
       executeQueryWithDeadline("public.test-read", queryFactory),
-    ).rejects.toBe(connectionError);
+    ).resolves.toEqual(["fresh"]);
 
-    expect(queryFactory).toHaveBeenCalledOnce();
+    expect(queryFactory).toHaveBeenCalledTimes(2);
+    expect(queryFactory).toHaveBeenNthCalledWith(1, stale);
+    expect(queryFactory).toHaveBeenNthCalledWith(2, fresh);
     await vi.waitFor(() => expect(stale.end).toHaveBeenCalledOnce());
     expect(stale.end).toHaveBeenCalledWith({ timeout: 0 });
-
-    const freshFactory = vi.fn(async () => ["fresh"]);
-    await expect(
-      executeQueryWithDeadline("public.next-read", freshFactory),
-    ).resolves.toEqual(["fresh"]);
-    expect(freshFactory).toHaveBeenCalledWith(fresh);
+    expect(fresh.end).not.toHaveBeenCalled();
+    expect(telemetry).toHaveBeenCalledWith(
+      "Retrying read after database connection failure",
+      {
+        operation: "public.test-read",
+        attempt: 2,
+        reason: "ECONNRESET",
+      },
+    );
     expect(postgresMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a second connection failure", async () => {
+    vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
+    const stale = makeSql();
+    const fresh = makeSql();
+    postgresMock
+      .mockReturnValueOnce(stale)
+      .mockReturnValueOnce(fresh);
+    const firstError = Object.assign(new Error("connection reset"), {
+      code: "ECONNRESET",
+    });
+    const secondError = Object.assign(new Error("connect timeout"), {
+      code: "CONNECT_TIMEOUT",
+    });
+    const queryFactory = vi.fn()
+      .mockRejectedValueOnce(firstError)
+      .mockRejectedValueOnce(secondError);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { executeQueryWithDeadline } = await import("@/lib/db/client");
+
+    await expect(
+      executeQueryWithDeadline("public.test-read", queryFactory),
+    ).rejects.toBe(secondError);
+
+    expect(queryFactory).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => {
+      expect(stale.end).toHaveBeenCalledOnce();
+      expect(fresh.end).toHaveBeenCalledOnce();
+    });
+    expect(postgresMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one recovery generation across concurrent connection failures", async () => {
+    vi.stubEnv("DATABASE_URL", "postgres://localhost/isjobs_test");
+    const stale = makeSql();
+    const fresh = makeSql();
+    postgresMock
+      .mockReturnValueOnce(stale)
+      .mockReturnValueOnce(fresh);
+    const firstStaleRead = deferred<string[]>();
+    const secondStaleRead = deferred<string[]>();
+    const connectionError = Object.assign(new Error("connection reset"), {
+      code: "ECONNRESET",
+    });
+    const firstFactory = vi.fn((sql: unknown) => (
+      sql === stale ? firstStaleRead.promise : Promise.resolve(["first"])
+    ));
+    const secondFactory = vi.fn((sql: unknown) => (
+      sql === stale ? secondStaleRead.promise : Promise.resolve(["second"])
+    ));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { executeQueryWithDeadline } = await import("@/lib/db/client");
+
+    const first = executeQueryWithDeadline("public.first", firstFactory);
+    const second = executeQueryWithDeadline("public.second", secondFactory);
+    firstStaleRead.reject(connectionError);
+    secondStaleRead.reject(connectionError);
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      ["first"],
+      ["second"],
+    ]);
+    expect(firstFactory).toHaveBeenNthCalledWith(2, fresh);
+    expect(secondFactory).toHaveBeenNthCalledWith(2, fresh);
+    expect(postgresMock).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(stale.end).toHaveBeenCalledOnce());
+    expect(fresh.end).not.toHaveBeenCalled();
   });
 
   it("does not recycle or retry after a non-connection error", async () => {

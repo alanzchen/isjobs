@@ -520,13 +520,12 @@ export async function getUniversityById(universityId: string): Promise<Universit
     return sampleUniversities.find((university) => university.id === universityId);
   }
 
-  const sql = getSql();
-  const rows = await sql`
+  const rows = await executeQueryWithDeadline("jobs.submission-university", (sql) => sql`
     select *
     from universities
     where id = ${universityId}
     limit 1
-  `;
+  `);
   return rows[0] ? mapUniversity(rows[0]) : undefined;
 }
 
@@ -859,7 +858,7 @@ async function getPublishedJobBySlugFromDb(
 }
 
 export async function getJobById(jobId: string): Promise<JobRecord | undefined> {
-  const rows = await getSql()`
+  const rows = await executeQueryWithDeadline("jobs.submission-detail", (sql) => sql`
     select
       jobs.*,
       seasons.slug as season_slug,
@@ -871,7 +870,7 @@ export async function getJobById(jobId: string): Promise<JobRecord | undefined> 
     left join universities on universities.id = jobs.university_id
     where jobs.id = ${jobId}
     limit 1
-  `;
+  `);
   return rows[0] ? mapJob(rows[0]) : undefined;
 }
 
@@ -884,8 +883,7 @@ export async function getExistingJobIdentities(seasonId: string | null): Promise
 }
 
 export async function insertJobSubmission(job: JobSubmissionResult): Promise<JobRecord> {
-  const sql = getSql();
-  return sql.begin(async (transaction) => {
+  return withFreshTransaction("jobs.submit", async (transaction) => {
     const seasonId = job.seasonId || null;
     await transaction`
       select pg_advisory_xact_lock(
@@ -2966,8 +2964,7 @@ export async function deleteSavedJobFilter(filterId: string, userId: string): Pr
 }
 
 export async function insertApplication(application: ApplicationDraft): Promise<ApplicationRecord> {
-  const sql = getSql();
-  return sql.begin(async (transaction) => {
+  return withFreshTransaction("tracker.create-application", async (transaction) => {
     const rows = await transaction`
       with inserted_application as (
         insert into applications (
