@@ -17,7 +17,7 @@ import type { SeasonRecord } from "@/lib/db/types";
 import {
   jobSortEquals,
   privateJobsDefaultSort,
-  publicJobsDefaultSort,
+  seasonJobsDefaultSort,
   type JobSort,
 } from "@/lib/job-sort";
 import {
@@ -98,13 +98,13 @@ const loadDefaultPublishedJobsPage = unstable_cache(
   (seasonSlug: string) =>
     listPublishedJobsPageForSeason(
       seasonSlug,
-      { sort: publicJobsDefaultSort },
+      { sort: seasonJobsDefaultSort },
       1,
     ),
   [
     "public-default-published-jobs-page",
-    publicJobsDefaultSort.key,
-    publicJobsDefaultSort.direction,
+    seasonJobsDefaultSort.key,
+    seasonJobsDefaultSort.direction,
   ],
   {
     revalidate: publicJobsCacheRevalidate,
@@ -181,7 +181,7 @@ export async function listPublicJobsPageForSeason(
   if (
     page === 1 &&
     !hasActivePublicJobFilters(filters) &&
-    jobSortEquals(sort, publicJobsDefaultSort)
+    jobSortEquals(sort, seasonJobsDefaultSort)
   ) {
     return loadDefaultPublishedJobsPage(seasonSlug);
   }
@@ -196,6 +196,7 @@ function hasActivePublicJobFilters(
       filters.types?.length ||
       filters.regions?.length ||
       filters.tenureTracks?.length ||
+      filters.excludePastDeadlines ||
       filters.offset,
   );
 }

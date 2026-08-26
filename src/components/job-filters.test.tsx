@@ -73,6 +73,7 @@ describe("JobFilters", () => {
     const { container } = render(<JobFilters basePath="/seasons/2025" />);
 
     expect(screen.getByRole("searchbox", { name: "Search jobs" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Hide past deadlines" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Type" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Region" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tenure track" })).toBeInTheDocument();
@@ -89,6 +90,129 @@ describe("JobFilters", () => {
       "false",
     );
     expect(screen.queryByRole("button", { name: "Show results" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the recently-added season default canonical and shows the deadline-only checkbox", () => {
+    const { rerender } = render(
+      <JobFilters
+        basePath="/seasons/2025"
+        sort={{ key: "added", direction: "desc" }}
+      />,
+    );
+
+    const defaultForm = screen.getByRole("searchbox", { name: "Search jobs" }).closest("form");
+    const defaultData = new FormData(defaultForm!);
+    expect(defaultData.get("sort")).toBeNull();
+    expect(defaultData.get("direction")).toBeNull();
+    expect(screen.getByRole("link", { name: "Save filter" })).toHaveAttribute(
+      "href",
+      "/sign-in?returnTo=%2Fseasons%2F2025",
+    );
+
+    rerender(
+      <JobFilters
+        basePath="/seasons/2025"
+        sort={{ key: "deadline", direction: "asc" }}
+      />,
+    );
+
+    const deadlineCheckbox = screen.getByRole("checkbox", { name: "Hide past deadlines" });
+    expect(deadlineCheckbox).toHaveAttribute("type", "checkbox");
+    expect(deadlineCheckbox).toBeChecked();
+    expect(deadlineCheckbox.closest("label")).toHaveClass(
+      "col-span-2",
+      "min-h-11",
+      "lg:col-span-1",
+    );
+    expect(screen.getByText("No additional filters")).toBeInTheDocument();
+
+    const deadlineForm = screen.getByRole("searchbox", { name: "Search jobs" }).closest("form");
+    const deadlineData = new FormData(deadlineForm!);
+    expect(deadlineData.get("sort")).toBe("deadline");
+    expect(deadlineData.get("direction")).toBe("asc");
+  });
+
+  it("serializes checked and unchecked deadline filtering without JavaScript", () => {
+    render(
+      <JobFilters
+        basePath="/seasons/2025"
+        sort={{ key: "deadline", direction: "asc" }}
+      />,
+    );
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Hide past deadlines",
+    }) as HTMLInputElement;
+    const form = checkbox.closest("form");
+    expect(new FormData(form!).getAll("showPastDeadlines")).toEqual(["true", "false"]);
+
+    checkbox.checked = false;
+    expect(new FormData(form!).getAll("showPastDeadlines")).toEqual(["true"]);
+  });
+
+  it("toggles and preserves the deadline scope across filters, clear, save, and saved links", () => {
+    vi.useFakeTimers();
+    render(
+      <JobFilters
+        canSave
+        basePath="/seasons/2025"
+        q="systems"
+        regions={["Europe"]}
+        sort={{ key: "deadline", direction: "asc" }}
+        savedFilters={[
+          {
+            id: "filter_1",
+            userId: "user_1",
+            name: "Asia",
+            q: "",
+            types: [],
+            regions: ["Asia"],
+            tenureTracks: ["non_tenure_track"],
+            createdAt: "2026-05-01T00:00:00.000Z",
+            updatedAt: "2026-05-01T00:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    const deadlineCheckbox = screen.getByRole("checkbox", { name: "Hide past deadlines" });
+    deadlineCheckbox.focus();
+    fireEvent.click(deadlineCheckbox);
+
+    expect(deadlineCheckbox).not.toBeChecked();
+    expect(deadlineCheckbox).toHaveFocus();
+    expect(navigation.replace).toHaveBeenLastCalledWith(
+      "/seasons/2025?q=systems&region=Europe&sort=deadline&direction=asc&showPastDeadlines=true",
+      { scroll: false },
+    );
+    const navigationUrl = new URL(navigation.replace.mock.calls.at(-1)![0], "https://example.test");
+    expect(navigationUrl.searchParams.has("page")).toBe(false);
+
+    const saveForm = screen.getByRole("button", { name: "Save filter" }).closest("form");
+    expect(new FormData(saveForm!).getAll("showPastDeadlines")).toEqual(["true"]);
+    expect(screen.getByRole("link", { name: "Clear all" })).toHaveAttribute(
+      "href",
+      "/seasons/2025?sort=deadline&direction=asc&showPastDeadlines=true",
+    );
+    expect(screen.getByRole("link", { name: "Asia" })).toHaveAttribute(
+      "href",
+      "/seasons/2025?region=Asia&tenureTrack=non_tenure_track&sort=deadline&direction=asc&showPastDeadlines=true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Type" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Assistant Professor" }));
+    act(() => vi.advanceTimersByTime(150));
+    expect(navigation.replace).toHaveBeenLastCalledWith(
+      "/seasons/2025?q=systems&type=Assistant+Professor&region=Europe&sort=deadline&direction=asc&showPastDeadlines=true",
+      { scroll: false },
+    );
+
+    fireEvent.click(deadlineCheckbox);
+    expect(deadlineCheckbox).toBeChecked();
+    expect(navigation.replace).toHaveBeenLastCalledWith(
+      "/seasons/2025?q=systems&type=Assistant+Professor&region=Europe&sort=deadline&direction=asc",
+      { scroll: false },
+    );
   });
 
   it("anchors the tenure-track menu inside the mobile viewport and above table controls", () => {

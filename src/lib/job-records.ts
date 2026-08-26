@@ -14,6 +14,7 @@ export type PublicJobFilters = {
   tenureTracks?: TenureTrack[];
   seasonSlug?: string;
   sort?: JobSort;
+  excludePastDeadlines?: boolean;
 };
 
 const jobsCsvHeaders = [
@@ -39,6 +40,10 @@ export function filterPublishedJobs(
   const selectedTypes = filters.types ?? [];
   const selectedRegions = filters.regions ?? [];
   const selectedTenureTracks = filters.tenureTracks ?? [];
+  const sort = filters.sort ?? publicJobsDefaultSort;
+  const deadlineCutoff = filters.excludePastDeadlines && sort.key === "deadline"
+    ? new Date().toISOString().slice(0, 10)
+    : undefined;
 
   const matchingJobs = jobs.filter((job) => {
     if (job.status !== "published") {
@@ -56,6 +61,9 @@ export function filterPublishedJobs(
     if (selectedTenureTracks.length > 0 && !selectedTenureTracks.includes(job.tenureTrack)) {
       return false;
     }
+    if (deadlineCutoff && job.deadline && job.deadline < deadlineCutoff) {
+      return false;
+    }
     if (!query) {
       return true;
     }
@@ -65,7 +73,7 @@ export function filterPublishedJobs(
       .includes(query);
   });
 
-  return sortJobsByDate(matchingJobs, filters.sort ?? publicJobsDefaultSort);
+  return sortJobsByDate(matchingJobs, sort);
 }
 
 export function buildJobsCsv(jobs: PublicJobRecord[]): string {

@@ -10,7 +10,7 @@ import {
   safeJobBasePath,
   type NormalizedJobFilters,
 } from "@/lib/job-filter-utils";
-import { privateJobsDefaultSort } from "@/lib/job-sort";
+import { privateJobsDefaultSort, seasonJobsDefaultSort } from "@/lib/job-sort";
 
 describe("job filter URL utilities", () => {
   it("accepts only job and season listing return paths", () => {
@@ -51,6 +51,39 @@ describe("job filter URL utilities", () => {
     });
   });
 
+  it("normalizes the show-past deadline opt-out from the final checkbox value", () => {
+    expect(normalizeJobFilters({ showPastDeadlines: "true" })).toEqual({
+      q: "",
+      types: [],
+      regions: [],
+      tenureTracks: [],
+      showPastDeadlines: true,
+    });
+    expect(
+      normalizeJobFilters({ showPastDeadlines: ["true", "false"] }),
+    ).toEqual({
+      q: "",
+      types: [],
+      regions: [],
+      tenureTracks: [],
+    });
+    expect(
+      normalizeJobFilters({ showPastDeadlines: ["false", "true"] }),
+    ).toEqual({
+      q: "",
+      types: [],
+      regions: [],
+      tenureTracks: [],
+      showPastDeadlines: true,
+    });
+    expect(normalizeJobFilters({ showPastDeadlines: "invalid" })).toEqual({
+      q: "",
+      types: [],
+      regions: [],
+      tenureTracks: [],
+    });
+  });
+
   it("builds stable job links with repeated query params", () => {
     expect(
       buildJobFilterHref({
@@ -86,6 +119,54 @@ describe("job filter URL utilities", () => {
     ).toBe("/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track");
   });
 
+  it("keeps the recently added season default canonical and serializes deadline opt-out state", () => {
+    const filters: NormalizedJobFilters = {
+      q: "ai",
+      types: [],
+      regions: ["Europe"],
+      tenureTracks: [],
+    };
+
+    expect(
+      buildJobFilterHref(
+        filters,
+        "/seasons/2023",
+        seasonJobsDefaultSort,
+        seasonJobsDefaultSort,
+      ),
+    ).toBe("/seasons/2023?q=ai&region=Europe");
+    expect(
+      buildJobFilterHref(
+        filters,
+        "/seasons/2023",
+        { key: "deadline", direction: "asc" },
+        seasonJobsDefaultSort,
+      ),
+    ).toBe(
+      "/seasons/2023?q=ai&region=Europe&sort=deadline&direction=asc",
+    );
+    expect(
+      buildJobFilterHref(
+        { ...filters, showPastDeadlines: true },
+        "/seasons/2023",
+        { key: "deadline", direction: "asc" },
+        seasonJobsDefaultSort,
+      ),
+    ).toBe(
+      "/seasons/2023?q=ai&region=Europe&sort=deadline&direction=asc&showPastDeadlines=true",
+    );
+    expect(
+      buildJobFilterHref(
+        { ...filters, showPastDeadlines: true },
+        "/seasons/2023",
+        { key: "posted", direction: "desc" },
+        seasonJobsDefaultSort,
+      ),
+    ).toBe(
+      "/seasons/2023?q=ai&region=Europe&sort=posted&direction=desc",
+    );
+  });
+
   it("normalizes absent, repeated, and invalid page values", () => {
     expect(normalizeJobPage(undefined)).toBe(1);
     expect(normalizeJobPage(["2", "9"])).toBe(2);
@@ -116,6 +197,30 @@ describe("job filter URL utilities", () => {
       }),
     ).toBe(
       "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=added&direction=asc&page=3",
+    );
+
+    const showPastFilters = { ...filters, showPastDeadlines: true as const };
+    expect(
+      buildJobPageHref(
+        showPastFilters,
+        3,
+        "/seasons/2023",
+        { key: "deadline", direction: "asc" },
+        seasonJobsDefaultSort,
+      ),
+    ).toBe(
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=deadline&direction=asc&showPastDeadlines=true&page=3",
+    );
+    expect(
+      buildJobPageHref(
+        showPastFilters,
+        3,
+        "/seasons/2023",
+        seasonJobsDefaultSort,
+        seasonJobsDefaultSort,
+      ),
+    ).toBe(
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&page=3",
     );
   });
 
@@ -149,6 +254,19 @@ describe("job filter URL utilities", () => {
     ).toBe(
       "/dashboard/submissions?q=ai&region=Europe&sort=deadline&direction=asc",
     );
+
+    expect(
+      buildJobSortLinks(
+        { ...filters, showPastDeadlines: true },
+        { key: "deadline", direction: "asc" },
+        "/seasons/2023",
+        seasonJobsDefaultSort,
+      ),
+    ).toEqual({
+      deadline: "/seasons/2023?q=ai&region=Europe&sort=deadline&direction=desc&showPastDeadlines=true",
+      posted: "/seasons/2023?q=ai&region=Europe&sort=posted&direction=desc",
+      added: "/seasons/2023?q=ai&region=Europe",
+    });
   });
 
   it("generates readable default names from the active filter", () => {

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JobSort } from "@/lib/job-sort";
 import type { JobSubmissionResult } from "@/lib/workflows";
@@ -120,6 +120,10 @@ describe("db queries", () => {
     db.freshTransactionCalls = [];
     db.rowQueue = [];
     db.useSampleData = false;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("rejects a noncanonical season lookup before reading storage", async () => {
@@ -446,6 +450,58 @@ describe("db queries", () => {
     expect(db.calls[0].values).toContainEqual(["Europe"]);
     expect(db.calls[1].values).toContainEqual(["Europe"]);
     expect(db.deadlineCalls).toEqual(["public.jobs-page", "public.jobs-page-count"]);
+  });
+
+  it("applies the same UTC deadline cutoff to the season page and fallback count", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-26T23:59:59.999Z"));
+    db.rowQueue = [[], [{ total_count: 3 }]];
+    const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
+
+    await expect(
+      listPublishedJobsPageForSeason(
+        "2026",
+        {
+          excludePastDeadlines: true,
+          sort: { key: "deadline", direction: "asc" },
+        },
+        2,
+      ),
+    ).resolves.toEqual({ totalCount: 3, jobs: [] });
+
+    expect(db.calls).toHaveLength(2);
+    for (const call of db.calls) {
+      expect(call.query).toContain(
+        "and (jobs.deadline is null or jobs.deadline >= $::date)",
+      );
+      expect(call.values.filter((value) => value === "2026-08-26")).toHaveLength(1);
+    }
+    expect(db.calls[0].query).toContain("count(*) over ()");
+    expect(db.calls[1].query).toContain("select count(*)::integer as total_count");
+    expect(db.deadlineCalls).toEqual(["public.jobs-page", "public.jobs-page-count"]);
+  });
+
+  it("does not apply the deadline cutoff to non-deadline season sorts", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-26T12:00:00.000Z"));
+    db.rowQueue = [[]];
+    const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
+
+    await listPublishedJobsPageForSeason(
+      "2026",
+      {
+        excludePastDeadlines: true,
+        sort: { key: "added", direction: "desc" },
+      },
+      1,
+    );
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).not.toContain(
+      "and (jobs.deadline is null or jobs.deadline >= $::date)",
+    );
+    expect(db.calls[0].values).not.toContain("2026-08-26");
+    expect(db.calls[0].query).toContain("order by jobs.created_at desc, jobs.id desc");
   });
 
   it("keeps the runtime full-text expression identical to the GIN index expression", async () => {

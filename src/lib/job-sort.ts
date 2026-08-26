@@ -12,6 +12,11 @@ export const publicJobsDefaultSort = {
   direction: "asc",
 } as const satisfies JobSort;
 
+export const seasonJobsDefaultSort = {
+  key: "added",
+  direction: "desc",
+} as const satisfies JobSort;
+
 export const privateJobsDefaultSort = {
   key: "added",
   direction: "desc",

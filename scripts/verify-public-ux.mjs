@@ -270,6 +270,40 @@ async function verifyLiveFilters() {
   assert.ok(seasonHref);
   await visit(page, seasonHref);
   const currentMain = page.getByRole("main").first();
+  const jobTable = currentMain.getByTestId("job-list");
+  assert.equal(
+    await jobTable.getByRole("columnheader", { name: /Added/ }).getAttribute("aria-sort"),
+    "descending",
+    "Season listings must default to recently added",
+  );
+  await Promise.all([
+    page.waitForFunction(() =>
+      new URL(window.location.href).searchParams.get("sort") === "deadline"),
+    jobTable.getByRole("link", { name: "Sort by Deadline, ascending" }).click(),
+  ]);
+  const hidePastDeadlines = currentMain.getByRole("checkbox", {
+    name: "Hide past deadlines",
+  });
+  assert.equal(await hidePastDeadlines.isChecked(), true);
+  await Promise.all([
+    page.waitForFunction(() =>
+      new URL(window.location.href).searchParams.get("showPastDeadlines") === "true"),
+    hidePastDeadlines.uncheck(),
+  ]);
+  assert.equal(await hidePastDeadlines.isChecked(), false);
+  await Promise.all([
+    page.waitForFunction(() => new URL(window.location.href).searchParams.has("sort") === false),
+    jobTable.getByRole("link", { name: "Sort by Added to IS Jobs, descending" }).click(),
+  ]);
+  assert.equal(
+    await currentMain.getByRole("checkbox", { name: "Hide past deadlines" }).count(),
+    0,
+  );
+  const tableViewport = jobTable.locator("..");
+  await tableViewport.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  assert.equal(await tableViewport.evaluate((element) => element.scrollLeft), 0);
   await currentMain.getByRole("button", { name: "Tenure track" }).click();
   const tenureTrackPanel = page.locator("#job-filter-tenureTrack-panel");
   await tenureTrackPanel.waitFor({ state: "visible" });
@@ -313,7 +347,7 @@ async function verifyLiveFilters() {
   await status.waitFor({ state: "visible" });
   assert.equal(
     (await status.textContent())?.trim(),
-    "No openings match your filters. Sorted by Deadline (soonest first).",
+    "No openings match your filters. Sorted by Added to IS Jobs (newest first).",
   );
   const clearFilters = page
     .getByRole("main")
@@ -362,10 +396,22 @@ async function verifyNoJavaScriptFilters() {
   assert.equal(filteredUrl.searchParams.get("q"), "Minnesota");
   assert.equal(filteredUrl.searchParams.has("page"), false);
   const expectedStatus =
-    "Showing 1–1 of 1 openings matching your filters. Sorted by Deadline (soonest first).";
+    "Showing 1–1 of 1 openings matching your filters. Sorted by Added to IS Jobs (newest first).";
   const status = page.getByRole("status").filter({ hasText: expectedStatus });
   await status.waitFor({ state: "visible" });
   assert.equal((await status.textContent())?.trim(), expectedStatus);
+
+  await page.goto(new URL(`${seasonHref}?sort=deadline&direction=asc`, appUrl).toString(), {
+    waitUntil: "networkidle",
+  });
+  const hidePastDeadlines = page.getByRole("checkbox", { name: "Hide past deadlines" });
+  assert.equal(await hidePastDeadlines.isChecked(), true);
+  await hidePastDeadlines.uncheck();
+  await Promise.all([
+    page.waitForURL((url) => url.searchParams.get("showPastDeadlines") === "true"),
+    page.getByRole("button", { name: "Apply filters" }).click(),
+  ]);
+  assert.equal(await page.getByRole("checkbox", { name: "Hide past deadlines" }).isChecked(), false);
   await assertNoNextIssues(page, browserErrors);
   await context.close();
 }

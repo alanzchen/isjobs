@@ -31,6 +31,7 @@ import {
 import {
   describeJobSort,
   normalizeJobSort,
+  seasonJobsDefaultSort,
   type JobSort,
 } from "@/lib/job-sort";
 import {
@@ -83,13 +84,24 @@ export async function SeasonPageContent({
   const sort = normalizeJobSort({
     sort: rawSearchParams.sort,
     direction: rawSearchParams.direction,
-  });
+  }, seasonJobsDefaultSort);
+  if (sort.key !== "deadline") {
+    delete filters.showPastDeadlines;
+  }
+  const hidePastDeadlines = sort.key === "deadline" && !filters.showPastDeadlines;
+  const queryFilters = {
+    q: filters.q,
+    types: filters.types,
+    regions: filters.regions,
+    tenureTracks: filters.tenureTracks,
+    ...(hidePastDeadlines ? { excludePastDeadlines: true as const } : {}),
+  };
   const page = normalizeJobPage(rawSearchParams.page);
   const archiveNote = getPublicSeasonArchiveNote(season);
   const [{ jobs, totalCount }, moderatorNames, currentUser] = await Promise.all([
     listPublicJobsPageForSeason(
       season.slug,
-      filters,
+      queryFilters,
       sort,
       page,
     ),
@@ -113,13 +125,14 @@ export async function SeasonPageContent({
       ])
     : [[], []];
   const basePath = `/seasons/${season.slug}`;
-  const sortLinks = buildJobSortLinks(filters, sort, basePath);
+  const sortLinks = buildJobSortLinks(filters, sort, basePath, seasonJobsDefaultSort);
   const sortDescription = describeJobSort(sort);
   const firstResult = jobs.length > 0 ? (page - 1) * publicJobsPageSize + 1 : 0;
   const lastResult = firstResult + jobs.length - 1;
-  const hasActiveFilters = Boolean(
+  const hasSearchFilters = Boolean(
     filters.q || filters.types.length || filters.regions.length || filters.tenureTracks.length,
   );
+  const hasActiveFilters = hasSearchFilters || hidePastDeadlines;
   const resultCountSummary = jobs.length === 0
     ? hasActiveFilters
       ? "No openings match your filters."
@@ -133,11 +146,20 @@ export async function SeasonPageContent({
         title: "No openings match your filters.",
         guidance: "Try removing one or more filters to broaden your search.",
         action: {
-          label: "Clear all filters",
+          label: hidePastDeadlines && !hasSearchFilters
+            ? "Show past deadlines"
+            : "Clear all filters",
           href: buildJobFilterHref(
-            { q: "", types: [], regions: [], tenureTracks: [] },
+            {
+              q: "",
+              types: [],
+              regions: [],
+              tenureTracks: [],
+              ...(sort.key === "deadline" ? { showPastDeadlines: true as const } : {}),
+            },
             basePath,
             sort,
+            seasonJobsDefaultSort,
           ),
         },
       }
@@ -198,10 +220,16 @@ export async function SeasonPageContent({
               tenureTracks={filters.tenureTracks}
               basePath={basePath}
               sort={sort}
+              defaultSort={seasonJobsDefaultSort}
+              showPastDeadlines={filters.showPastDeadlines}
             />
           )}
         >
-          <PersonalizedJobFilters filters={filters} basePath={basePath} sort={sort} />
+          <PersonalizedJobFilters
+            filters={filters}
+            basePath={basePath}
+            sort={sort}
+          />
         </Suspense>
         <div className="mt-4">
           <JobResultsPendingRegion>
@@ -221,6 +249,7 @@ export async function SeasonPageContent({
             basePath={basePath}
             filters={filters}
             sort={sort}
+            defaultSort={seasonJobsDefaultSort}
             currentPage={page}
             totalCount={totalCount}
             pageSize={publicJobsPageSize}
@@ -254,6 +283,8 @@ async function PersonalizedJobFilters({
       canSave={Boolean(currentUser)}
       basePath={basePath}
       sort={sort}
+      defaultSort={seasonJobsDefaultSort}
+      showPastDeadlines={filters.showPastDeadlines}
     />
   );
 }

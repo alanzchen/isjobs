@@ -106,18 +106,29 @@ export function JobResultsLink({
   href,
   replace = false,
   scroll = true,
+  onClick,
   ...props
 }: JobResultsLinkProps) {
   const navigation = useContext(JobResultsNavigationContext);
+  const isPending = useContext(JobResultsPendingContext);
   return (
     <Link
       {...props}
       href={href}
       replace={replace}
       scroll={scroll}
+      aria-disabled={isPending ? true : props["aria-disabled"]}
+      onClick={(event) => {
+        onClick?.(event);
+        if (isPending) {
+          event.preventDefault();
+        }
+      }}
       onNavigate={navigation ? (event) => {
         event.preventDefault();
-        navigation(href, { replace, scroll });
+        if (!isPending) {
+          navigation(href, { replace, scroll });
+        }
       } : undefined}
     />
   );
