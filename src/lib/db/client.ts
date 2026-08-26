@@ -10,6 +10,7 @@ type PostgresOptionsWithPipeline = postgres.Options<
 type DatabaseClientState = {
   sql: postgres.Sql;
   activeReads: number;
+  idleSince?: number;
   resolveReadsDrained?: () => void;
   retirement?: Promise<void>;
   retired: boolean;
@@ -19,10 +20,14 @@ let readClientState: DatabaseClientState | undefined;
 let directSql: postgres.Sql | undefined;
 
 export const databaseQueryDeadlineMs = 10_000;
-const databaseReadPoolSize = 1;
+const databaseReadPoolSize = 2;
 const databaseDirectPoolSize = 1;
 const databaseReadMaxPipeline = 0;
 const databaseTransactionMaxPipeline = 1;
+const databaseClientIdleTimeoutSeconds = 5;
+const databaseConnectTimeoutSeconds = 3;
+const databaseReadMaxIdleMs = databaseClientIdleTimeoutSeconds * 1_000;
+const databaseReadMaxAttempts = 2;
 
 export class DatabaseQueryTimeoutError extends Error {
   readonly code = "DATABASE_QUERY_TIMEOUT";
@@ -39,7 +44,8 @@ export class DatabaseQueryTimeoutError extends Error {
 
 /**
  * Execute one read-only database operation. The factory must not mutate data,
- * and it is never invoked again after the read has started.
+ * because it may be invoked once more on a fresh client after a connection
+ * failure. SQL statement failures and application deadlines are never replayed.
  */
 export async function executeQueryWithDeadline<TResult>(
   operation: string,
@@ -174,8 +180,8 @@ function createDatabaseClient(max: number, maxPipeline: number): postgres.Sql {
     // with Supabase's transaction pooler.
     max,
     prepare: false,
-    idle_timeout: 20,
-    connect_timeout: 5,
+    idle_timeout: databaseClientIdleTimeoutSeconds,
+    connect_timeout: databaseConnectTimeoutSeconds,
     max_lifetime: 60 * 30,
     // Postgres.js 3.4.9 requires at least one pipeline slot for sql.begin().
     // Read-only clients keep zero followers; transaction-capable clients use
@@ -190,6 +196,19 @@ function createDatabaseClient(max: number, maxPipeline: number): postgres.Sql {
 }
 
 function getOrCreateReadClientState(): DatabaseClientState {
+  const existingState = readClientState;
+  if (
+    existingState
+    && existingState.activeReads === 0
+    && existingState.idleSince !== undefined
+    && Date.now() - existingState.idleSince >= databaseReadMaxIdleMs
+  ) {
+    // Fluid Compute can suspend an instance while JavaScript timers are
+    // paused. Check wall-clock idle time after resume so a socket that should
+    // have expired is never the first one reused by the next request.
+    void retireReadClient(existingState);
+  }
+
   if (!readClientState) {
     readClientState = {
       sql: createDatabaseClient(
@@ -210,45 +229,50 @@ async function executeReadQuery<TResult>(
   startedAt: number,
   onPrimaryReadStart: (state: DatabaseClientState) => void,
 ): Promise<TResult> {
-  let state = getOrCreateReadClientState();
+  for (let attempt = 1; attempt <= databaseReadMaxAttempts; attempt += 1) {
+    const state = getOrCreateReadClientState();
+    state.activeReads += 1;
+    state.idleSince = undefined;
+    onPrimaryReadStart(state);
 
-  if (state.retired) {
-    state = getOrCreateReadClientState();
-  }
-  state.activeReads += 1;
-  onPrimaryReadStart(state);
+    try {
+      return await Promise.resolve(queryFactory(state.sql));
+    } catch (error) {
+      if (hasSqlState(error, "57014")) {
+        reportQueryTimeout({
+          operation,
+          timeoutMs,
+          elapsedMs: Date.now() - startedAt,
+          source: "database",
+          sqlState: "57014",
+        });
+        throw new DatabaseQueryTimeoutError(operation, timeoutMs, "database");
+      }
 
-  let query: PromiseLike<TResult>;
-  try {
-    // Invoked exactly once. Errors after this point never replay the read.
-    query = queryFactory(state.sql);
-  } catch (error) {
-    recycleReadClientAfterConnectionError(state, error);
-    releaseReadClient(state);
-    throw error;
-  }
-
-  return await Promise.resolve(query)
-    .catch((error: unknown) => {
-      if (!hasSqlState(error, "57014")) {
-        recycleReadClientAfterConnectionError(state, error);
+      if (!isConnectionError(error)) {
         throw error;
       }
 
-      reportQueryTimeout({
+      void retireReadClient(state);
+      const canRetry = attempt < databaseReadMaxAttempts
+        && Date.now() - startedAt < timeoutMs;
+      if (!canRetry) {
+        throw error;
+      }
+
+      console.warn("Retrying read after database connection failure", {
         operation,
-        timeoutMs,
-        elapsedMs: Date.now() - startedAt,
-        source: "database",
-        sqlState: "57014",
+        attempt: attempt + 1,
+        reason: errorCode(error) ?? "connection_error",
       });
-      throw new DatabaseQueryTimeoutError(operation, timeoutMs, "database");
-    })
-    .finally(() => {
+    } finally {
       // Keep the generation busy until the underlying query actually settles,
       // even when the application deadline has already returned to the caller.
       releaseReadClient(state);
-    });
+    }
+  }
+
+  throw new Error("Database read attempts exhausted");
 }
 
 const databaseConnectionErrorCodes = new Set([
@@ -264,15 +288,6 @@ const databaseConnectionErrorCodes = new Set([
   "ETIMEDOUT",
 ]);
 
-function recycleReadClientAfterConnectionError(
-  state: DatabaseClientState,
-  error: unknown,
-): void {
-  if (isConnectionError(error)) {
-    void retireReadClient(state);
-  }
-}
-
 function isConnectionError(error: unknown): boolean {
   const code = errorCode(error);
   return Boolean(
@@ -286,6 +301,8 @@ function releaseReadClient(state: DatabaseClientState): void {
   if (state.activeReads !== 0) {
     return;
   }
+
+  state.idleSince = Date.now();
 
   const resolveReadsDrained = state.resolveReadsDrained;
   state.resolveReadsDrained = undefined;

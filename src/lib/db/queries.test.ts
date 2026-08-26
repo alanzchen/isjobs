@@ -355,6 +355,7 @@ describe("db queries", () => {
       postedOn: "",
       createdAt: "2026-05-01T00:00:00.000Z",
     });
+    expect(db.deadlineCalls).toEqual(["jobs.submission-detail"]);
   });
 
   it("pushes public filters and a bounded limit into SQL", async () => {
@@ -576,6 +577,22 @@ describe("db queries", () => {
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0].query).toContain("left join university_aliases");
     expect(db.deadlineCalls).toEqual(["public.university-lookup"]);
+  });
+
+  it("bounds submission university lookups with a named deadline", async () => {
+    db.rowQueue = [[makeUniversityRow()]];
+    const { getUniversityById } = await import("@/lib/db/queries");
+
+    await expect(getUniversityById("university_1")).resolves.toEqual(
+      expect.objectContaining({
+        id: "university_1",
+        name: "University of Minnesota",
+      }),
+    );
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("where id =");
+    expect(db.deadlineCalls).toEqual(["jobs.submission-university"]);
   });
 
   it("bounds saved-filter reads used by personalized season pages", async () => {
@@ -814,6 +831,7 @@ describe("db queries", () => {
     expect(db.calls[2].query).toContain("posted_on");
     expect(db.calls[2].values).toContain("2026-07-15");
     expect(db.calls[3].query).toContain("insert into audit_log");
+    expect(db.freshTransactionCalls).toEqual(["jobs.submit"]);
   });
 
   it("persists and audits a guest submission with a null actor", async () => {
@@ -848,6 +866,7 @@ describe("db queries", () => {
     expect(insertCall?.values).toContain(null);
     expect(auditCall?.values[0]).toBeNull();
     expect(auditCall?.values[1]).toBe("job.published.direct");
+    expect(db.freshTransactionCalls).toEqual(["jobs.submit"]);
   });
 
   it("rejects a duplicate found by the locked recheck without inserting or auditing", async () => {
@@ -872,6 +891,7 @@ describe("db queries", () => {
     expect(db.calls[1].query).toContain("jobs.status in ('pending', 'published')");
     expect(db.calls.some((call) => call.query.includes("insert into jobs"))).toBe(false);
     expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+    expect(db.freshTransactionCalls).toEqual(["jobs.submit"]);
   });
 
   it("authorizes a season grant against the target job inside the moderation transaction", async () => {
@@ -2337,6 +2357,7 @@ describe("db queries", () => {
     expect(db.calls[0].query).toContain("join seasons");
     expect(db.calls[0].values).toContain(seasonId);
     expect(db.calls.every((call) => call.transaction)).toBe(true);
+    expect(db.freshTransactionCalls).toEqual(["tracker.create-application"]);
   });
 
   it("derives and locks the public job season when creating an application", async () => {
