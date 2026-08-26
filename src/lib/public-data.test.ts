@@ -61,6 +61,7 @@ describe("public data cache", () => {
     mocks.hasDatabaseUrl.mockReturnValue(true);
     mocks.listSeasons.mockResolvedValue(seasons);
     mocks.listPublishedJobs.mockResolvedValue([]);
+    mocks.getPublishedJobBySlug.mockResolvedValue(undefined);
     mocks.listPublishedJobsPageForSeason.mockResolvedValue({ jobs: [], totalCount: 0 });
     mocks.listSeasonModeratorNames.mockResolvedValue([]);
     mocks.listUniversityOptions.mockResolvedValue([]);
@@ -71,7 +72,11 @@ describe("public data cache", () => {
       publicJobsCacheTag,
       publicSeasonsCacheTag,
       publicUniversitiesCacheTag,
+      getPublicPublishedJobBySlug,
     } = await import("@/lib/public-data");
+    const { publicJobCacheTag } = await import("@/lib/public-cache-tags");
+
+    await getPublicPublishedJobBySlug("example-job");
 
     expect(mocks.unstableCache).toHaveBeenCalledTimes(7);
     expect(mocks.unstableCache.mock.calls.map(([, keyParts, options]) => ({
@@ -85,7 +90,7 @@ describe("public data cache", () => {
       {
         keyParts: ["public-season-moderator-names"],
         options: {
-          revalidate: 60,
+          revalidate: 300,
           tags: [publicJobsCacheTag, publicSeasonsCacheTag],
         },
       },
@@ -95,15 +100,15 @@ describe("public data cache", () => {
           privateJobsDefaultSort.key,
           privateJobsDefaultSort.direction,
         ],
-        options: { revalidate: 60, tags: [publicJobsCacheTag] },
+        options: { revalidate: 300, tags: [publicJobsCacheTag] },
       },
       {
         keyParts: ["public-sitemap-jobs"],
         options: { revalidate: 300, tags: [publicJobsCacheTag] },
       },
       {
-        keyParts: ["public-published-job-by-slug"],
-        options: { revalidate: 60, tags: [publicJobsCacheTag] },
+        keyParts: ["public-published-job-by-slug", "example-job"],
+        options: { revalidate: 300, tags: [publicJobCacheTag("example-job")] },
       },
       {
         keyParts: ["public-university-options"],
@@ -115,7 +120,7 @@ describe("public data cache", () => {
           publicJobsDefaultSort.key,
           publicJobsDefaultSort.direction,
         ],
-        options: { revalidate: 60, tags: [publicJobsCacheTag] },
+        options: { revalidate: 300, tags: [publicJobsCacheTag] },
       },
     ]));
   });
@@ -183,11 +188,32 @@ describe("public data cache", () => {
       expect.any(Function),
       ["public-season-moderator-names"],
       {
-        revalidate: 60,
+        revalidate: 300,
         tags: [publicJobsCacheTag, publicSeasonsCacheTag],
       },
     ]);
     expect(mocks.listSeasonModeratorNames).toHaveBeenCalledWith("2026");
+  });
+
+  it("isolates each job detail cache entry by key and tag", async () => {
+    const { getPublicPublishedJobBySlug } = await import("@/lib/public-data");
+    const { publicJobCacheTag } = await import("@/lib/public-cache-tags");
+
+    await getPublicPublishedJobBySlug("first-job");
+    await getPublicPublishedJobBySlug("second-job");
+
+    expect(mocks.unstableCache.mock.calls).toContainEqual([
+      expect.any(Function),
+      ["public-published-job-by-slug", "first-job"],
+      { revalidate: 300, tags: [publicJobCacheTag("first-job")] },
+    ]);
+    expect(mocks.unstableCache.mock.calls).toContainEqual([
+      expect.any(Function),
+      ["public-published-job-by-slug", "second-job"],
+      { revalidate: 300, tags: [publicJobCacheTag("second-job")] },
+    ]);
+    expect(mocks.getPublishedJobBySlug).toHaveBeenNthCalledWith(1, "first-job");
+    expect(mocks.getPublishedJobBySlug).toHaveBeenNthCalledWith(2, "second-job");
   });
 
   it("caches only the common unfiltered first jobs page", async () => {

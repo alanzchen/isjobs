@@ -231,6 +231,7 @@ export function JobTable({
           <h3>
             <Link
               href={`/jobs/${job.slug}`}
+              prefetch={false}
               className="line-clamp-2 text-sm font-medium leading-5 text-foreground hover:underline"
             >
               {job.positionName}
@@ -518,6 +519,7 @@ function TrackerAction({
         <Button asChild variant="outline" size="sm" className={controlClassName}>
           <Link
             href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}
+            prefetch={false}
             aria-label="Sign in to track"
             aria-describedby={tooltipId}
           >

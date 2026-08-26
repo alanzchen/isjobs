@@ -10,7 +10,7 @@ import {
   mcpJobSearchDefaultLimit,
   mcpJobSearchMaximumLimit,
 } from "@/lib/mcp/server";
-import { publicJobsCacheTag } from "@/lib/public-cache-tags";
+import { publicJobCacheTags } from "@/lib/public-cache-tags";
 import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
 const maximumMcpBodyBytes = 256 * 1024;
@@ -73,9 +73,14 @@ async function handleMcpPost(request: Request): Promise<Response> {
     });
     const server = createMcpServer(principal, {
       includeResourceLinks: supportsMcpResourceLinks(request.headers.get("mcp-protocol-version")),
-      onPublicJobsChanged: async () => {
-        revalidateTag(publicJobsCacheTag, { expire: 0 });
-        await invalidateVercelCdnTag(publicJobsCacheTag);
+      onPublicJobsChanged: async (slugs) => {
+        const cacheTags = publicJobCacheTags(slugs);
+        for (const cacheTag of cacheTags) {
+          revalidateTag(cacheTag, { expire: 0 });
+        }
+        await Promise.all(
+          cacheTags.map((cacheTag) => invalidateVercelCdnTag(cacheTag)),
+        );
       },
     });
     await server.connect(transport);

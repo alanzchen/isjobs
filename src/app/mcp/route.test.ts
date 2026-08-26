@@ -569,7 +569,9 @@ describe("/mcp Streamable HTTP route", () => {
       { deadline: "2026-11-01" },
     );
     expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith(`public-job:${slug}`, { expire: 0 });
     expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
+    expect(invalidateVercelCdnTag).toHaveBeenCalledWith(`public-job:${slug}`);
   });
 
   it("returns a jobs:edit challenge before invoking unpublish_job", async () => {
@@ -629,7 +631,9 @@ describe("/mcp Streamable HTTP route", () => {
     });
     expect(unpublishJobForActor).toHaveBeenCalledWith(mocks.principal.user, slug);
     expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith(`public-job:${slug}`, { expire: 0 });
     expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
+    expect(invalidateVercelCdnTag).toHaveBeenCalledWith(`public-job:${slug}`);
   });
 
   it("rejects a foreign Origin before authentication", async () => {

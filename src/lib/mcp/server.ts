@@ -157,7 +157,7 @@ export function createMcpServer(
     onPublicJobsChanged,
   }: {
     includeResourceLinks?: boolean;
-    onPublicJobsChanged?: () => void | Promise<void>;
+    onPublicJobsChanged?: (slugs: readonly string[]) => void | Promise<void>;
   } = {},
 ): McpServer {
   const executeScoped = (scope: ApiScope, operation: () => unknown | Promise<unknown>) =>
@@ -224,7 +224,7 @@ export function createMcpServer(
     async (input) =>
       executeScoped("jobs:write", async () => {
         const job = await submitJobForActor(principal.user, input);
-        await onPublicJobsChanged?.();
+        await onPublicJobsChanged?.([job.slug]);
         return job;
       }),
   );
@@ -242,7 +242,7 @@ export function createMcpServer(
     async ({ slug, ...changes }) =>
       executeScoped("jobs:edit", async () => {
         const job = await updateJobForActor(principal.user, slug, changes);
-        await onPublicJobsChanged?.();
+        await onPublicJobsChanged?.([slug, job.slug]);
         return job;
       }),
   );
@@ -260,7 +260,7 @@ export function createMcpServer(
     async ({ slug }) =>
       executeScoped("jobs:edit", async () => {
         const result = await unpublishJobForActor(principal.user, slug);
-        await onPublicJobsChanged?.();
+        await onPublicJobsChanged?.([slug]);
         return result;
       }),
   );

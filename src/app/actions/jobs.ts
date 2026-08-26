@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import type { ModerationActionState } from "@/lib/action-states";
@@ -24,9 +24,7 @@ import type {
   JobSubmissionFieldErrors,
   JobSubmissionValues,
 } from "@/lib/job-submission-state";
-import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 import { invalidatePublicJobViews } from "@/lib/public-job-invalidation";
-import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { createJobSubmission, createPrivateJobApplicationDraft } from "@/lib/workflows";
 
 export async function submitJobAction(
@@ -102,13 +100,10 @@ export async function submitJobAction(
         input: normalizedInput,
       });
       await insertJobSubmission(result);
-      updateTag(publicJobsCacheTag);
-      await invalidateVercelCdnTag(publicJobsCacheTag);
-      revalidatePath("/");
-      revalidatePath("/jobs");
-      if (currentSeason) {
-        revalidatePath(`/seasons/${currentSeason.slug}`);
-      }
+      await invalidatePublicJobViews({
+        slug: result.slug,
+        seasonSlugs: currentSeason ? [currentSeason.slug] : [],
+      });
       destination = `/jobs/${result.slug}`;
     }
   } catch (error) {

@@ -140,6 +140,9 @@ describe("submitJobAction", () => {
       expect.stringMatching(/^\/jobs\/assistant-professor-example-university-/),
     );
     expect(updateTag).toHaveBeenCalledWith("public-jobs");
+    expect(updateTag).toHaveBeenCalledWith(
+      expect.stringMatching(/^public-job:assistant-professor-example-university-/),
+    );
     expect(insertApplication).not.toHaveBeenCalled();
   });
 
@@ -419,6 +422,7 @@ describe("moderation actions", () => {
 
     expect(result).toEqual({ status: "success", message: "Job approved." });
     expect(updateTag).toHaveBeenCalledWith("public-jobs");
+    expect(updateTag).toHaveBeenCalledWith("public-job:moderated-job");
     expect(revalidatePath).toHaveBeenCalledWith("/jobs/moderated-job");
     expect(revalidatePath).toHaveBeenCalledWith("/seasons/2026");
   });

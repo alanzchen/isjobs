@@ -34,7 +34,7 @@ describe("GET /api/jobs", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe(
-      "public, s-maxage=60, stale-while-revalidate=300",
+      "public, s-maxage=300, stale-while-revalidate=3600",
     );
     expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs,public-seasons");
     expect(await response.json()).toMatchObject({ count: 0, jobs: [] });
