@@ -10,8 +10,7 @@ type PostgresOptionsWithPipeline = postgres.Options<
 type DatabaseClientState = {
   sql: postgres.Sql;
   activeReads: number;
-  lastSuccessfulReadAt: number;
-  livenessCheck?: Promise<void>;
+  resolveReadsDrained?: () => void;
   retirement?: Promise<void>;
   retired: boolean;
 };
@@ -20,8 +19,6 @@ let readClientState: DatabaseClientState | undefined;
 let directSql: postgres.Sql | undefined;
 
 export const databaseQueryDeadlineMs = 10_000;
-export const databaseLivenessTimeoutMs = 2_000;
-export const databaseLivenessIdleThresholdMs = 20_000;
 const databaseReadPoolSize = 1;
 const databaseDirectPoolSize = 1;
 const databaseReadMaxPipeline = 0;
@@ -33,7 +30,7 @@ export class DatabaseQueryTimeoutError extends Error {
   constructor(
     readonly operation: string,
     readonly timeoutMs: number,
-    readonly source: "application" | "database" | "liveness" = "application",
+    readonly source: "application" | "database" = "application",
   ) {
     super(`Database query ${operation} exceeded its ${timeoutMs}ms deadline`);
     this.name = "DatabaseQueryTimeoutError";
@@ -41,9 +38,8 @@ export class DatabaseQueryTimeoutError extends Error {
 }
 
 /**
- * Execute one read-only database operation. The factory must not mutate data:
- * it may be moved to a fresh client only when a stale-client preflight fails,
- * and it is never invoked again after the primary read has started.
+ * Execute one read-only database operation. The factory must not mutate data,
+ * and it is never invoked again after the read has started.
  */
 export async function executeQueryWithDeadline<TResult>(
   operation: string,
@@ -51,12 +47,10 @@ export async function executeQueryWithDeadline<TResult>(
   timeoutMs = databaseQueryDeadlineMs,
 ): Promise<TResult> {
   const startedAt = Date.now();
-  let deadlineExpired = false;
   let primaryReadState: DatabaseClientState | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timeout = setTimeout(() => {
-      deadlineExpired = true;
       reportQueryTimeout({
         operation,
         timeoutMs,
@@ -65,8 +59,9 @@ export async function executeQueryWithDeadline<TResult>(
       });
       if (primaryReadState) {
         // This generation is exclusively read-only. Detach it synchronously so
-        // later requests cannot queue behind a frozen socket, then close every
-        // connection in that generation. No mutation can be interrupted.
+        // later requests cannot queue behind a frozen socket. Its connection is
+        // closed only after reads already assigned to it settle, so one expired
+        // caller cannot destroy unrelated concurrent reads.
         void retireReadClient(primaryReadState);
       }
       reject(new DatabaseQueryTimeoutError(operation, timeoutMs));
@@ -77,7 +72,6 @@ export async function executeQueryWithDeadline<TResult>(
     queryFactory,
     timeoutMs,
     startedAt,
-    () => deadlineExpired,
     (state) => {
       primaryReadState = state;
     },
@@ -203,9 +197,6 @@ function getOrCreateReadClientState(): DatabaseClientState {
         databaseReadMaxPipeline,
       ),
       activeReads: 0,
-      // A new Postgres.js client has no frozen sockets to validate. Its first
-      // wrapped read can connect normally without a redundant preflight.
-      lastSuccessfulReadAt: Date.now(),
       retired: false,
     };
   }
@@ -217,30 +208,9 @@ async function executeReadQuery<TResult>(
   queryFactory: (sql: postgres.Sql) => PromiseLike<TResult>,
   timeoutMs: number,
   startedAt: number,
-  deadlineExpired: () => boolean,
   onPrimaryReadStart: (state: DatabaseClientState) => void,
 ): Promise<TResult> {
   let state = getOrCreateReadClientState();
-
-  try {
-    await ensureDatabaseLiveness(state, operation);
-  } catch (error) {
-    if (!state.retired) {
-      throw error;
-    }
-    if (deadlineExpired()) {
-      throw new DatabaseQueryTimeoutError(operation, timeoutMs);
-    }
-    // The factory has not run, so this is safe for an explicitly read-only
-    // operation. All waiters converge on the same replacement generation.
-    state = getOrCreateReadClientState();
-  }
-
-  if (deadlineExpired()) {
-    // The caller deadline never closes the pool and must not start a query
-    // after timing out while a liveness check was still in flight.
-    throw new DatabaseQueryTimeoutError(operation, timeoutMs);
-  }
 
   if (state.retired) {
     state = getOrCreateReadClientState();
@@ -253,17 +223,15 @@ async function executeReadQuery<TResult>(
     // Invoked exactly once. Errors after this point never replay the read.
     query = queryFactory(state.sql);
   } catch (error) {
-    state.activeReads = Math.max(0, state.activeReads - 1);
+    recycleReadClientAfterConnectionError(state, error);
+    releaseReadClient(state);
     throw error;
   }
 
   return await Promise.resolve(query)
-    .then((result) => {
-      state.lastSuccessfulReadAt = Date.now();
-      return result;
-    })
     .catch((error: unknown) => {
       if (!hasSqlState(error, "57014")) {
+        recycleReadClientAfterConnectionError(state, error);
         throw error;
       }
 
@@ -279,111 +247,79 @@ async function executeReadQuery<TResult>(
     .finally(() => {
       // Keep the generation busy until the underlying query actually settles,
       // even when the application deadline has already returned to the caller.
-      state.activeReads = Math.max(0, state.activeReads - 1);
+      releaseReadClient(state);
     });
 }
 
-async function ensureDatabaseLiveness(
+const databaseConnectionErrorCodes = new Set([
+  "CONNECT_TIMEOUT",
+  "CONNECTION_DESTROYED",
+  "ECONNABORTED",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EPIPE",
+  "ETIMEDOUT",
+]);
+
+function recycleReadClientAfterConnectionError(
   state: DatabaseClientState,
-  operation: string,
-): Promise<void> {
-  if (state.retired) {
-    throw new DatabaseQueryTimeoutError(
-      operation,
-      databaseLivenessTimeoutMs,
-      "liveness",
-    );
+  error: unknown,
+): void {
+  if (isConnectionError(error)) {
+    void retireReadClient(state);
   }
-  if (state.livenessCheck) {
-    return state.livenessCheck;
-  }
-  if (
-    state.activeReads > 0
-    || Date.now() - state.lastSuccessfulReadAt < databaseLivenessIdleThresholdMs
-  ) {
+}
+
+function isConnectionError(error: unknown): boolean {
+  const code = errorCode(error);
+  return Boolean(
+    code
+    && (code.startsWith("08") || databaseConnectionErrorCodes.has(code)),
+  );
+}
+
+function releaseReadClient(state: DatabaseClientState): void {
+  state.activeReads = Math.max(0, state.activeReads - 1);
+  if (state.activeReads !== 0) {
     return;
   }
 
-  const livenessCheck = runDatabaseLivenessCheck(state, operation);
-  state.livenessCheck = livenessCheck;
-  try {
-    await livenessCheck;
-  } finally {
-    if (state.livenessCheck === livenessCheck) {
-      state.livenessCheck = undefined;
-    }
-  }
-}
-
-async function runDatabaseLivenessCheck(
-  state: DatabaseClientState,
-  operation: string,
-): Promise<void> {
-  const startedAt = Date.now();
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timeout = setTimeout(() => {
-      reject(
-        new DatabaseQueryTimeoutError(
-          operation,
-          databaseLivenessTimeoutMs,
-          "liveness",
-        ),
-      );
-    }, databaseLivenessTimeoutMs);
-  });
-
-  try {
-    await Promise.race([
-      Promise.all(
-        Array.from(
-          { length: databaseReadPoolSize },
-          () => Promise.resolve(state.sql`select 1 as alive`),
-        ),
-      ),
-      deadline,
-    ]);
-  } catch (error) {
-    console.error("Database client liveness check failed", {
-      operation,
-      timeoutMs: databaseLivenessTimeoutMs,
-      elapsedMs: Date.now() - startedAt,
-      reason: error instanceof DatabaseQueryTimeoutError
-        ? "timeout"
-        : errorCode(error) ?? "connection_error",
-    });
-    await retireReadClient(state);
-    throw error;
-  } finally {
-    if (timeout !== undefined) {
-      clearTimeout(timeout);
-    }
-  }
+  const resolveReadsDrained = state.resolveReadsDrained;
+  state.resolveReadsDrained = undefined;
+  resolveReadsDrained?.();
 }
 
 async function retireReadClient(state: DatabaseClientState): Promise<void> {
-  if (state.retired) {
-    await state.retirement;
-    return;
+  if (!state.retired) {
+    state.retired = true;
+    if (readClientState === state) {
+      readClientState = undefined;
+    }
+    state.retirement = closeReadClientWhenDrained(state);
   }
-  state.retired = true;
-  if (readClientState === state) {
-    readClientState = undefined;
+
+  await state.retirement;
+}
+
+async function closeReadClientWhenDrained(
+  state: DatabaseClientState,
+): Promise<void> {
+  if (state.activeReads > 0) {
+    await new Promise<void>((resolve) => {
+      state.resolveReadsDrained = resolve;
+    });
   }
 
   try {
-    state.retirement = state.sql.end({ timeout: 0 }).catch((error) => {
-      console.error("Unable to recycle database client", {
-        reason: errorCode(error) ?? "connection_error",
-      });
-    });
+    await state.sql.end({ timeout: 0 });
   } catch (error) {
     console.error("Unable to recycle database client", {
       reason: errorCode(error) ?? "connection_error",
     });
-    state.retirement = Promise.resolve();
   }
-  await state.retirement;
 }
 
 function hasSqlState(error: unknown, sqlState: string): boolean {

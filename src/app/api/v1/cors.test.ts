@@ -154,14 +154,17 @@ describe("REST API browser CORS", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe(allowedOrigin);
     expect(response.headers.get("vary")).toContain("Origin");
     expect(response.headers.get("cache-control")).toBe(
-      "public, s-maxage=60, stale-while-revalidate=300",
+      "public, s-maxage=300, stale-while-revalidate=3600",
     );
     expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs");
     expect(listApiJobs).toHaveBeenCalledWith({ limit: 50, offset: 0 });
   });
 
   it("expires cached public jobs after an API submission", async () => {
-    vi.mocked(submitJobForActor).mockResolvedValue({ id: "job_1" } as never);
+    vi.mocked(submitJobForActor).mockResolvedValue({
+      id: "job_1",
+      slug: "synthetic-job",
+    } as never);
 
     const response = await postJob(
       new Request("https://isjobs.test/api/v1/jobs", {
@@ -173,6 +176,9 @@ describe("REST API browser CORS", () => {
 
     expect(response.status).toBe(201);
     expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith("public-job:synthetic-job", {
+      expire: 0,
+    });
   });
 
   it("adds the configured Origin to tracker bearer-auth errors", async () => {

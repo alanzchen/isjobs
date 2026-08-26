@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { trackPublicJobFromListingAction } from "@/app/actions/applications";
@@ -86,6 +86,27 @@ vi.mock("@dnd-kit/react/sortable", () => ({
 
 vi.mock("@/app/actions/applications", () => ({
   trackPublicJobFromListingAction: vi.fn(),
+}));
+
+vi.mock("next/link", () => ({
+  default: ({
+    children,
+    href,
+    prefetch,
+    ...props
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+    children?: ReactNode;
+    href: string;
+    prefetch?: boolean;
+  }) => (
+    <a
+      {...props}
+      href={href}
+      data-prefetch={prefetch === false ? "false" : "default"}
+    >
+      {children}
+    </a>
+  ),
 }));
 
 const user: PublicUser = {
@@ -213,10 +234,14 @@ describe("JobTable", () => {
         name: "Assistant Professor in Information Systems",
       }),
     ).toBeInTheDocument();
-    expect(within(firstRow).getByRole("link", { name: "Assistant Professor in Information Systems" })).toHaveAttribute(
+    const jobDetailLink = within(firstRow).getByRole("link", {
+      name: "Assistant Professor in Information Systems",
+    });
+    expect(jobDetailLink).toHaveAttribute(
       "href",
       "/jobs/assistant-professor-information-systems",
     );
+    expect(jobDetailLink).toHaveAttribute("data-prefetch", "false");
     expect(within(firstRow).getByText("University of Minnesota")).toBeInTheDocument();
     expect(within(firstRow).getByText("Carlson School of Management")).toBeInTheDocument();
     expect(within(firstRow).getByRole("cell", { name: "Ada Lovelace" })).toBeInTheDocument();
@@ -898,14 +923,15 @@ describe("JobTable", () => {
   it("names the unauthenticated tracker link by its action", () => {
     render(<JobTable jobs={jobs} />);
 
-    expect(
+    const signInLink =
       within(screen.getByTestId("job-row-job_1")).getByRole("link", {
         name: "Sign in to track",
-      }),
-    ).toHaveAttribute(
+      });
+    expect(signInLink).toHaveAttribute(
       "href",
       "/sign-in?returnTo=%2Fjobs%2Fassistant-professor-information-systems",
     );
+    expect(signInLink).toHaveAttribute("data-prefetch", "false");
   });
 });
 

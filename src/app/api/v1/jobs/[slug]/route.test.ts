@@ -104,9 +104,11 @@ describe("/api/v1/jobs/{slug}", () => {
       "https://browser-client.example",
     );
     expect(response.headers.get("cache-control")).toBe(
-      "public, s-maxage=60, stale-while-revalidate=300",
+      "public, s-maxage=300, stale-while-revalidate=3600",
     );
-    expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs");
+    expect(response.headers.get("vercel-cache-tag")).toBe(
+      "public-job:assistant-professor-job-1",
+    );
     await expect(response.json()).resolves.toEqual({
       job: expect.objectContaining({
         id: "job_1",
@@ -183,7 +185,14 @@ describe("/api/v1/jobs/{slug}", () => {
       patch,
     );
     expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith(
+      "public-job:assistant-professor-job-1",
+      { expire: 0 },
+    );
     expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
+    expect(invalidateVercelCdnTag).toHaveBeenCalledWith(
+      "public-job:assistant-professor-job-1",
+    );
   });
 
   it("returns a scope-specific bearer challenge before job edit work", async () => {
@@ -236,7 +245,14 @@ describe("/api/v1/jobs/{slug}", () => {
       "assistant-professor-job-1",
     );
     expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith(
+      "public-job:assistant-professor-job-1",
+      { expire: 0 },
+    );
     expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
+    expect(invalidateVercelCdnTag).toHaveBeenCalledWith(
+      "public-job:assistant-professor-job-1",
+    );
   });
 
   it("requires jobs:edit before unpublishing", async () => {

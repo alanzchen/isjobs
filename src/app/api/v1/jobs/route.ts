@@ -4,7 +4,7 @@ import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
 import { apiJson, publicApiJson, readJsonBody } from "@/lib/api-request";
-import { publicJobsCacheTag } from "@/lib/public-cache-tags";
+import { publicJobCacheTags } from "@/lib/public-cache-tags";
 import { listApiJobs, submitJobForActor } from "@/lib/services/jobs";
 import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
@@ -40,8 +40,11 @@ export async function POST(request: Request) {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "jobs:write");
     const job = await submitJobForActor(principal.user, await readJsonBody(request));
-    revalidateTag(publicJobsCacheTag, { expire: 0 });
-    await invalidateVercelCdnTag(publicJobsCacheTag);
+    const cacheTags = publicJobCacheTags([job.slug]);
+    for (const cacheTag of cacheTags) {
+      revalidateTag(cacheTag, { expire: 0 });
+    }
+    await Promise.all(cacheTags.map((cacheTag) => invalidateVercelCdnTag(cacheTag)));
     return withApiCors(request, apiJson({ job }, { status: 201 }));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));

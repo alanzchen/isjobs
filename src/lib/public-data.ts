@@ -21,6 +21,7 @@ import {
   type JobSort,
 } from "@/lib/job-sort";
 import {
+  publicJobCacheTag,
   publicJobsCacheTag,
   publicSeasonsCacheTag,
   publicUniversitiesCacheTag,
@@ -30,12 +31,13 @@ import { resolveCurrentSeason } from "@/lib/seasons";
 import type { UniversityOption } from "@/lib/universities";
 
 export {
+  publicJobCacheTag,
   publicJobsCacheTag,
   publicSeasonsCacheTag,
   publicUniversitiesCacheTag,
 } from "@/lib/public-cache-tags";
 
-const publicJobsCacheRevalidate = 60;
+const publicJobsCacheRevalidate = 300;
 const publicReferenceCacheRevalidate = 300;
 
 const loadPublicSeasons = unstable_cache(
@@ -79,15 +81,6 @@ const loadPublicSitemapJobs = unstable_cache(
   ["public-sitemap-jobs"],
   {
     revalidate: publicReferenceCacheRevalidate,
-    tags: [publicJobsCacheTag],
-  },
-);
-
-const loadPublicPublishedJobBySlug = unstable_cache(
-  (slug: string) => getPublishedJobBySlug(slug),
-  ["public-published-job-by-slug"],
-  {
-    revalidate: publicJobsCacheRevalidate,
     tags: [publicJobsCacheTag],
   },
 );
@@ -165,7 +158,14 @@ export async function listPublicSitemapJobs(): Promise<PublicJobRecord[]> {
 export async function getPublicPublishedJobBySlug(
   slug: string,
 ): Promise<PublicJobDetailRecord | undefined> {
-  return loadPublicPublishedJobBySlug(slug);
+  return unstable_cache(
+    () => getPublishedJobBySlug(slug),
+    ["public-published-job-by-slug", slug],
+    {
+      revalidate: publicJobsCacheRevalidate,
+      tags: [publicJobCacheTag(slug)],
+    },
+  )();
 }
 
 export async function listPublicUniversityOptions(): Promise<UniversityOption[]> {

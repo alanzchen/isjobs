@@ -98,6 +98,7 @@ describe("IS Jobs MCP server", () => {
     vi.mocked(listApiJobs).mockResolvedValue([] as never);
     vi.mocked(submitJobForActor).mockResolvedValue({
       id: "job_1",
+      slug: "assistant-professor-example-university-job-1",
       applicationUrl: "https://apply.example.edu/jobs/1",
     } as never);
     vi.mocked(submitJobEditSuggestion).mockResolvedValue({
@@ -496,6 +497,16 @@ describe("IS Jobs MCP server", () => {
       }),
     });
     expect(onPublicJobsChanged).toHaveBeenCalledTimes(3);
+    expect(onPublicJobsChanged).toHaveBeenNthCalledWith(1, [
+      "assistant-professor-example-university-job-1",
+    ]);
+    expect(onPublicJobsChanged).toHaveBeenNthCalledWith(2, [
+      "assistant-professor-example-university-job-1",
+      "assistant-professor-example-university-job-1",
+    ]);
+    expect(onPublicJobsChanged).toHaveBeenNthCalledWith(3, [
+      "assistant-professor-example-university-job-1",
+    ]);
     expect(listTrackerApplications).toHaveBeenCalledWith(user.id);
     expect(getTrackerApplication).toHaveBeenCalledWith(user.id, applicationId);
     expect(createTrackerApplication).toHaveBeenCalledWith(
@@ -618,6 +629,7 @@ describe("IS Jobs MCP server", () => {
       }),
     );
     expect(onPublicJobsChanged).toHaveBeenCalledOnce();
+    expect(onPublicJobsChanged).toHaveBeenCalledWith([job.slug, job.slug]);
   });
 
   it("does not invalidate public jobs when an update fails", async () => {
@@ -953,7 +965,7 @@ async function connectClient(
     onPublicJobsChanged,
   }: {
     includeResourceLinks?: boolean;
-    onPublicJobsChanged?: () => void | Promise<void>;
+    onPublicJobsChanged?: (slugs: readonly string[]) => void | Promise<void>;
   } = {},
 ): Promise<{ client: Client }> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

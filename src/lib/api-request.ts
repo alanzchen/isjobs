@@ -7,7 +7,7 @@ import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 
 const maximumJsonBytes = 128 * 1024;
 
-export const publicReadCacheControl = "public, s-maxage=60, stale-while-revalidate=300";
+export const publicReadCacheControl = "public, s-maxage=300, stale-while-revalidate=3600";
 export const defaultPrivateListLimit = 100;
 export const maximumPrivateListLimit = 200;
 export const maximumPrivateListOffset = 10_000;
@@ -112,9 +112,13 @@ export function apiJson(data: unknown, init: ResponseInit = {}): NextResponse {
   return NextResponse.json(data, { ...init, headers });
 }
 
-export function publicApiJson(data: unknown, init: ResponseInit = {}): NextResponse {
+export function publicApiJson(
+  data: unknown,
+  init: ResponseInit = {},
+  cacheTags: readonly string[] = [publicJobsCacheTag],
+): NextResponse {
   const headers = new Headers(init.headers);
-  applyPublicCacheHeaders(headers, [publicJobsCacheTag]);
+  applyPublicCacheHeaders(headers, cacheTags);
   return apiJson(data, { ...init, headers });
 }
 

@@ -4,7 +4,7 @@ import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
 import { apiJson, publicApiJson, readJsonBody } from "@/lib/api-request";
-import { publicJobsCacheTag } from "@/lib/public-cache-tags";
+import { publicJobCacheTag, publicJobCacheTags } from "@/lib/public-cache-tags";
 import {
   getApiJobBySlug,
   unpublishJobForActor,
@@ -18,8 +18,9 @@ export async function GET(request: Request, context: RouteContext) {
   const originFailure = validateApiOrigin(request);
   if (originFailure) return originFailure;
   try {
-    const job = await getApiJobBySlug((await context.params).slug);
-    return withApiCors(request, publicApiJson({ job }));
+    const { slug } = await context.params;
+    const job = await getApiJobBySlug(slug);
+    return withApiCors(request, publicApiJson({ job }, {}, [publicJobCacheTag(slug)]));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));
   }
@@ -31,13 +32,13 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "jobs:edit");
+    const { slug } = await context.params;
     const job = await updateJobForActor(
       principal.user,
-      (await context.params).slug,
+      slug,
       await readJsonBody(request),
     );
-    revalidateTag(publicJobsCacheTag, { expire: 0 });
-    await invalidateVercelCdnTag(publicJobsCacheTag);
+    await invalidatePublicJobCacheTags([slug, job.slug]);
     return withApiCors(request, apiJson({ job }));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));
@@ -50,9 +51,9 @@ export async function DELETE(request: Request, context: RouteContext) {
   try {
     const principal = await authenticateApiRequest(request);
     assertApiScope(principal, "jobs:edit");
-    await unpublishJobForActor(principal.user, (await context.params).slug);
-    revalidateTag(publicJobsCacheTag, { expire: 0 });
-    await invalidateVercelCdnTag(publicJobsCacheTag);
+    const { slug } = await context.params;
+    await unpublishJobForActor(principal.user, slug);
+    await invalidatePublicJobCacheTags([slug]);
     return withApiCors(
       request,
       new Response(null, { status: 204, headers: { "cache-control": "no-store" } }),
@@ -64,4 +65,12 @@ export async function DELETE(request: Request, context: RouteContext) {
 
 export async function OPTIONS(request: Request) {
   return apiCorsPreflight(request, "GET, PATCH, DELETE, OPTIONS");
+}
+
+async function invalidatePublicJobCacheTags(slugs: readonly string[]): Promise<void> {
+  const cacheTags = publicJobCacheTags(slugs);
+  for (const cacheTag of cacheTags) {
+    revalidateTag(cacheTag, { expire: 0 });
+  }
+  await Promise.all(cacheTags.map((cacheTag) => invalidateVercelCdnTag(cacheTag)));
 }
