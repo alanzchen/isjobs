@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { postgresMock } = vi.hoisted(() => ({
+const { attachDatabasePoolMock, poolReleaseMock, postgresMock } = vi.hoisted(() => ({
+  attachDatabasePoolMock: vi.fn(),
+  poolReleaseMock: vi.fn(),
   postgresMock: vi.fn(),
 }));
 
+vi.mock("@vercel/functions", () => ({
+  attachDatabasePool: attachDatabasePoolMock,
+}));
 vi.mock("postgres", () => ({ default: postgresMock }));
 
 type MockSql = ReturnType<typeof makeSql>;
@@ -11,6 +16,13 @@ type MockSql = ReturnType<typeof makeSql>;
 describe("database configuration", () => {
   beforeEach(() => {
     vi.resetModules();
+    attachDatabasePoolMock.mockReset();
+    poolReleaseMock.mockReset();
+    attachDatabasePoolMock.mockImplementation((pool: {
+      on?: (event: "release", listener: () => void) => void;
+    }) => {
+      pool.on?.("release", poolReleaseMock);
+    });
     postgresMock.mockReset();
   });
 
@@ -67,7 +79,7 @@ describe("database configuration", () => {
           max: 1,
           prepare: false,
           idle_timeout: 5,
-          connect_timeout: 3,
+          connect_timeout: 10,
           max_lifetime: 60 * 30,
           max_pipeline: 1,
         },
@@ -78,7 +90,7 @@ describe("database configuration", () => {
           max: 2,
           prepare: false,
           idle_timeout: 5,
-          connect_timeout: 3,
+          connect_timeout: 5,
           max_lifetime: 60 * 30,
           max_pipeline: 0,
         },
@@ -87,6 +99,11 @@ describe("database configuration", () => {
     for (const call of postgresMock.mock.calls) {
       expect(call[1]).not.toHaveProperty("connection");
     }
+    expect(attachDatabasePoolMock).toHaveBeenCalledOnce();
+    expect(attachDatabasePoolMock).toHaveBeenCalledWith({
+      options: { idleTimeoutMillis: 5_000 },
+      on: expect.any(Function),
+    });
     expect(queryFactory).toHaveBeenCalledWith(read);
   });
 
@@ -187,6 +204,7 @@ describe("database configuration", () => {
     expect(queryFactory).toHaveBeenCalledOnce();
     expect(postgresMock).toHaveBeenCalledOnce();
     expect(stale.end).toHaveBeenCalledOnce();
+    expect(poolReleaseMock).not.toHaveBeenCalled();
   });
 
   it("does not destroy concurrent reads when one caller times out", async () => {
@@ -253,6 +271,7 @@ describe("database configuration", () => {
     ).resolves.toEqual([{ id: "row_1" }]);
     expect(telemetry).not.toHaveBeenCalled();
     expect(sql.end).not.toHaveBeenCalled();
+    expect(poolReleaseMock).toHaveBeenCalledOnce();
   });
 
   it("translates SQLSTATE 57014 without replaying the primary read", async () => {
@@ -340,6 +359,7 @@ describe("database configuration", () => {
     await vi.waitFor(() => expect(stale.end).toHaveBeenCalledOnce());
     expect(stale.end).toHaveBeenCalledWith({ timeout: 0 });
     expect(fresh.end).not.toHaveBeenCalled();
+    expect(poolReleaseMock).toHaveBeenCalledOnce();
     expect(telemetry).toHaveBeenCalledWith(
       "Retrying read after database connection failure",
       {
@@ -450,6 +470,10 @@ describe("database configuration", () => {
     ).resolves.toEqual({ slug: "job-slug" });
 
     expect(sql.begin).toHaveBeenCalledOnce();
+    expect(postgresMock.mock.calls[0]?.[1]).toMatchObject({
+      connect_timeout: 10,
+    });
+    expect(attachDatabasePoolMock).not.toHaveBeenCalled();
     expect(transactionFactory).toHaveBeenCalledOnce();
     expect(transactionFactory).toHaveBeenCalledWith(sql);
     expect(renderSqlCalls(sql)).toEqual([

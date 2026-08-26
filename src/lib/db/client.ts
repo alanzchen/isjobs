@@ -1,3 +1,4 @@
+import { attachDatabasePool } from "@vercel/functions";
 import postgres from "postgres";
 
 type PostgresOptionsWithPipeline = postgres.Options<
@@ -11,6 +12,7 @@ type DatabaseClientState = {
   sql: postgres.Sql;
   activeReads: number;
   idleSince?: number;
+  notifyPoolReleased?: () => void;
   resolveReadsDrained?: () => void;
   retirement?: Promise<void>;
   retired: boolean;
@@ -25,7 +27,8 @@ const databaseDirectPoolSize = 1;
 const databaseReadMaxPipeline = 0;
 const databaseTransactionMaxPipeline = 1;
 const databaseClientIdleTimeoutSeconds = 5;
-const databaseConnectTimeoutSeconds = 3;
+const databaseReadConnectTimeoutSeconds = 5;
+const databaseDirectConnectTimeoutSeconds = 10;
 const databaseReadMaxIdleMs = databaseClientIdleTimeoutSeconds * 1_000;
 const databaseReadMaxAttempts = 2;
 
@@ -111,6 +114,7 @@ export function getSql(): postgres.Sql {
     directSql = createDatabaseClient(
       databaseDirectPoolSize,
       databaseTransactionMaxPipeline,
+      databaseDirectConnectTimeoutSeconds,
     );
   }
   return directSql;
@@ -129,7 +133,11 @@ export async function withFreshTransaction<TResult>(
   statementTimeoutMs = databaseQueryDeadlineMs,
 ): Promise<TResult> {
   const startedAt = Date.now();
-  const sql = createDatabaseClient(1, databaseTransactionMaxPipeline);
+  const sql = createDatabaseClient(
+    1,
+    databaseTransactionMaxPipeline,
+    databaseDirectConnectTimeoutSeconds,
+  );
   try {
     return await sql.begin(async (transaction) => {
       // Supavisor transaction mode must not receive session-level connection
@@ -171,7 +179,11 @@ export async function withFreshTransaction<TResult>(
   }
 }
 
-function createDatabaseClient(max: number, maxPipeline: number): postgres.Sql {
+function createDatabaseClient(
+  max: number,
+  maxPipeline: number,
+  connectTimeoutSeconds: number,
+): postgres.Sql {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL is required for database mutations");
   }
@@ -181,7 +193,7 @@ function createDatabaseClient(max: number, maxPipeline: number): postgres.Sql {
     max,
     prepare: false,
     idle_timeout: databaseClientIdleTimeoutSeconds,
-    connect_timeout: databaseConnectTimeoutSeconds,
+    connect_timeout: connectTimeoutSeconds,
     max_lifetime: 60 * 30,
     // Postgres.js 3.4.9 requires at least one pipeline slot for sql.begin().
     // Read-only clients keep zero followers; transaction-capable clients use
@@ -210,16 +222,33 @@ function getOrCreateReadClientState(): DatabaseClientState {
   }
 
   if (!readClientState) {
-    readClientState = {
+    const state: DatabaseClientState = {
       sql: createDatabaseClient(
         databaseReadPoolSize,
         databaseReadMaxPipeline,
+        databaseReadConnectTimeoutSeconds,
       ),
       activeReads: 0,
       retired: false,
     };
+    readClientState = state;
+    attachReadClientLifecycle(state);
   }
   return readClientState;
+}
+
+function attachReadClientLifecycle(state: DatabaseClientState): void {
+  attachDatabasePool({
+    options: {
+      idleTimeoutMillis: databaseReadMaxIdleMs,
+    },
+    on: (
+      _event: "release",
+      listener: (...args: unknown[]) => void,
+    ) => {
+      state.notifyPoolReleased = () => listener();
+    },
+  });
 }
 
 async function executeReadQuery<TResult>(
@@ -303,6 +332,12 @@ function releaseReadClient(state: DatabaseClientState): void {
   }
 
   state.idleSince = Date.now();
+  if (!state.retired) {
+    // Keep the Fluid Compute instance alive until Postgres.js has had enough
+    // active time to close idle sockets. Its own timer otherwise pauses while
+    // the instance is suspended, leaving a phantom connection on resume.
+    state.notifyPoolReleased?.();
+  }
 
   const resolveReadsDrained = state.resolveReadsDrained;
   state.resolveReadsDrained = undefined;
