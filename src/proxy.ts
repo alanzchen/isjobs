@@ -24,6 +24,15 @@ const ignoredPaths = new Set([
 ]);
 
 export function proxy(request: NextRequest): NextResponse | Response {
+  // Representation negotiation only applies when retrieving a page. Next.js
+  // Server Actions POST to the current page with `Accept: text/x-component`;
+  // negotiating those requests as HTML/Markdown would reject the action before
+  // it reaches the application. Other non-retrieval methods must pass through
+  // for the same reason.
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return NextResponse.next();
+  }
+
   const requestPath = normalizePath(request.nextUrl.pathname);
   if (!isNegotiatedPagePath(requestPath)) {
     return NextResponse.next();
