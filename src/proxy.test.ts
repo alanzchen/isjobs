@@ -4,6 +4,24 @@ import { describe, expect, it } from "vitest";
 import { proxy } from "@/proxy";
 
 describe("page content negotiation proxy", () => {
+  it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS"])(
+    "passes %s requests through without representation negotiation",
+    (method) => {
+      const response = proxy(new NextRequest("https://isjobs.test/jobs/new", {
+        method,
+        headers: {
+          accept: "text/x-component",
+          "next-action": "synthetic-action-id",
+        },
+      }));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(response.headers.get("vary")).toBeNull();
+    },
+  );
+
   it("rewrites a Markdown-preferred canonical page and varies on Accept", () => {
     const response = proxy(new NextRequest("https://isjobs.test/about", {
       headers: { accept: "text/markdown, text/html;q=0.8" },
@@ -23,6 +41,18 @@ describe("page content negotiation proxy", () => {
     expect(response.headers.get("x-middleware-rewrite")).toBe(
       "https://isjobs.test/.well-known/markdown",
     );
+  });
+
+  it("continues to negotiate HEAD requests", () => {
+    const response = proxy(new NextRequest("https://isjobs.test/about", {
+      method: "HEAD",
+      headers: { accept: "text/markdown" },
+    }));
+
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "https://isjobs.test/.well-known/markdown/about",
+    );
+    expect(response.headers.get("vary")).toContain("Accept");
   });
 
   it("returns 406 when a client rejects both available representations", async () => {
