@@ -623,7 +623,11 @@ export async function listUniversitiesPage(
   const rows = await executeQueryWithDeadline("public.universities-page", (sql) => sql`
     with public_universities as materialized (
       select
-        universities.*,
+        universities.id,
+        universities.slug,
+        universities.name,
+        universities.region,
+        universities.updated_at,
         count(jobs.id)::integer as published_job_count,
         count(distinct jobs.season_id)::integer as published_season_count,
         max(jobs.updated_at) as latest_job_updated_at
@@ -688,9 +692,6 @@ export async function listUniversitiesPage(
     where (
         ${query}::text is null
         or public_universities.name ilike ${searchPattern}
-        or public_universities.city ilike ${searchPattern}
-        or public_universities.state_province ilike ${searchPattern}
-        or public_universities.country ilike ${searchPattern}
         or public_universities.region ilike ${searchPattern}
         or exists (
           select 1
@@ -724,8 +725,7 @@ export async function listUniversitiesPage(
       "public.universities-page-count",
       (sql) => sql`
         with public_universities as materialized (
-          select universities.id, universities.name, universities.city,
-            universities.state_province, universities.country, universities.region
+          select universities.id, universities.name, universities.region
           from universities
           where exists (
             select 1
@@ -750,9 +750,6 @@ export async function listUniversitiesPage(
         where (
             ${query}::text is null
             or public_universities.name ilike ${searchPattern}
-            or public_universities.city ilike ${searchPattern}
-            or public_universities.state_province ilike ${searchPattern}
-            or public_universities.country ilike ${searchPattern}
             or public_universities.region ilike ${searchPattern}
             or exists (
               select 1
@@ -792,7 +789,12 @@ export async function getUniversityProfileBySlug(
 
   const rows = await executeQueryWithDeadline("public.university-detail", (sql) => sql`
     select
-      universities.*,
+      universities.id,
+      universities.slug,
+      universities.name,
+      universities.website,
+      universities.region,
+      universities.updated_at,
       public_jobs.published_job_count,
       public_jobs.published_season_count,
       greatest(
@@ -4400,9 +4402,6 @@ function mapUniversityDirectoryRecord(
   return {
     slug: String(row.slug),
     name: String(row.name),
-    city: String(row.city),
-    stateProvince: String(row.state_province ?? ""),
-    country: String(row.country),
     region: row.region as Region,
     researchClassification: mapUniversityClassification(row, "research"),
     institutionalClassification: mapUniversityClassification(row, "institutional"),
@@ -4465,9 +4464,6 @@ function listSampleUniversitiesPage(
         .map((alias) => alias.alias);
       return [
         university.name,
-        university.city,
-        university.stateProvince,
-        university.country,
         university.region,
         ...aliases,
       ].some((value) => normalizeUniversitySearchText(value).includes(normalizedQuery));
@@ -4512,9 +4508,6 @@ function getSampleUniversityProfileBySlug(
     slug: university.slug,
     name: university.name,
     website: university.website,
-    city: university.city,
-    stateProvince: university.stateProvince,
-    country: university.country,
     region: university.region,
     researchClassification,
     institutionalClassification,
@@ -4534,9 +4527,6 @@ function toUniversityDirectoryRecord(
   return {
     slug: university.slug,
     name: university.name,
-    city: university.city,
-    stateProvince: university.stateProvince,
-    country: university.country,
     region: university.region,
     researchClassification: university.researchClassification,
     institutionalClassification: university.institutionalClassification,

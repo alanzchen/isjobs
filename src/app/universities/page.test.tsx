@@ -24,9 +24,6 @@ vi.mock("@/lib/public-data", () => ({
 const university: UniversityDirectoryRecord = {
   slug: "example-university",
   name: "Example University",
-  city: "Example City",
-  stateProvince: "Minnesota",
-  country: "United States",
   region: "North America",
   researchClassification: {
     scheme: "carnegie_research",
@@ -119,6 +116,8 @@ describe("UniversitiesPage", () => {
       "0",
     );
     expect(within(table).getByRole("columnheader", { name: "University" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "Region" })).toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: "Location" })).not.toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: "Research designation" })).toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: "Institutional classification" })).toBeInTheDocument();
     expect(within(table).getByRole("link", { name: university.name })).toHaveAttribute(
@@ -126,7 +125,11 @@ describe("UniversitiesPage", () => {
       "/universities/example-university",
     );
     expect(within(table).getByText(university.researchClassification!.label)).toBeInTheDocument();
-    expect(within(table).getByText("Example City, Minnesota, United States")).toBeInTheDocument();
+    expect(within(table).getByText("North America")).toBeInTheDocument();
+    expect(screen.getByLabelText("Search universities")).toHaveAttribute(
+      "placeholder",
+      "Name, alias, or region",
+    );
     expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
       "href",
       "/universities?q=Example&research=r1",

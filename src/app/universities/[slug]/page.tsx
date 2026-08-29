@@ -26,7 +26,6 @@ import {
   publicUniversityJobsPageSize,
   safeExternalHttpUrl,
   type UniversityClassificationRecord,
-  type UniversityProfileRecord,
 } from "@/lib/university-records";
 import { formatDate, titleize } from "@/lib/utils";
 
@@ -110,7 +109,7 @@ export async function UniversityDetailPageContent({
           <div>
             <h1 className="text-2xl font-semibold sm:text-3xl">{university.name}</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              {formatUniversityLocation(university)}
+              Region: {university.region}
             </p>
           </div>
           {websiteUrl ? (
@@ -360,12 +359,4 @@ function UniversityJobRow({ job }: { job: PublicJobRecord }) {
       </TableCell>
     </TableRow>
   );
-}
-
-function formatUniversityLocation(
-  university: Pick<UniversityProfileRecord, "city" | "stateProvince" | "country">,
-): string {
-  return [university.city, university.stateProvince, university.country]
-    .filter(Boolean)
-    .join(", ") || "Location not provided";
 }

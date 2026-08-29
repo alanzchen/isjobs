@@ -34,9 +34,6 @@ export type UniversityClassificationRecord = {
 export type UniversityDirectoryRecord = {
   slug: string;
   name: string;
-  city: string;
-  stateProvince: string;
-  country: string;
   region: Region;
   researchClassification: UniversityClassificationRecord | null;
   institutionalClassification: UniversityClassificationRecord | null;

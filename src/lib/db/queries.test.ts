@@ -670,6 +670,10 @@ describe("db queries", () => {
     expect(call.query).toContain("jobs.university_id = universities.id");
     expect(call.query).toContain("count(distinct jobs.season_id)");
     expect(call.query).toContain("from university_aliases");
+    expect(call.query).toContain("public_universities.region ilike");
+    expect(call.query).not.toContain("public_universities.city ilike");
+    expect(call.query).not.toContain("public_universities.state_province ilike");
+    expect(call.query).not.toContain("public_universities.country ilike");
     expect(call.query).toContain("classification_scheme = 'carnegie_research'");
     expect(call.query).toContain("classification_scheme = 'carnegie_institutional'");
     expect(call.query).toContain("count(*) over ()");
@@ -777,8 +781,6 @@ describe("db queries", () => {
       }],
     });
     expect(Object.keys(page.universities[0]).sort()).toEqual([
-      "city",
-      "country",
       "institutionalClassification",
       "name",
       "publishedJobCount",
@@ -786,9 +788,29 @@ describe("db queries", () => {
       "region",
       "researchClassification",
       "slug",
-      "stateProvince",
       "updatedAt",
     ]);
+    expect(db.calls).toEqual([]);
+  });
+
+  it("searches the public directory by region but not detailed location", async () => {
+    db.useSampleData = true;
+    const { listUniversitiesPage } = await import("@/lib/db/queries");
+
+    await expect(listUniversitiesPage({
+      q: "Minneapolis",
+      research: null,
+      page: 1,
+    })).resolves.toEqual({ universities: [], totalCount: 0 });
+    await expect(listUniversitiesPage({
+      q: "North America",
+      research: null,
+      page: 1,
+    })).resolves.toMatchObject({
+      universities: expect.arrayContaining([
+        expect.objectContaining({ slug: "university-of-minnesota" }),
+      ]),
+    });
     expect(db.calls).toEqual([]);
   });
 

@@ -29,9 +29,6 @@ const university: UniversityProfileRecord = {
   slug: "example-university",
   name: "Example University",
   website: "https://example.test/university",
-  city: "Example City",
-  stateProvince: "Minnesota",
-  country: "United States",
   region: "North America",
   researchClassification: {
     scheme: "carnegie_research",
@@ -112,7 +109,8 @@ describe("UniversityDetailPage", () => {
     expect(getPublicUniversityBySlug).toHaveBeenCalledWith(university.slug);
     expect(listPublicUniversityJobsPage).toHaveBeenCalledWith(university.slug, 1);
     expect(screen.getByRole("heading", { level: 1, name: university.name })).toBeInTheDocument();
-    expect(screen.getByText("Example City, Minnesota, United States")).toBeInTheDocument();
+    expect(screen.getByText("Region: North America")).toBeInTheDocument();
+    expect(screen.queryByText(/Example City|Minnesota|United States/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /University website/ })).toHaveAttribute(
       "href",
       university.website,

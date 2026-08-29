@@ -22,9 +22,6 @@ const university: UniversityProfileRecord = {
   slug: "example-university",
   name: "Example University",
   website: "https://example.test",
-  city: "Example City",
-  stateProvince: "Minnesota",
-  country: "United States",
   region: "North America",
   researchClassification: {
     scheme: "carnegie_research",
@@ -101,6 +98,8 @@ describe("university Markdown representations", () => {
 
     expect(document.status).toBe(200);
     expect(document.body).toContain("# Example University");
+    expect(document.body).toContain("- Region: North America");
+    expect(document.body).not.toContain("- Location:");
     expect(document.body).toContain("### Research Activity Designation");
     expect(document.body).toContain("Classification: No research designation");
     expect(document.body).toContain("### Institutional Classification");

@@ -127,7 +127,7 @@ export async function UniversitiesPageContent({
             name="q"
             defaultValue={filters.q}
             maxLength={maximumUniversitySearchLength}
-            placeholder="Name, alias, or location"
+            placeholder="Name, alias, or region"
             className="mt-1.5"
           />
         </div>
@@ -174,7 +174,7 @@ export async function UniversitiesPageContent({
       {universities.length > 0 ? (
         <div className="mt-3 rounded-md border bg-card">
           <Table
-            className="min-w-[48rem]"
+            className="min-w-[44rem]"
             scrollRegionLabel="University directory table"
           >
             <caption className="sr-only">
@@ -183,7 +183,7 @@ export async function UniversitiesPageContent({
             <TableHeader>
               <TableRow>
                 <TableHead>University</TableHead>
-                <TableHead>Location</TableHead>
+                <TableHead>Region</TableHead>
                 <TableHead>Research designation</TableHead>
                 <TableHead>Institutional classification</TableHead>
                 <TableHead className="text-right">Seasons</TableHead>
@@ -236,7 +236,7 @@ function UniversityRow({ university }: { university: UniversityDirectoryRecord }
           {university.name}
         </Link>
       </TableCell>
-      <TableCell>{formatUniversityLocation(university)}</TableCell>
+      <TableCell>{university.region}</TableCell>
       <TableCell>
         <ClassificationLabel classification={university.researchClassification} />
       </TableCell>
@@ -265,15 +265,4 @@ function ClassificationLabel({
   ) : (
     <span className="text-muted-foreground">Not available</span>
   );
-}
-
-function formatUniversityLocation(
-  university: Pick<
-    UniversityDirectoryRecord,
-    "city" | "stateProvince" | "country"
-  >,
-): string {
-  return [university.city, university.stateProvince, university.country]
-    .filter(Boolean)
-    .join(", ") || "Not provided";
 }

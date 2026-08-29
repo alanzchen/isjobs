@@ -246,9 +246,6 @@ function universityMarkdown(
   }>,
   totalCount: number,
 ): string {
-  const location = [university.city, university.stateProvince, university.country]
-    .filter(Boolean)
-    .join(", ") || "Location not provided";
   const websiteUrl = safeExternalHttpUrl(university.website);
   const website = websiteUrl
     ? `\n- [University website](${safeMarkdownUrl(websiteUrl)})`
@@ -260,7 +257,7 @@ function universityMarkdown(
     ? `\n\nThis representation lists the first ${jobs.length} of ${totalCount} published openings. Browse the [complete university history](${siteOrigin}/universities/${encodeURIComponent(university.slug)}) for pagination.`
     : "";
 
-  return `# ${escapeMarkdown(university.name)}\n\n> A cross-season university profile based on canonical, published IS Jobs records.\n\n- Location: ${escapeMarkdown(location)}\n- Published openings: ${university.publishedJobCount}\n- Job-market seasons: ${university.publishedSeasonCount}${website}\n\n## Carnegie classifications\n\nResearch activity and institutional classification are separate dimensions. Missing research data does not imply that an institution is teaching-only.\n\n${classificationMarkdown("Research Activity Designation", university.researchClassification)}\n\n${classificationMarkdown("Institutional Classification", university.institutionalClassification)}\n\n## Published job history\n\n${jobLinks || "No published jobs are available."}${additionalJobs}\n`;
+  return `# ${escapeMarkdown(university.name)}\n\n> A cross-season university profile based on canonical, published IS Jobs records.\n\n- Region: ${escapeMarkdown(university.region)}\n- Published openings: ${university.publishedJobCount}\n- Job-market seasons: ${university.publishedSeasonCount}${website}\n\n## Carnegie classifications\n\nResearch activity and institutional classification are separate dimensions. Missing research data does not imply that an institution is teaching-only.\n\n${classificationMarkdown("Research Activity Designation", university.researchClassification)}\n\n${classificationMarkdown("Institutional Classification", university.institutionalClassification)}\n\n## Published job history\n\n${jobLinks || "No published jobs are available."}${additionalJobs}\n`;
 }
 
 function classificationMarkdown(
