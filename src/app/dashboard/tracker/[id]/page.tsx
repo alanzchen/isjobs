@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { ApplicationStatusForm } from "@/components/application-status-form";
 import { CollectionPagination } from "@/components/collection-pagination";
+import { TrackerApplicationSiteTools } from "@/components/tracker-application-site-tools";
 import { TrackerJobAvailability } from "@/components/tracker-job-availability";
 import { Button } from "@/components/ui/button";
 import { requirePageUser } from "@/lib/auth";
@@ -77,6 +78,10 @@ export default async function TrackerDetailPage({
   const seasonLabel = formatSeasonLabel(seasonSlug);
   return (
     <div className="grid gap-5">
+      <TrackerApplicationSiteTools
+        applicationId={application.id}
+        seasonSlug={seasonSlug}
+      />
       <Button asChild variant="ghost" size="sm" className="w-fit -ml-2">
         <Link href={`/dashboard/tracker?season=${encodeURIComponent(seasonSlug)}`}>
           <ArrowLeft className="h-4 w-4" />

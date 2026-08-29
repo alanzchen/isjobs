@@ -436,6 +436,14 @@ export function slugifyJob(job: Pick<JobIdentity, "id" | "positionName" | "unive
   return base ? `${base}-${job.id}` : job.id;
 }
 
+export type ApplicationStatusChangeResult = {
+  changed: boolean;
+  previousStatus: ApplicationStatus;
+  status: ApplicationStatus;
+  noteRecorded: boolean;
+  notesReplaced: boolean;
+};
+
 export function nextApplicationStatus(
   current: ApplicationStatus,
   requested: ApplicationStatus,

@@ -75,9 +75,10 @@ export async function updateApplicationStatusAction(
     };
   }
 
+  let updateResult: Awaited<ReturnType<typeof updateApplicationStatus>>;
   try {
     const user = await requireUser();
-    await updateApplicationStatus({
+    updateResult = await updateApplicationStatus({
       applicationId: parsed.data.applicationId,
       userId: user.id,
       requestedStatus: parsed.data.status,
@@ -102,9 +103,17 @@ export async function updateApplicationStatusAction(
     };
   }
 
-  revalidatePath(`/dashboard/tracker/${parsed.data.applicationId}`);
-  revalidatePath("/dashboard/tracker");
-  return { status: "success", message: "Application updated." };
+  if (updateResult.changed) {
+    revalidatePath(`/dashboard/tracker/${parsed.data.applicationId}`);
+    revalidatePath("/dashboard/tracker");
+  }
+  return {
+    status: "success",
+    message: updateResult.changed
+      ? "Application updated."
+      : "The application already has this status.",
+    result: updateResult,
+  };
 }
 
 export async function moveApplicationStatusAction(

@@ -12,7 +12,7 @@ Postgres.
 - Moderation and administration tools
 - Evidence-backed AI job-correction suggestions with human moderator review
 - Permission-scoped job editing and unpublishing over REST and MCP
-- REST, OpenAPI, MCP, and OAuth integrations
+- REST, OpenAPI, MCP, WebMCP site tools, and OAuth integrations
 
 ## Quick start
 
@@ -56,6 +56,7 @@ to it.
 - `/api/v1/jobs` — public unauthenticated jobs endpoint
 - `/openapi.json` — OpenAPI 3.1 contract
 - `/mcp` — authenticated Streamable HTTP MCP endpoint
+- Season result pages and private tracker-detail pages — contextual WebMCP site tools in compatible browsers
 - `/llms.txt` — agent use cases and machine-interface index
 - `/sitemap.xml` — indexable public pages, seasons, and job records
 

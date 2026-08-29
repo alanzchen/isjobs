@@ -4,9 +4,9 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "IS Jobs API, MCP & developer guide",
+  title: "IS Jobs API, MCP, WebMCP & developer guide",
   description:
-    "Developer resources for the IS Jobs REST API, OpenAPI contract, MCP server, authentication, errors, and version lifecycle.",
+    "Developer resources for the IS Jobs REST API, OpenAPI contract, MCP and WebMCP tools, authentication, errors, and version lifecycle.",
   alternates: { canonical: "/developers" },
 };
 
@@ -28,6 +28,12 @@ const interfaces = [
     address: "https://isjobs.xyz/mcp",
     description:
       "A Streamable HTTP Model Context Protocol server for assistants that need job discovery, evidence-backed suggestions, submissions, or an authorized private tracker.",
+  },
+  {
+    name: "WebMCP site tools",
+    address: "Available on season and tracker-detail pages",
+    description:
+      "Page-bound tools let a compatible browser work with the visible job results or the signed-in tracker without installing a separate MCP connection.",
   },
 ] as const;
 
@@ -56,12 +62,12 @@ export default function DevelopersPage() {
       <header className="border-b pb-7 sm:pb-9">
         <p className="text-sm font-medium text-primary">IS Jobs developer resources</p>
         <h1 className="mt-2 max-w-4xl text-3xl font-semibold tracking-normal sm:text-5xl">
-          IS Jobs API, MCP &amp; developer guide
+          IS Jobs API, MCP, WebMCP &amp; developer guide
         </h1>
         <p className="mt-4 max-w-3xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
           Use the public REST API for portable HTTP integrations, the OpenAPI contract for generated
-          clients and tool discovery, or the MCP server when an AI assistant needs scoped actions and
-          interactive authorization.
+          clients and tool discovery, the MCP server for off-page integrations, or WebMCP site tools
+          when an AI assistant is working with the page already open in its browser.
         </p>
         <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
           <Button asChild><a href="/openapi.json">Open the IS Jobs API contract</a></Button>
@@ -72,7 +78,7 @@ export default function DevelopersPage() {
 
       <section className="py-8 sm:py-10">
         <h2 className="text-2xl font-semibold">Choose an interface</h2>
-        <div className="mt-5 grid gap-3 lg:grid-cols-3">
+        <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {interfaces.map((item) => (
             <article key={item.name} className="rounded-md border bg-card p-4 sm:p-5">
               <h3 className="font-semibold">IS Jobs {item.name}</h3>
@@ -81,6 +87,34 @@ export default function DevelopersPage() {
             </article>
           ))}
         </div>
+      </section>
+
+      <section id="site-tools" className="border-t py-8 sm:py-10">
+        <h2 className="text-2xl font-semibold">Work with the open page through WebMCP</h2>
+        <div className="mt-3 grid max-w-3xl gap-3 text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+          <p>
+            In a compatible browser, an IS Jobs season page registers site tools that read exactly
+            the visible result page and apply its filters and sorting. A signed-in user can also ask
+            the browser agent to add one of those visible jobs to the private tracker. On a tracker
+            detail page, a tool can update only the application already open. An optional private
+            note replaces its saved notes and also records a new timeline event.
+          </p>
+          <p>
+            These tools use the same page data, session, validation, ownership checks, and Server
+            Actions as the human interface. Public page reads need no token; tracker actions require
+            the existing signed-in session. Use the MCP server instead when an integration must work
+            without an open IS Jobs page or needs OAuth-scoped operations.
+          </p>
+        </div>
+        <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+          <li><code>read_current_job_results</code> — read the visible season results.</li>
+          <li><code>apply_current_job_filters</code> — update the visible filters and sort.</li>
+          <li><code>ensure_visible_job_in_tracker</code> — save a visible job without duplicates.</li>
+          <li><code>update_current_tracker_application</code> — update the open private application.</li>
+        </ul>
+        <Button asChild variant="outline" className="mt-5">
+          <a href="https://learn.chatgpt.com/docs/webmcp">Read the official WebMCP documentation</a>
+        </Button>
       </section>
 
       <section className="border-t py-8 sm:py-10">
@@ -149,6 +183,7 @@ export default function DevelopersPage() {
         <h2 className="text-2xl font-semibold">Related IS Jobs documentation</h2>
         <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
           <li><a className="font-medium text-primary hover:underline" href="/openapi.json">OpenAPI 3.1 contract</a></li>
+          <li><a className="font-medium text-primary hover:underline" href="#site-tools">WebMCP site tools</a></li>
           <li><Link className="font-medium text-primary hover:underline" href="/docs#mcp-api-setup">MCP and API setup guide</Link></li>
           <li><a className="font-medium text-primary hover:underline" href="/.well-known/oauth-authorization-server">OAuth authorization-server metadata</a></li>
           <li><a className="font-medium text-primary hover:underline" href="/.well-known/oauth-protected-resource/api/v1">OAuth protected-resource metadata</a></li>

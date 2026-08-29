@@ -10,6 +10,7 @@ import {
   JobResultsNavigationProvider,
   JobResultsPendingRegion,
 } from "@/components/job-results-navigation";
+import { SeasonSiteTools } from "@/components/season-site-tools";
 import { JobTable } from "@/components/job-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -199,6 +200,15 @@ export async function SeasonPageContent({
         </div>
       </div>
       <JobResultsNavigationProvider>
+        <SeasonSiteTools
+          season={{ slug: season.slug, name: season.name }}
+          page={page}
+          filters={filters}
+          sort={sort}
+          totalCount={totalCount}
+          jobs={jobs}
+          enableTrackerTool={Boolean(currentUser)}
+        />
         <Suspense
           fallback={(
             <JobFilters

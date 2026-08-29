@@ -72,6 +72,10 @@ vi.mock("@/components/job-table", () => ({
   ),
 }));
 
+vi.mock("@/components/season-site-tools", () => ({
+  SeasonSiteTools: () => null,
+}));
+
 vi.mock("@/components/job-pagination", () => ({
   JobPagination: ({
     basePath,
