@@ -66,7 +66,11 @@ import type {
   WebAuthnCeremony,
   WebAuthnChallengeRecord,
 } from "@/lib/db/types";
-import { filterPublishedJobs, type PublicJobFilters } from "@/lib/job-records";
+import {
+  filterPublishedJobs,
+  type PublicJobFilterContext,
+  type PublicJobFilters,
+} from "@/lib/job-records";
 import type { JobEditAccess } from "@/lib/job-edit-access";
 import {
   privateJobsDefaultSort,
@@ -101,6 +105,7 @@ import {
   maximumUniversityPage,
   publicUniversitiesPageSize,
   publicUniversityJobsPageSize,
+  universityResearchFilterCode,
   type UniversityClassificationRecord,
   type UniversityDirectoryFilters,
   type UniversityDirectoryPage,
@@ -278,7 +283,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
   const limit = clampPublicJobLimit(filters.limit);
   const offset = clampPublicJobOffset(filters.offset);
   if (shouldUseSampleData()) {
-    return filterPublishedJobs(sampleJobs, filters)
+    return filterPublishedJobs(sampleJobs, filters, samplePublicJobFilterContext)
       .slice(offset, offset + limit)
       .map(toPublicJobRecord);
   }
@@ -288,8 +293,13 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
   const tenureTracks = filters.tenureTracks ?? [];
+  const researchClassifications = jobResearchClassificationValues(
+    filters.researchClassifications ?? [],
+  );
   const sort = filters.sort ?? publicJobsDefaultSort;
-  const rows = await executeQueryWithDeadline("public.jobs", (sql) => sql`
+  const rows = await executeQueryWithDeadline("public.jobs", (sql) => {
+    const researchFilterSql = publicJobResearchFilterSql(sql, researchClassifications);
+    return sql`
     select
       jobs.id,
       jobs.slug,
@@ -315,6 +325,7 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
     from jobs
     left join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
+    ${researchFilterSql.join}
     left join users as submitters on submitters.id = jobs.submitted_by
     where jobs.status = 'published'
       and (${seasonSlug}::text is null or seasons.slug = ${seasonSlug})
@@ -334,10 +345,12 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
       and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
+      ${researchFilterSql.predicate}
     order by ${jobOrderByFragment(sql, sort)}
     limit ${limit}
     offset ${offset}
-  `);
+  `;
+  });
   return rows.map(mapPublicJob);
 }
 
@@ -363,7 +376,11 @@ export async function listPublishedJobsPageForSeason(
 ): Promise<PublishedJobsPage> {
   const offset = (page - 1) * publicJobsPageSize;
   if (shouldUseSampleData()) {
-    const matchingJobs = filterPublishedJobs(sampleJobs, { ...filters, seasonSlug });
+    const matchingJobs = filterPublishedJobs(
+      sampleJobs,
+      { ...filters, seasonSlug },
+      samplePublicJobFilterContext,
+    );
     return {
       jobs: matchingJobs.slice(offset, offset + publicJobsPageSize).map(toPublicJobRecord),
       totalCount: matchingJobs.length,
@@ -375,8 +392,13 @@ export async function listPublishedJobsPageForSeason(
   const types = filters.types ?? [];
   const regions = filters.regions ?? [];
   const tenureTracks = filters.tenureTracks ?? [];
+  const researchClassifications = jobResearchClassificationValues(
+    filters.researchClassifications ?? [],
+  );
   const sort = filters.sort ?? publicJobsDefaultSort;
-  const rows = await executeQueryWithDeadline("public.jobs-page", (sql) => sql`
+  const rows = await executeQueryWithDeadline("public.jobs-page", (sql) => {
+    const researchFilterSql = publicJobResearchFilterSql(sql, researchClassifications);
+    return sql`
     select
       jobs.id,
       jobs.slug,
@@ -403,6 +425,7 @@ export async function listPublishedJobsPageForSeason(
     from jobs
     join seasons on seasons.id = jobs.season_id
     left join universities on universities.id = jobs.university_id
+    ${researchFilterSql.join}
     left join users as submitters on submitters.id = jobs.submitted_by
     where jobs.status = 'published'
       and seasons.slug = ${normalizedSeasonSlug}
@@ -422,21 +445,26 @@ export async function listPublishedJobsPageForSeason(
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
       and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
+      ${researchFilterSql.predicate}
     order by ${jobOrderByFragment(sql, sort)}
     limit ${publicJobsPageSize}
     offset ${offset}
-  `);
+  `;
+  });
 
   let totalCount = Number(rows[0]?.total_count ?? 0);
   // A window count has no row to carry the total when a stale or hand-written
   // URL points beyond the last page. Preserve the repository contract in that
   // uncommon case without paying for a second filtered scan on valid pages.
   if (rows.length === 0 && offset > 0) {
-    const countRows = await executeQueryWithDeadline("public.jobs-page-count", (sql) => sql`
+    const countRows = await executeQueryWithDeadline("public.jobs-page-count", (sql) => {
+      const researchFilterSql = publicJobResearchFilterSql(sql, researchClassifications);
+      return sql`
       select count(*)::integer as total_count
       from jobs
       join seasons on seasons.id = jobs.season_id
       left join universities on universities.id = jobs.university_id
+      ${researchFilterSql.join}
       where jobs.status = 'published'
         and seasons.slug = ${normalizedSeasonSlug}
         and (
@@ -455,7 +483,9 @@ export async function listPublishedJobsPageForSeason(
         and (${types.length} = 0 or jobs.job_types && ${types}::text[])
         and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
         and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
-    `);
+        ${researchFilterSql.predicate}
+    `;
+    });
     totalCount = Number(countRows[0]?.total_count ?? 0);
   }
   return {
@@ -3344,6 +3374,7 @@ export async function insertSavedJobFilter({
   types,
   regions,
   tenureTracks,
+  researchClassifications,
 }: {
   userId: string;
   name: string;
@@ -3351,11 +3382,28 @@ export async function insertSavedJobFilter({
   types: JobType[];
   regions: Region[];
   tenureTracks: TenureTrack[];
+  researchClassifications: UniversityResearchFilter[];
 }): Promise<SavedJobFilterRecord> {
   const sql = getSql();
   const rows = await sql`
-    insert into saved_job_filters (user_id, name, query, job_types, regions, tenure_tracks)
-    values (${userId}, ${name}, ${q}, ${types}, ${regions}, ${tenureTracks})
+    insert into saved_job_filters (
+      user_id,
+      name,
+      query,
+      job_types,
+      regions,
+      tenure_tracks,
+      research_classifications
+    )
+    values (
+      ${userId},
+      ${name},
+      ${q},
+      ${types},
+      ${regions},
+      ${tenureTracks},
+      ${researchClassifications}
+    )
     returning *
   `;
   return mapSavedJobFilter(rows[0]);
@@ -4560,22 +4608,55 @@ function universityMatchesResearchFilter(
   return classification?.code === universityResearchFilterCode(filter);
 }
 
-function universityResearchFilterCode(
-  filter: UniversityResearchFilter | null,
-): string | null {
-  switch (filter) {
-    case "r1":
-      return "R1";
-    case "r2":
-      return "R2";
-    case "rcu":
-      return "RCU";
-    case "none":
-      return "-2";
-    default:
-      return null;
-  }
+function jobResearchClassificationValues(
+  filters: readonly UniversityResearchFilter[],
+): string[] {
+  return [...new Set(filters.flatMap((filter) => {
+    if (filter === "unavailable") return [filter];
+    const code = universityResearchFilterCode(filter);
+    return code ? [code] : [];
+  }))];
 }
+
+function publicJobResearchFilterSql(
+  sql: SqlExecutor,
+  researchClassifications: readonly string[],
+) {
+  if (researchClassifications.length === 0) {
+    return { join: sql``, predicate: sql`` };
+  }
+  return {
+    join: sql`
+      left join lateral (
+        select university_classifications.classification_code
+        from university_classifications
+        where university_classifications.university_id = universities.id
+          and university_classifications.classification_scheme = 'carnegie_research'
+        order by
+          university_classifications.edition_year desc,
+          university_classifications.updated_at desc,
+          university_classifications.id
+        limit 1
+      ) as latest_research_classification on true
+    `,
+    predicate: sql`
+      and coalesce(
+        latest_research_classification.classification_code,
+        'unavailable'
+      ) = any(${researchClassifications}::text[])
+    `,
+  };
+}
+
+const samplePublicJobFilterContext: PublicJobFilterContext = {
+  researchClassificationCode(job) {
+    if (!job.universityId) return null;
+    return getSampleUniversityClassification(
+      job.universityId,
+      "carnegie_research",
+    )?.code ?? null;
+  },
+};
 
 function sampleUniversityIdBySlug(slug: string): string | undefined {
   return sampleUniversities.find((university) => university.slug === slug)?.id;
@@ -4789,6 +4870,7 @@ function mapSavedJobFilter(row: Record<string, unknown>): SavedJobFilterRecord {
     types: (row.job_types ?? []) as JobType[],
     regions: (row.regions ?? []) as Region[],
     tenureTracks: (row.tenure_tracks ?? []) as TenureTrack[],
+    researchClassifications: (row.research_classifications ?? []) as UniversityResearchFilter[],
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
   };

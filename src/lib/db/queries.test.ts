@@ -368,6 +368,7 @@ describe("db queries", () => {
       types: ["Assistant Professor"],
       regions: ["North America"],
       tenureTracks: ["tenure_track"],
+      researchClassifications: ["r1", "unavailable"],
       limit: 25,
       offset: 75,
     });
@@ -383,6 +384,12 @@ describe("db queries", () => {
     expect(call.query).toContain("jobs.job_types &&");
     expect(call.query).toContain("coalesce(universities.region, jobs.region) = any");
     expect(call.query).toContain("jobs.tenure_track = any");
+    expect(call.query).toContain("left join lateral");
+    expect(call.query).toContain("classification_scheme = 'carnegie_research'");
+    expect(call.query).toContain("latest_research_classification.classification_code");
+    expect(call.query).toContain("edition_year desc");
+    expect(call.query).toContain("updated_at desc");
+    expect(call.values).toContainEqual(["R1", "unavailable"]);
     expect(call.query).toContain("limit");
     expect(call.query).toContain(
       "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
@@ -406,6 +413,7 @@ describe("db queries", () => {
           types: ["Assistant Professor"],
           regions: ["Europe"],
           tenureTracks: ["non_tenure_track"],
+          researchClassifications: ["r2"],
         },
         2,
       ),
@@ -419,6 +427,8 @@ describe("db queries", () => {
     }
     expect(call.query).not.toContain("array_to_string");
     expect(call.query).toContain("jobs.tenure_track = any");
+    expect(call.query).toContain("latest_research_classification.classification_code");
+    expect(call.values).toContainEqual(["R2"]);
     expect(extractRuntimeSearchExpression(call.query)).not.toContain("seasons.name");
     expect(call.query).toContain(
       "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
@@ -436,15 +446,23 @@ describe("db queries", () => {
     const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
 
     await expect(
-      listPublishedJobsPageForSeason("2026", { regions: ["Europe"] }, 3),
+      listPublishedJobsPageForSeason(
+        "2026",
+        { regions: ["Europe"], researchClassifications: ["unavailable"] },
+        3,
+      ),
     ).resolves.toEqual({ totalCount: 73, jobs: [] });
 
     expect(db.calls).toHaveLength(2);
     expect(db.calls[0].query).toContain("count(*) over ()");
     expect(db.calls[1].query).toContain("select count(*)::integer as total_count");
     expect(db.calls[1].query).not.toContain("left join users as submitters");
+    expect(db.calls[0].query).toContain("latest_research_classification");
+    expect(db.calls[1].query).toContain("latest_research_classification");
     expect(db.calls[0].values).toContainEqual(["Europe"]);
     expect(db.calls[1].values).toContainEqual(["Europe"]);
+    expect(db.calls[0].values).toContainEqual(["unavailable"]);
+    expect(db.calls[1].values).toContainEqual(["unavailable"]);
     expect(db.deadlineCalls).toEqual(["public.jobs-page", "public.jobs-page-count"]);
   });
 
@@ -468,6 +486,7 @@ describe("db queries", () => {
     );
 
     expect(runtimeExpression).toBe(indexedExpression);
+    expect(db.calls[0].query).not.toContain("latest_research_classification");
   });
 
   it("preserves published-job read access for credentials issued before jobs:read", async () => {
@@ -523,6 +542,23 @@ describe("db queries", () => {
     await expect(
       listPublishedJobsPageForSeason("2026", { regions: ["Europe"] }, 1),
     ).resolves.toMatchObject({ totalCount: 1, jobs: [{ id: "sample_3" }] });
+    expect(db.calls).toEqual([]);
+  });
+
+  it.each([
+    ["r1", "sample_1"],
+    ["r2", "sample_2"],
+    ["none", "sample_5"],
+    ["unavailable", "sample_3"],
+  ] as const)("filters sample jobs by %s research data", async (research, jobId) => {
+    db.useSampleData = true;
+    const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
+
+    await expect(listPublishedJobsPageForSeason(
+      "2026",
+      { researchClassifications: [research] },
+      1,
+    )).resolves.toMatchObject({ totalCount: 1, jobs: [{ id: jobId }] });
     expect(db.calls).toEqual([]);
   });
 
@@ -901,6 +937,7 @@ describe("db queries", () => {
       job_types: ["tenure-track"],
       regions: ["Europe"],
       tenure_tracks: ["tenure-track"],
+      research_classifications: ["r1", "unavailable"],
       created_at: "2026-07-15T12:00:00.000Z",
       updated_at: "2026-07-16T12:00:00.000Z",
     }]];
@@ -912,11 +949,41 @@ describe("db queries", () => {
         userId: "user_1",
         name: "Europe tenure track",
         q: "systems",
+        researchClassifications: ["r1", "unavailable"],
       }),
     ]);
     expect(db.calls[0].query).toContain("from saved_job_filters");
     expect(db.calls[0].values).toEqual(["user_1"]);
     expect(db.deadlineCalls).toEqual(["personalization.saved-job-filters"]);
+  });
+
+  it("persists Carnegie research selections with a saved job filter", async () => {
+    db.rowQueue = [[{
+      id: "filter_1",
+      user_id: "user_1",
+      name: "R1 and R2",
+      query: "",
+      job_types: [],
+      regions: [],
+      tenure_tracks: [],
+      research_classifications: ["r1", "r2"],
+      created_at: "2026-07-15T12:00:00.000Z",
+      updated_at: "2026-07-15T12:00:00.000Z",
+    }]];
+    const { insertSavedJobFilter } = await import("@/lib/db/queries");
+
+    await expect(insertSavedJobFilter({
+      userId: "user_1",
+      name: "R1 and R2",
+      q: "",
+      types: [],
+      regions: [],
+      tenureTracks: [],
+      researchClassifications: ["r1", "r2"],
+    })).resolves.toMatchObject({ researchClassifications: ["r1", "r2"] });
+
+    expect(db.calls[0].query).toContain("research_classifications");
+    expect(db.calls[0].values).toContainEqual(["r1", "r2"]);
   });
 
   it("loads existing job identities only for the candidate season", async () => {

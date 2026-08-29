@@ -34,6 +34,7 @@ const interfaces = [
 const listJobsExample = `curl --get 'https://isjobs.xyz/api/v1/jobs' \\
   --data-urlencode 'q=information systems' \\
   --data-urlencode 'region=North America' \\
+  --data-urlencode 'research=r1' \\
   --data-urlencode 'limit=10' \\
   -H 'Accept: application/json'`;
 

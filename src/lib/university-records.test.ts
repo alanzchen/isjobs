@@ -6,6 +6,8 @@ import {
   publicUniversitiesPageSize,
   publicUniversityJobsPageSize,
   safeExternalHttpUrl,
+  universityResearchFilterCode,
+  universityResearchFilterLabel,
 } from "@/lib/university-records";
 
 describe("university directory records", () => {
@@ -48,6 +50,17 @@ describe("university directory records", () => {
   it("keeps both public university collections on 50-row pages", () => {
     expect(publicUniversitiesPageSize).toBe(50);
     expect(publicUniversityJobsPageSize).toBe(50);
+  });
+
+  it("keeps research filter values distinct from stored Carnegie codes and labels", () => {
+    expect(universityResearchFilterCode("r1")).toBe("R1");
+    expect(universityResearchFilterCode("r2")).toBe("R2");
+    expect(universityResearchFilterCode("rcu")).toBe("RCU");
+    expect(universityResearchFilterCode("none")).toBe("-2");
+    expect(universityResearchFilterLabel("none")).toBe("No research designation");
+    expect(universityResearchFilterLabel("unavailable")).toBe(
+      "Classification unavailable",
+    );
   });
 
   it("exposes only trimmed HTTP and HTTPS external URLs", () => {

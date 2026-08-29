@@ -118,7 +118,11 @@ export async function SeasonPageContent({
   const firstResult = jobs.length > 0 ? (page - 1) * publicJobsPageSize + 1 : 0;
   const lastResult = firstResult + jobs.length - 1;
   const hasActiveFilters = Boolean(
-    filters.q || filters.types.length || filters.regions.length || filters.tenureTracks.length,
+    filters.q ||
+      filters.types.length ||
+      filters.regions.length ||
+      filters.tenureTracks.length ||
+      filters.researchClassifications.length,
   );
   const resultCountSummary = jobs.length === 0
     ? hasActiveFilters
@@ -135,7 +139,13 @@ export async function SeasonPageContent({
         action: {
           label: "Clear all filters",
           href: buildJobFilterHref(
-            { q: "", types: [], regions: [], tenureTracks: [] },
+            {
+              q: "",
+              types: [],
+              regions: [],
+              tenureTracks: [],
+              researchClassifications: [],
+            },
             basePath,
             sort,
           ),
@@ -196,6 +206,7 @@ export async function SeasonPageContent({
               types={filters.types}
               regions={filters.regions}
               tenureTracks={filters.tenureTracks}
+              researchClassifications={filters.researchClassifications}
               basePath={basePath}
               sort={sort}
             />
@@ -251,6 +262,7 @@ async function PersonalizedJobFilters({
       types={filters.types}
       regions={filters.regions}
       tenureTracks={filters.tenureTracks}
+      researchClassifications={filters.researchClassifications}
       savedFilters={savedFilters}
       canSave={Boolean(currentUser)}
       basePath={basePath}

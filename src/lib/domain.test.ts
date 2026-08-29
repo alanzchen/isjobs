@@ -201,6 +201,27 @@ describe("form validation", () => {
     expect(apiJobFiltersSchema.safeParse({ offset: 10001 }).success).toBe(false);
   });
 
+  it("accepts only Carnegie research filter values", () => {
+    expect(apiJobFiltersSchema.parse({
+      researchClassifications: ["r1", "r2", "rcu", "none", "unavailable"],
+    }).researchClassifications).toEqual([
+      "r1",
+      "r2",
+      "rcu",
+      "none",
+      "unavailable",
+    ]);
+    expect(apiJobFiltersSchema.safeParse({
+      researchClassifications: ["teaching"],
+    }).success).toBe(false);
+    expect(apiJobFiltersSchema.shape.researchClassifications.description).toContain(
+      "matched U.S. institutions",
+    );
+    expect(apiJobFiltersSchema.shape.researchClassifications.description).toContain(
+      "non-U.S. or unmatched",
+    );
+  });
+
   it("supports a least-privilege published-job read scope", () => {
     expect(apiScopes).toEqual([
       "jobs:read",

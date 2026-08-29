@@ -198,7 +198,7 @@ export default function DocsPage() {
               <StepRow
                 number="2"
                 title="Narrow the results"
-                description="Search by position, university, or department, or choose a job type, region, or tenure-track status. Results update automatically. If you sign in, Save filter keeps that search for later; it does not send alerts."
+                description="Search by position, university, or department, or choose a job type, region, tenure-track status, or Carnegie research designation. Carnegie covers U.S. institutions: matched schools outside R1/R2/RCU have no research designation, while non-U.S. or unmatched schools appear as unavailable. Results update automatically. If you sign in, Save filter keeps that search for later; it does not send alerts."
               />
               <StepRow
                 number="3"

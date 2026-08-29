@@ -6,14 +6,23 @@ import {
   type JobSort,
 } from "@/lib/job-sort";
 import type { PublicJobRecord } from "@/lib/public-records";
+import {
+  universityResearchFilterCode,
+  type UniversityResearchFilter,
+} from "@/lib/university-records";
 
 export type PublicJobFilters = {
   q?: string;
   types?: JobType[];
   regions?: Region[];
   tenureTracks?: TenureTrack[];
+  researchClassifications?: UniversityResearchFilter[];
   seasonSlug?: string;
   sort?: JobSort;
+};
+
+export type PublicJobFilterContext = {
+  researchClassificationCode?: (job: JobRecord) => string | null;
 };
 
 const jobsCsvHeaders = [
@@ -34,11 +43,13 @@ const jobsCsvHeaders = [
 export function filterPublishedJobs(
   jobs: readonly JobRecord[],
   filters: PublicJobFilters = {},
+  context: PublicJobFilterContext = {},
 ): JobRecord[] {
   const query = filters.q?.trim().toLowerCase();
   const selectedTypes = filters.types ?? [];
   const selectedRegions = filters.regions ?? [];
   const selectedTenureTracks = filters.tenureTracks ?? [];
+  const selectedResearchClassifications = filters.researchClassifications ?? [];
 
   const matchingJobs = jobs.filter((job) => {
     if (job.status !== "published") {
@@ -55,6 +66,17 @@ export function filterPublishedJobs(
     }
     if (selectedTenureTracks.length > 0 && !selectedTenureTracks.includes(job.tenureTrack)) {
       return false;
+    }
+    if (selectedResearchClassifications.length > 0) {
+      const researchCode = context.researchClassificationCode?.(job) ?? null;
+      const matchesResearchClassification = selectedResearchClassifications.some(
+        (classification) => classification === "unavailable"
+          ? researchCode === null
+          : researchCode === universityResearchFilterCode(classification),
+      );
+      if (!matchesResearchClassification) {
+        return false;
+      }
     }
     if (!query) {
       return true;

@@ -29,6 +29,7 @@ import {
   listApplicationsForUser,
   listPasskeyCredentialsForUser,
   listPublishedJobsForSeason,
+  listPublishedJobsPageForSeason,
   listUniversitiesPage,
   listUniversityJobsPage,
   moderateJob,
@@ -221,6 +222,14 @@ integrationDescribe("database authorization and transaction integration", () => 
           import_batch_id
         )
         values
+          (
+            ${historyUniversityId},
+            'carnegie_research',
+            2021,
+            'R2',
+            'Research 2: High Spending and Doctorate Production',
+            ${universityClassificationBatchId}
+          ),
           (
             ${historyUniversityId},
             'carnegie_research',
@@ -429,6 +438,48 @@ integrationDescribe("database authorization and transaction integration", () => 
     `).rejects.toThrow("seasons_slug_format_check");
   });
 
+  it("defaults and validates saved-filter Carnegie research selections", async () => {
+    const legacyStyleFilterId = randomUUID();
+    const invalidFilterId = randomUUID();
+    const [legacyStyleFilter] = await sql`
+      insert into saved_job_filters (
+        id,
+        user_id,
+        name,
+        query,
+        job_types,
+        regions,
+        tenure_tracks
+      )
+      values (
+        ${legacyStyleFilterId},
+        ${actorId},
+        'Synthetic legacy-style filter',
+        '',
+        array[]::text[],
+        array[]::text[],
+        array[]::text[]
+      )
+      returning research_classifications
+    `;
+
+    expect(legacyStyleFilter.research_classifications).toEqual([]);
+    await expect(sql`
+      insert into saved_job_filters (
+        id,
+        user_id,
+        name,
+        research_classifications
+      )
+      values (
+        ${invalidFilterId},
+        ${actorId},
+        'Synthetic invalid research filter',
+        array['not-a-carnegie-designation']
+      )
+    `).rejects.toThrow("saved_job_filters_research_classifications_check");
+  });
+
   it("reads a classified university and its published exact-link history across seasons", async () => {
     const directory = await listUniversitiesPage({
       q: `Integration Alias ${runId.slice(0, 8)}`,
@@ -469,6 +520,35 @@ integrationDescribe("database authorization and transaction integration", () => 
       .map(({ id }) => id);
     expect(jobsPage?.jobs.map((job) => job.id)).toEqual(expectedJobOrder);
     expect(jobsPage?.jobs.map((job) => job.id)).not.toContain(historyUnlinkedJobId);
+  });
+
+  it("filters jobs by the latest linked Carnegie research designation", async () => {
+    await expect(listPublishedJobsPageForSeason(
+      historySeasonSlug,
+      { q: "History job", researchClassifications: ["r1"] },
+      1,
+    )).resolves.toMatchObject({
+      totalCount: 1,
+      jobs: [{ id: historyJobId }],
+    });
+    await expect(listPublishedJobsPageForSeason(
+      historySeasonSlug,
+      { q: "History job", researchClassifications: ["r2"] },
+      1,
+    )).resolves.toEqual({ totalCount: 0, jobs: [] });
+    await expect(listPublishedJobsPageForSeason(
+      matchingSeasonSlug,
+      { q: "Unlinked same-name job", researchClassifications: ["unavailable"] },
+      1,
+    )).resolves.toMatchObject({
+      totalCount: 1,
+      jobs: [{ id: historyUnlinkedJobId }],
+    });
+    await expect(listPublishedJobsPageForSeason(
+      matchingSeasonSlug,
+      { q: "Unlinked same-name job", researchClassifications: ["r1"] },
+      1,
+    )).resolves.toEqual({ totalCount: 0, jobs: [] });
   });
 
   it("stores and consumes a user-bound WebAuthn management challenge", async () => {

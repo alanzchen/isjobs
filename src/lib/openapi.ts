@@ -8,6 +8,7 @@ import {
   tenureTracks,
 } from "@/lib/domain";
 import { publicJobEditFields } from "@/lib/public-records";
+import { universityResearchFilters } from "@/lib/university-records";
 
 type JsonSchema = Record<string, unknown>;
 
@@ -109,7 +110,7 @@ export function getOpenApiDocument() {
     jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
     info: {
       title: "IS Jobs API",
-      version: "1.10.0",
+      version: "1.11.0",
       description:
         "Search and read the published Information Systems jobs database, submit jobs, propose evidence-backed corrections for human review, correct and unpublish authorized jobs, and manage private per-season job-market application trackers. Responses include canonical IS Jobs permalinks. OAuth access tokens and personal API tokens use the same scoped bearer authentication model. Stable REST operations use URL versioning; the lifecycle policy is published in the IS Jobs developer guide.",
     },
@@ -143,7 +144,8 @@ export function getOpenApiDocument() {
         get: {
           operationId: "listJobs",
           summary: "List published jobs",
-          description: "Returns published jobs. Results can be filtered by season, text, job type, and region.",
+          description:
+            "Returns published jobs. Results can be filtered by season, text, job type, region, and the latest Carnegie Research Activity Designation for each canonically linked university.",
           tags: ["Jobs"],
           security: [],
           parameters: [
@@ -165,6 +167,14 @@ export function getOpenApiDocument() {
               type: "array",
               items: schemaRef("Region"),
             }),
+            queryParameter(
+              "research",
+              "Latest Carnegie Research Activity Designations to include. R1, R2, RCU, and `none` apply to matched U.S. institutions; `none` is Carnegie's official no-designation value, while `unavailable` covers non-U.S. or unmatched schools. Repeat the parameter to select multiple values.",
+              {
+                type: "array",
+                items: schemaRef("UniversityResearchFilter"),
+              },
+            ),
             queryParameter("limit", "Maximum number of jobs to return.", {
               type: "integer",
               minimum: 1,
@@ -668,6 +678,7 @@ export function getOpenApiDocument() {
         JobEditField: stringEnum(publicJobEditFields),
         TenureTrack: stringEnum(tenureTracks),
         Region: stringEnum(regions),
+        UniversityResearchFilter: stringEnum(universityResearchFilters),
         JobStatus: stringEnum(jobStatuses),
         ApplicationStatus: stringEnum(applicationStatuses),
         ApplicationPriority: stringEnum(applicationPriorities),

@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0028"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0029"');
   });
 
   it("assigns every private application to a season with linked-job consistency", async () => {
@@ -424,7 +424,7 @@ describe("migration manifest", () => {
     );
     expect(sql).toContain("'jobs:suggest'");
     expect(migrationRunner).toContain(
-      'migrationCompatibilityFrontier = "0028"',
+      'migrationCompatibilityFrontier = "0029"',
     );
   });
 
@@ -539,6 +539,35 @@ describe("migration manifest", () => {
     );
     expect(sql).not.toMatch(/550e8400|university_id\s*=\s*'[0-9a-f-]{36}'/u);
     expect(sql).not.toContain("expected matched university");
+  });
+
+  it("adds default-empty Carnegie research selections to saved job filters", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(
+        migrationsDirectory,
+        "0029_saved_job_filter_research_classifications.sql",
+      ),
+      "utf8",
+    );
+
+    expect(sql).toContain("set local lock_timeout = '2s'");
+    expect(sql).toContain("set local statement_timeout = '30s'");
+    expect(sql).toContain("alter table public.saved_job_filters");
+    expect(sql).toContain(
+      "add column research_classifications text[] not null default '{}'",
+    );
+    expect(sql).toContain("saved_job_filters_research_classifications_check");
+    expect(sql).toContain("research_classifications <@ array[");
+    expect(sql).toContain("'r1'");
+    expect(sql).toContain("'unavailable'");
+    expect(sql).toContain(
+      "validate constraint saved_job_filters_research_classifications_check",
+    );
+    expect(sql).not.toMatch(/drop\s|delete\s|truncate\s/iu);
   });
 
   it("reconciles the saved-filter migration version collision without rewriting applied SQL", async () => {

@@ -35,7 +35,7 @@ Use IS Jobs when an agent needs to find current or historical academic Informati
 
 ## When to use IS Jobs
 
-- [Search published Information Systems jobs](${siteOrigin}/api/v1/jobs): Use for structured, unauthenticated job discovery with query, season, type, region, limit, and offset filters.
+- [Search published Information Systems jobs](${siteOrigin}/api/v1/jobs): Use for structured, unauthenticated job discovery with query, season, type, region, Carnegie research designation, limit, and offset filters.
 - [Read the IS Jobs OpenAPI contract](${siteOrigin}/openapi.json): Use to generate clients or inspect exact request, response, authentication, and error schemas.
 - [Connect to the IS Jobs MCP server](${siteOrigin}/mcp): Use when an AI assistant needs described tools, OAuth consent, evidence-backed corrections, submissions, or an authorized private tracker.
 - [Read the IS Jobs developer guide](${siteOrigin}/developers): Use for interface selection, self-service authentication, error recovery, and version lifecycle guidance.
@@ -65,7 +65,7 @@ const homeMarkdown = `# IS Jobs
 
 > A community-maintained database for the academic Information Systems job market, with optional private application tracking.
 
-IS Jobs collects public academic Information Systems openings into season-specific databases. Candidates can search by position, university, department, job type, region, or tenure-track status and then follow the original employer posting to verify requirements and deadlines. Public job discovery does not require an account.
+IS Jobs collects public academic Information Systems openings into season-specific databases. Candidates can search by position, university, department, job type, region, tenure-track status, or Carnegie research designation and then follow the original employer posting to verify requirements and deadlines. Carnegie covers U.S. institutions: matched schools outside R1/R2/RCU have no research designation, while non-U.S. or unmatched schools are explicitly unavailable. Public job discovery does not require an account.
 
 ## Public job discovery
 
@@ -98,7 +98,7 @@ const docsMarkdown = `# How to use IS Jobs
 
 ## Find jobs
 
-Open [current jobs](${siteOrigin}/jobs), narrow results by text, type, region, or tenure-track status, and open a listing for its original employer link. [Past seasons](${siteOrigin}/seasons) remain available for historical research, but their jobs may no longer be active.
+Open [current jobs](${siteOrigin}/jobs), narrow results by text, type, region, tenure-track status, or Carnegie research designation, and open a listing for its original employer link. Carnegie covers U.S. institutions: matched schools outside R1/R2/RCU have no research designation, while non-U.S. or unmatched schools are explicitly unavailable. [Past seasons](${siteOrigin}/seasons) remain available for historical research, but their jobs may no longer be active.
 
 ## Track applications privately
 
@@ -227,7 +227,7 @@ function staticMarkdown(pathname: string): string | undefined {
     "/contact": informationPageMarkdown(contactPageContent),
     "/developers": developersMarkdown,
     "/docs": docsMarkdown,
-    "/jobs": `# Browse IS Jobs\n\n> Search the current academic Information Systems job market.\n\nUse the [human job search](${siteOrigin}/jobs) or query [GET /api/v1/jobs](${siteOrigin}/api/v1/jobs) for structured records. Public reads require no token. Filter by \`q\`, \`season\`, repeated \`type\`, repeated \`region\`, \`limit\`, and \`offset\`.\n`,
+    "/jobs": `# Browse IS Jobs\n\n> Search the current academic Information Systems job market.\n\nUse the [human job search](${siteOrigin}/jobs) or query [GET /api/v1/jobs](${siteOrigin}/api/v1/jobs) for structured records. Public reads require no token. Filter by \`q\`, \`season\`, repeated \`type\`, repeated \`region\`, repeated \`research\` (\`r1\`, \`r2\`, \`rcu\`, \`none\`, or \`unavailable\`), \`limit\`, and \`offset\`. Carnegie research designations cover matched U.S. institutions.\n`,
     "/jobs/new": `# Submit a job to IS Jobs\n\n> Add a missing academic Information Systems opening to the public community database.\n\nThe [public form](${siteOrigin}/jobs/new) requires the position, university, original employer URL, job type, and region. An account is optional. Automated clients can use [POST /api/v1/jobs](${siteOrigin}/openapi.json) with a bearer token carrying \`jobs:write\`. Successful submissions publish immediately; verify the source before submitting.\n`,
     "/privacy": informationPageMarkdown(privacyPageContent),
     "/sign-in": `# Sign in to IS Jobs\n\n> Access saved searches, self-service API tokens, contribution history, and a private application tracker.\n\nUse the [interactive sign-in page](${siteOrigin}/sign-in) with a passkey or username and password. Never send credentials to an agent or third-party integration. Connected tools use scoped bearer tokens or OAuth instead.\n`,

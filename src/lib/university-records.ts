@@ -93,6 +93,38 @@ export function isUniversityResearchFilter(
   return (universityResearchFilters as readonly string[]).includes(value);
 }
 
+export function universityResearchFilterLabel(value: UniversityResearchFilter): string {
+  switch (value) {
+    case "r1":
+      return "R1";
+    case "r2":
+      return "R2";
+    case "rcu":
+      return "RCU — Research Colleges and Universities";
+    case "none":
+      return "No research designation";
+    case "unavailable":
+      return "Classification unavailable";
+  }
+}
+
+export function universityResearchFilterCode(
+  value: UniversityResearchFilter | null,
+): string | null {
+  switch (value) {
+    case "r1":
+      return "R1";
+    case "r2":
+      return "R2";
+    case "rcu":
+      return "RCU";
+    case "none":
+      return "-2";
+    default:
+      return null;
+  }
+}
+
 export function safeExternalHttpUrl(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";

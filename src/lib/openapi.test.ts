@@ -10,6 +10,7 @@ import {
 } from "@/lib/domain";
 import { apiScopes, getOpenApiDocument } from "@/lib/openapi";
 import { publicJobEditFields } from "@/lib/public-records";
+import { universityResearchFilters } from "@/lib/university-records";
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://jobs.example.test",
@@ -47,7 +48,7 @@ describe("OpenAPI document", () => {
     expect(document.openapi).toBe("3.1.0");
     expect(document.jsonSchemaDialect).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(document.servers).toEqual([{ url: "https://jobs.example.test", description: "IS Jobs" }]);
-    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.10.0" });
+    expect(document.info).toMatchObject({ title: "IS Jobs API", version: "1.11.0" });
     expect(document.externalDocs).toEqual({
       description: "IS Jobs API, MCP, authentication, errors, and version lifecycle guide",
       url: "https://jobs.example.test/developers",
@@ -654,6 +655,7 @@ describe("OpenAPI document", () => {
     expect(schemas.JobType.enum).toEqual([...jobTypes]);
     expect(schemas.TenureTrack.enum).toEqual([...tenureTracks]);
     expect(schemas.Region.enum).toEqual([...regions]);
+    expect(schemas.UniversityResearchFilter.enum).toEqual([...universityResearchFilters]);
     expect(schemas.JobStatus.enum).toEqual([...jobStatuses]);
     expect(schemas.ApplicationStatus.enum).toEqual([...applicationStatuses]);
     expect(schemas.ApplicationPriority.enum).toEqual([...applicationPriorities]);
@@ -911,6 +913,27 @@ describe("OpenAPI document", () => {
         },
       }),
     );
+  });
+
+  it("documents repeated Carnegie research filters and missing-data semantics", () => {
+    const operation = getOpenApiDocument().paths["/api/v1/jobs"].get;
+    const research = operation.parameters.find(
+      (parameter) => parameter.name === "research",
+    );
+
+    expect(research).toMatchObject({
+      in: "query",
+      required: false,
+      style: "form",
+      explode: true,
+      description: expect.stringContaining("unavailable"),
+      schema: {
+        type: "array",
+        items: { $ref: "#/components/schemas/UniversityResearchFilter" },
+      },
+    });
+    expect(research?.description).toContain("matched U.S. institutions");
+    expect(research?.description).toContain("non-U.S. or unmatched schools");
   });
 
   it("documents the canonical four-digit season slug", () => {

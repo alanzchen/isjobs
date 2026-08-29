@@ -76,6 +76,7 @@ describe("JobFilters", () => {
     expect(screen.getByRole("button", { name: "Type" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Region" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tenure track" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Carnegie research" })).toBeInTheDocument();
     expect(container.querySelector("summary")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Type" }));
     expect(screen.getByRole("button", { name: "Type" })).toHaveAttribute("aria-expanded", "true");
@@ -91,6 +92,35 @@ describe("JobFilters", () => {
     expect(screen.queryByRole("button", { name: "Show results" })).not.toBeInTheDocument();
   });
 
+  it("applies multiple Carnegie research designations and includes them when saved", () => {
+    vi.useFakeTimers();
+    render(
+      <JobFilters
+        canSave
+        basePath="/seasons/2025"
+        researchClassifications={["r1"]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", {
+      name: "Carnegie research, 1 selected",
+    }));
+    expect(screen.getByText(/Non-U\.S\. or unmatched schools are unavailable/i)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "R1" })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "R2" }));
+
+    act(() => vi.advanceTimersByTime(150));
+    expect(navigation.replace).toHaveBeenCalledWith(
+      "/seasons/2025?research=r1&research=r2",
+      { scroll: false },
+    );
+
+    const searchForm = screen.getByRole("searchbox", { name: "Search jobs" }).closest("form");
+    expect(new FormData(searchForm!).getAll("research")).toEqual(["r1", "r2"]);
+    const saveForm = screen.getByRole("button", { name: "Save filter" }).closest("form");
+    expect(new FormData(saveForm!).getAll("research")).toEqual(["r1", "r2"]);
+  });
+
   it("anchors the tenure-track menu inside the mobile viewport and above table controls", () => {
     render(<JobFilters basePath="/seasons/2025" />);
 
@@ -99,6 +129,16 @@ describe("JobFilters", () => {
     const panel = screen.getByRole("group", { name: "Tenure track" });
     expect(panel).toHaveClass("left-0", "z-30");
     expect(panel).not.toHaveClass("right-0");
+  });
+
+  it("right-aligns the Carnegie menu inside the mobile viewport", () => {
+    render(<JobFilters basePath="/seasons/2025" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Carnegie research" }));
+
+    const panel = screen.getByRole("group", { name: "Carnegie research" });
+    expect(panel).toHaveClass("right-0", "z-30");
+    expect(panel).not.toHaveClass("left-0");
   });
 
   it("updates checkbox controls immediately and coalesces server navigation", () => {
@@ -322,6 +362,7 @@ describe("JobFilters", () => {
             types: [],
             regions: ["Europe"],
             tenureTracks: ["tenure_track"],
+            researchClassifications: ["r2"],
             createdAt: "2026-05-01T00:00:00.000Z",
             updatedAt: "2026-05-01T00:00:00.000Z",
           },
@@ -350,6 +391,7 @@ describe("JobFilters", () => {
             types: [],
             regions: ["Asia"],
             tenureTracks: ["non_tenure_track"],
+            researchClassifications: ["none"],
             createdAt: "2026-05-01T00:00:00.000Z",
             updatedAt: "2026-05-01T00:00:00.000Z",
           },
@@ -373,7 +415,7 @@ describe("JobFilters", () => {
     );
     expect(screen.getByRole("link", { name: "Asia" })).toHaveAttribute(
       "href",
-      "/seasons/2025?region=Asia&tenureTrack=non_tenure_track&sort=posted&direction=asc",
+      "/seasons/2025?region=Asia&tenureTrack=non_tenure_track&research=none&sort=posted&direction=asc",
     );
     expect(screen.getByRole("link", { name: "Asia" })).toHaveAttribute(
       "data-prefetch",
@@ -419,20 +461,25 @@ describe("JobFilters", () => {
         q="systems"
         regions={["Europe"]}
         tenureTracks={["tenure_track"]}
+        researchClassifications={["r1"]}
       />,
     );
 
     expect(screen.getByRole("link", { name: "Remove Search: systems filter" })).toHaveAttribute(
       "href",
-      "/seasons/2025?region=Europe&tenureTrack=tenure_track",
+      "/seasons/2025?region=Europe&tenureTrack=tenure_track&research=r1",
     );
     expect(screen.getByRole("link", { name: "Remove Europe filter" })).toHaveAttribute(
       "href",
-      "/seasons/2025?q=systems&tenureTrack=tenure_track",
+      "/seasons/2025?q=systems&tenureTrack=tenure_track&research=r1",
     );
     expect(screen.getByRole("link", { name: "Remove Tenure Track filter" })).toHaveAttribute(
       "href",
-      "/seasons/2025?q=systems&region=Europe",
+      "/seasons/2025?q=systems&region=Europe&research=r1",
+    );
+    expect(screen.getByRole("link", { name: "Remove R1 filter" })).toHaveAttribute(
+      "href",
+      "/seasons/2025?q=systems&region=Europe&tenureTrack=tenure_track",
     );
     for (const link of screen.getAllByRole("link")) {
       expect(link).toHaveAttribute("data-prefetch", "false");

@@ -19,19 +19,21 @@ describe("job filter URL utilities", () => {
     expect(safeJobBasePath("//evil.example")).toBe("/jobs");
     expect(safeJobBasePath("/seasons/../../admin")).toBe("/jobs");
   });
-  it("normalizes repeated type, region, and tenure-track params into multi-select filters", () => {
+  it("normalizes repeated type, region, tenure-track, and research params", () => {
     expect(
       normalizeJobFilters({
         q: "assis",
         type: ["Assistant Professor", "Associate Professor"],
         region: ["North America", "Europe"],
         tenureTrack: ["tenure_track", "non_tenure_track"],
+        research: ["r1", "r2", "unavailable"],
       }),
     ).toEqual({
       q: "assis",
       types: ["Assistant Professor", "Associate Professor"],
       regions: ["North America", "Europe"],
       tenureTracks: ["tenure_track", "non_tenure_track"],
+      researchClassifications: ["r1", "r2", "unavailable"],
     });
   });
 
@@ -42,12 +44,14 @@ describe("job filter URL utilities", () => {
         type: ["all", "Open Rank", "Bad Type", "Professor"],
         region: ["all", "Atlantis", "Asia"],
         tenureTrack: ["all", "invalid", "unsure"],
+        research: ["all", "teaching", "none", "none"],
       }),
     ).toEqual({
       q: "",
       types: ["Professor"],
       regions: ["Asia"],
       tenureTracks: ["unsure"],
+      researchClassifications: ["none"],
     });
   });
 
@@ -58,8 +62,9 @@ describe("job filter URL utilities", () => {
         types: ["Assistant Professor", "Teaching Faculty"],
         regions: ["North America", "Asia"],
         tenureTracks: ["tenure_track"],
+        researchClassifications: ["r1", "r2"],
       }),
-    ).toBe("/jobs?q=ai&type=Assistant+Professor&type=Teaching+Faculty&region=North+America&region=Asia&tenureTrack=tenure_track");
+    ).toBe("/jobs?q=ai&type=Assistant+Professor&type=Teaching+Faculty&region=North+America&region=Asia&tenureTrack=tenure_track&research=r1&research=r2");
   });
 
   it("preserves nondefault sort state while keeping the public default canonical", () => {
@@ -68,6 +73,7 @@ describe("job filter URL utilities", () => {
       types: ["Assistant Professor"],
       regions: ["Europe"],
       tenureTracks: ["tenure_track"],
+      researchClassifications: [],
     };
 
     expect(
@@ -101,13 +107,14 @@ describe("job filter URL utilities", () => {
       types: ["Assistant Professor"],
       regions: ["Europe"],
       tenureTracks: ["tenure_track"],
+      researchClassifications: ["r1"],
     };
 
     expect(buildJobPageHref(filters, 1, "/seasons/2023")).toBe(
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&research=r1",
     );
     expect(buildJobPageHref(filters, 3, "/seasons/2023")).toBe(
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&page=3",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&research=r1&page=3",
     );
     expect(
       buildJobPageHref(filters, 3, "/seasons/2023", {
@@ -115,7 +122,7 @@ describe("job filter URL utilities", () => {
         direction: "asc",
       }),
     ).toBe(
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=added&direction=asc&page=3",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&research=r1&sort=added&direction=asc&page=3",
     );
   });
 
@@ -125,6 +132,7 @@ describe("job filter URL utilities", () => {
       types: [],
       regions: ["Europe"],
       tenureTracks: [],
+      researchClassifications: [],
     };
 
     expect(
@@ -158,11 +166,20 @@ describe("job filter URL utilities", () => {
         types: ["Assistant Professor", "Teaching Faculty"],
         regions: ["North America", "Asia"],
         tenureTracks: ["tenure_track"],
+        researchClassifications: ["r1", "none"],
       }),
-    ).toBe("ai - Assistant Professor, Teaching Faculty - North America, Asia - Tenure Track");
+    ).toBe(
+      "ai - Assistant Professor, Teaching Faculty - North America, Asia - Tenure Track - R1, No research designation",
+    );
   });
 
   it("uses a neutral name when there is no active filter", () => {
-    expect(generateJobFilterName({ q: "", types: [], regions: [], tenureTracks: [] })).toBe("All jobs");
+    expect(generateJobFilterName({
+      q: "",
+      types: [],
+      regions: [],
+      tenureTracks: [],
+      researchClassifications: [],
+    })).toBe("All jobs");
   });
 });

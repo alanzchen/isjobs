@@ -9,6 +9,7 @@ const filters: NormalizedJobFilters = {
   types: ["Assistant Professor"],
   regions: ["Europe"],
   tenureTracks: ["tenure_track"],
+  researchClassifications: ["r1"],
 };
 
 describe("JobPagination", () => {
@@ -27,11 +28,11 @@ describe("JobPagination", () => {
     expect(screen.getByText("Page 2 of 13")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
       "href",
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&research=r1",
     );
     expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
       "href",
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&page=3",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&research=r1&page=3",
     );
   });
 
@@ -49,11 +50,11 @@ describe("JobPagination", () => {
 
     expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
       "href",
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=posted&direction=desc",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&research=r1&sort=posted&direction=desc",
     );
     expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
       "href",
-      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=posted&direction=desc&page=3",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&research=r1&sort=posted&direction=desc&page=3",
     );
   });
 

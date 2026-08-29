@@ -287,6 +287,7 @@ function hasActivePublicJobFilters(
       filters.types?.length ||
       filters.regions?.length ||
       filters.tenureTracks?.length ||
+      filters.researchClassifications?.length ||
       filters.offset,
   );
 }

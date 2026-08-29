@@ -17,6 +17,7 @@ import {
   type JobSuggestionEvidence,
 } from "@/lib/job-suggestions";
 import { seasonSlugPattern } from "@/lib/seasons";
+import { universityResearchFilters } from "@/lib/university-records";
 
 export * from "@/lib/domain-values";
 export type {
@@ -317,6 +318,13 @@ export const apiJobFiltersSchema = z.object({
     .optional(),
   types: z.array(z.enum(jobTypes)).max(jobTypes.length).optional(),
   regions: z.array(z.enum(regions)).max(regions.length).optional(),
+  researchClassifications: z
+    .array(z.enum(universityResearchFilters))
+    .max(universityResearchFilters.length)
+    .optional()
+    .describe(
+      "Latest Carnegie Research Activity Designations for matched U.S. institutions. `none` is Carnegie's official no-designation value; `unavailable` covers non-U.S. or unmatched schools.",
+    ),
   limit: z.number().int().min(1).max(1000).optional(),
   offset: z.number().int().min(0).max(10000).optional(),
 });

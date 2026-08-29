@@ -139,7 +139,7 @@ describe("IS Jobs MCP server", () => {
   it("advertises the complete tool set and overview resource", async () => {
     const { client } = await connectClient();
 
-    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.9.0" });
+    expect(client.getServerVersion()).toMatchObject({ name: "isjobs", version: "1.10.0" });
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual([
       "search_jobs",
@@ -172,6 +172,13 @@ describe("IS Jobs MCP server", () => {
       properties: {
         limit: expect.objectContaining({ default: 500, maximum: 1000 }),
         offset: expect.objectContaining({ default: 0, maximum: 10000 }),
+        researchClassifications: expect.objectContaining({
+          type: "array",
+          description: expect.stringContaining("matched U.S. institutions"),
+          items: expect.objectContaining({
+            enum: ["r1", "r2", "rcu", "none", "unavailable"],
+          }),
+        }),
       },
     });
     const trackerListSchema = tools.tools.find(
@@ -336,7 +343,11 @@ describe("IS Jobs MCP server", () => {
   it("routes tools through the authenticated user and enforces operation scopes", async () => {
     const onPublicJobsChanged = vi.fn();
     const { client } = await connectClient({ onPublicJobsChanged });
-    const searchInput = { q: "information systems", limit: 25 };
+    const searchInput = {
+      q: "information systems",
+      researchClassifications: ["r1", "r2"],
+      limit: 25,
+    };
     await client.callTool({ name: "search_jobs", arguments: searchInput });
     const getJobResult = await client.callTool({
       name: "get_job",
