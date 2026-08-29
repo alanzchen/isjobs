@@ -53,6 +53,7 @@ type JobTableProps = {
   listingPath?: string;
   sort?: JobSort;
   sortLinks?: Record<JobSortKey, string>;
+  universitySlugsById?: Readonly<Record<string, string>>;
 };
 
 export function JobTable({
@@ -67,6 +68,7 @@ export function JobTable({
   listingPath = "/",
   sort = publicJobsDefaultSort,
   sortLinks,
+  universitySlugsById = {},
 }: JobTableProps) {
   const trackedApplicationByJobId = new Map(
     trackedApplications.map((application) => [application.jobId, application.applicationId]),
@@ -225,6 +227,9 @@ export function JobTable({
   const rows: JobTableGridRow[] = jobs.map((job) => {
     const trackedApplicationId = trackedApplicationByJobId.get(job.id);
     const jobEditAccess = editAccessByJobId.get(job.id);
+    const universitySlug = job.universityId
+      ? universitySlugsById[job.universityId]
+      : undefined;
     const cells: JobTableGridRow["cells"] = {
       position: (
         <>
@@ -248,7 +253,17 @@ export function JobTable({
       ),
       institution: (
         <>
-          <div className="font-medium">{job.university}</div>
+          <div className="font-medium">
+            {universitySlug ? (
+              <Link
+                href={`/universities/${encodeURIComponent(universitySlug)}`}
+                prefetch={false}
+                className="text-primary hover:underline"
+              >
+                {job.university}
+              </Link>
+            ) : job.university}
+          </div>
           <div className="truncate text-xs leading-5 text-muted-foreground">
             {job.schoolDepartment || "Department not specified"}
           </div>

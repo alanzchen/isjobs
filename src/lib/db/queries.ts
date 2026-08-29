@@ -33,6 +33,7 @@ import {
   sampleSeasons,
   sampleUniversities,
   sampleUniversityAliases,
+  sampleUniversityClassifications,
 } from "@/lib/db/sample-data";
 import type {
   AccountCredentialSummary,
@@ -91,10 +92,24 @@ import {
 } from "@/lib/seasons";
 import { buildStatusChangeBody } from "@/lib/timeline";
 import {
+  normalizeUniversitySearchText,
   sameUniversityText,
   searchUniversityOptions,
   type UniversityOption,
 } from "@/lib/universities";
+import {
+  maximumUniversityPage,
+  publicUniversitiesPageSize,
+  publicUniversityJobsPageSize,
+  type UniversityClassificationRecord,
+  type UniversityDirectoryFilters,
+  type UniversityDirectoryPage,
+  type UniversityDirectoryRecord,
+  type UniversityJobsPage,
+  type UniversityProfileRecord,
+  type UniversityResearchFilter,
+  type UniversitySitemapRecord,
+} from "@/lib/university-records";
 import type { ApplicationDraft, JobSubmissionResult } from "@/lib/workflows";
 
 export type JobFilters = PublicJobFilters & { limit?: number; offset?: number };
@@ -560,6 +575,403 @@ export async function findUniversityByNameOrAlias(nameOrAlias: string): Promise<
     limit 1
   `);
   return rows[0] ? mapUniversity(rows[0]) : undefined;
+}
+
+export async function listUniversitiesPage(
+  filters: UniversityDirectoryFilters,
+): Promise<UniversityDirectoryPage> {
+  const page = normalizeCollectionPage(filters.page);
+  const offset = (page - 1) * publicUniversitiesPageSize;
+  if (shouldUseSampleData()) {
+    return listSampleUniversitiesPage({ ...filters, page });
+  }
+
+  const query = filters.q.trim() || null;
+  const searchPattern = query ? `%${query}%` : null;
+  const research = filters.research;
+  const researchCode = universityResearchFilterCode(research);
+  const rows = await executeQueryWithDeadline("public.universities-page", (sql) => sql`
+    with public_universities as materialized (
+      select
+        universities.*,
+        count(jobs.id)::integer as published_job_count,
+        count(distinct jobs.season_id)::integer as published_season_count,
+        max(jobs.updated_at) as latest_job_updated_at
+      from universities
+      join jobs
+        on jobs.university_id = universities.id
+        and jobs.status = 'published'
+      group by universities.id
+    )
+    select
+      public_universities.*,
+      greatest(
+        public_universities.updated_at,
+        public_universities.latest_job_updated_at,
+        research_classification.updated_at,
+        institutional_classification.updated_at
+      ) as profile_updated_at,
+      research_classification.classification_scheme as research_scheme,
+      research_classification.edition_year as research_edition_year,
+      research_classification.classification_code as research_code,
+      research_classification.classification_label as research_label,
+      research_classification.source_name as research_source_name,
+      research_classification.metadata ->> 'sourceUrl' as research_source_url,
+      research_classification.metadata ->> 'publishedOn' as research_published_on,
+      research_classification.metadata ->> 'retrievedOn' as research_retrieved_on,
+      research_classification.metadata ->> 'license' as research_license,
+      institutional_classification.classification_scheme as institutional_scheme,
+      institutional_classification.edition_year as institutional_edition_year,
+      institutional_classification.classification_code as institutional_code,
+      institutional_classification.classification_label as institutional_label,
+      institutional_classification.source_name as institutional_source_name,
+      institutional_classification.metadata ->> 'sourceUrl' as institutional_source_url,
+      institutional_classification.metadata ->> 'publishedOn' as institutional_published_on,
+      institutional_classification.metadata ->> 'retrievedOn' as institutional_retrieved_on,
+      institutional_classification.metadata ->> 'license' as institutional_license,
+      count(*) over ()::integer as total_count
+    from public_universities
+    left join lateral (
+      select university_classifications.*, import_batches.source_name, import_batches.metadata
+      from university_classifications
+      join import_batches on import_batches.id = university_classifications.import_batch_id
+      where university_classifications.university_id = public_universities.id
+        and university_classifications.classification_scheme = 'carnegie_research'
+      order by
+        university_classifications.edition_year desc,
+        university_classifications.updated_at desc,
+        university_classifications.id
+      limit 1
+    ) as research_classification on true
+    left join lateral (
+      select university_classifications.*, import_batches.source_name, import_batches.metadata
+      from university_classifications
+      join import_batches on import_batches.id = university_classifications.import_batch_id
+      where university_classifications.university_id = public_universities.id
+        and university_classifications.classification_scheme = 'carnegie_institutional'
+      order by
+        university_classifications.edition_year desc,
+        university_classifications.updated_at desc,
+        university_classifications.id
+      limit 1
+    ) as institutional_classification on true
+    where (
+        ${query}::text is null
+        or public_universities.name ilike ${searchPattern}
+        or public_universities.city ilike ${searchPattern}
+        or public_universities.state_province ilike ${searchPattern}
+        or public_universities.country ilike ${searchPattern}
+        or public_universities.region ilike ${searchPattern}
+        or exists (
+          select 1
+          from university_aliases
+          where university_aliases.university_id = public_universities.id
+            and university_aliases.alias ilike ${searchPattern}
+        )
+      )
+      and (
+        ${research}::text is null
+        or (
+          ${research}::text = 'unavailable'
+          and research_classification.classification_code is null
+        )
+        or (
+          ${research}::text <> 'unavailable'
+          and research_classification.classification_code = ${researchCode}
+        )
+      )
+    order by
+      lower(public_universities.name),
+      public_universities.name,
+      public_universities.id
+    limit ${publicUniversitiesPageSize}
+    offset ${offset}
+  `);
+
+  let totalCount = Number(rows[0]?.total_count ?? 0);
+  if (rows.length === 0 && offset > 0) {
+    const countRows = await executeQueryWithDeadline(
+      "public.universities-page-count",
+      (sql) => sql`
+        with public_universities as materialized (
+          select universities.id, universities.name, universities.city,
+            universities.state_province, universities.country, universities.region
+          from universities
+          where exists (
+            select 1
+            from jobs
+            where jobs.university_id = universities.id
+              and jobs.status = 'published'
+          )
+        )
+        select count(*)::integer as total_count
+        from public_universities
+        left join lateral (
+          select university_classifications.classification_code
+          from university_classifications
+          where university_classifications.university_id = public_universities.id
+            and university_classifications.classification_scheme = 'carnegie_research'
+          order by
+            university_classifications.edition_year desc,
+            university_classifications.updated_at desc,
+            university_classifications.id
+          limit 1
+        ) as research_classification on true
+        where (
+            ${query}::text is null
+            or public_universities.name ilike ${searchPattern}
+            or public_universities.city ilike ${searchPattern}
+            or public_universities.state_province ilike ${searchPattern}
+            or public_universities.country ilike ${searchPattern}
+            or public_universities.region ilike ${searchPattern}
+            or exists (
+              select 1
+              from university_aliases
+              where university_aliases.university_id = public_universities.id
+                and university_aliases.alias ilike ${searchPattern}
+            )
+          )
+          and (
+            ${research}::text is null
+            or (
+              ${research}::text = 'unavailable'
+              and research_classification.classification_code is null
+            )
+            or (
+              ${research}::text <> 'unavailable'
+              and research_classification.classification_code = ${researchCode}
+            )
+          )
+      `,
+    );
+    totalCount = Number(countRows[0]?.total_count ?? 0);
+  }
+
+  return {
+    universities: rows.map(mapUniversityDirectoryRecord),
+    totalCount,
+  };
+}
+
+export async function getUniversityProfileBySlug(
+  slug: string,
+): Promise<UniversityProfileRecord | undefined> {
+  if (shouldUseSampleData()) {
+    return getSampleUniversityProfileBySlug(slug);
+  }
+
+  const rows = await executeQueryWithDeadline("public.university-detail", (sql) => sql`
+    select
+      universities.*,
+      public_jobs.published_job_count,
+      public_jobs.published_season_count,
+      greatest(
+        universities.updated_at,
+        public_jobs.latest_job_updated_at,
+        research_classification.updated_at,
+        institutional_classification.updated_at
+      ) as profile_updated_at,
+      research_classification.classification_scheme as research_scheme,
+      research_classification.edition_year as research_edition_year,
+      research_classification.classification_code as research_code,
+      research_classification.classification_label as research_label,
+      research_classification.source_name as research_source_name,
+      research_classification.metadata ->> 'sourceUrl' as research_source_url,
+      research_classification.metadata ->> 'publishedOn' as research_published_on,
+      research_classification.metadata ->> 'retrievedOn' as research_retrieved_on,
+      research_classification.metadata ->> 'license' as research_license,
+      institutional_classification.classification_scheme as institutional_scheme,
+      institutional_classification.edition_year as institutional_edition_year,
+      institutional_classification.classification_code as institutional_code,
+      institutional_classification.classification_label as institutional_label,
+      institutional_classification.source_name as institutional_source_name,
+      institutional_classification.metadata ->> 'sourceUrl' as institutional_source_url,
+      institutional_classification.metadata ->> 'publishedOn' as institutional_published_on,
+      institutional_classification.metadata ->> 'retrievedOn' as institutional_retrieved_on,
+      institutional_classification.metadata ->> 'license' as institutional_license
+    from universities
+    join lateral (
+      select
+        count(jobs.id)::integer as published_job_count,
+        count(distinct jobs.season_id)::integer as published_season_count,
+        max(jobs.updated_at) as latest_job_updated_at
+      from jobs
+      where jobs.university_id = universities.id
+        and jobs.status = 'published'
+    ) as public_jobs on public_jobs.published_job_count > 0
+    left join lateral (
+      select university_classifications.*, import_batches.source_name, import_batches.metadata
+      from university_classifications
+      join import_batches on import_batches.id = university_classifications.import_batch_id
+      where university_classifications.university_id = universities.id
+        and university_classifications.classification_scheme = 'carnegie_research'
+      order by
+        university_classifications.edition_year desc,
+        university_classifications.updated_at desc,
+        university_classifications.id
+      limit 1
+    ) as research_classification on true
+    left join lateral (
+      select university_classifications.*, import_batches.source_name, import_batches.metadata
+      from university_classifications
+      join import_batches on import_batches.id = university_classifications.import_batch_id
+      where university_classifications.university_id = universities.id
+        and university_classifications.classification_scheme = 'carnegie_institutional'
+      order by
+        university_classifications.edition_year desc,
+        university_classifications.updated_at desc,
+        university_classifications.id
+      limit 1
+    ) as institutional_classification on true
+    where universities.slug = ${slug}
+    limit 1
+  `);
+  return rows[0] ? mapUniversityProfileRecord(rows[0]) : undefined;
+}
+
+export async function listUniversityJobsPage(
+  slug: string,
+  requestedPage: number,
+): Promise<UniversityJobsPage | undefined> {
+  const page = normalizeCollectionPage(requestedPage);
+  const offset = (page - 1) * publicUniversityJobsPageSize;
+  if (shouldUseSampleData()) {
+    return listSampleUniversityJobsPage(slug, page);
+  }
+
+  const rows = await executeQueryWithDeadline("public.university-jobs-page", (sql) => sql`
+    select
+      jobs.id,
+      jobs.slug,
+      jobs.position_name,
+      jobs.university_id,
+      jobs.university,
+      jobs.school_department,
+      jobs.url,
+      jobs.application_url,
+      jobs.job_types,
+      jobs.tenure_track,
+      jobs.deadline,
+      jobs.deadline_is_priority,
+      jobs.posted_on,
+      jobs.region,
+      jobs.created_at,
+      jobs.updated_at,
+      seasons.slug as season_slug,
+      seasons.name as season_name,
+      universities.name as university_name,
+      universities.region as university_region,
+      case when jobs.submitter_anonymous then null else submitters.name end as submitter_name,
+      count(*) over ()::integer as total_count
+    from universities
+    join jobs
+      on jobs.university_id = universities.id
+      and jobs.status = 'published'
+    left join seasons on seasons.id = jobs.season_id
+    left join users as submitters on submitters.id = jobs.submitted_by
+    where universities.slug = ${slug}
+    order by
+      seasons.starts_on desc nulls last,
+      seasons.slug desc nulls last,
+      jobs.posted_on desc nulls last,
+      jobs.created_at desc,
+      jobs.id desc
+    limit ${publicUniversityJobsPageSize}
+    offset ${offset}
+  `);
+
+  if (rows.length > 0) {
+    return {
+      jobs: rows.map(mapPublicJob),
+      totalCount: Number(rows[0].total_count),
+    };
+  }
+  if (offset === 0) {
+    return undefined;
+  }
+
+  const countRows = await executeQueryWithDeadline(
+    "public.university-jobs-page-count",
+    (sql) => sql`
+      select count(jobs.id)::integer as total_count
+      from universities
+      join jobs
+        on jobs.university_id = universities.id
+        and jobs.status = 'published'
+      where universities.slug = ${slug}
+    `,
+  );
+  const totalCount = Number(countRows[0]?.total_count ?? 0);
+  return totalCount > 0 ? { jobs: [], totalCount } : undefined;
+}
+
+export async function listSitemapUniversities(): Promise<UniversitySitemapRecord[]> {
+  if (shouldUseSampleData()) {
+    return sampleUniversities
+      .map((university) => getSampleUniversityProfileBySlug(university.slug))
+      .filter((university): university is UniversityProfileRecord => Boolean(university))
+      .map(({ slug, updatedAt }) => ({ slug, updatedAt }))
+      .sort((a, b) => a.slug.localeCompare(b.slug));
+  }
+
+  const rows = await executeQueryWithDeadline("public.university-sitemap", (sql) => sql`
+    select
+      universities.slug,
+      greatest(
+        universities.updated_at,
+        max(jobs.updated_at),
+        max(university_classifications.updated_at)
+      ) as updated_at
+    from universities
+    join jobs
+      on jobs.university_id = universities.id
+      and jobs.status = 'published'
+    left join university_classifications
+      on university_classifications.university_id = universities.id
+    group by universities.id
+    order by universities.slug
+  `);
+  return rows.map((row) => ({
+    slug: String(row.slug),
+    updatedAt: asIso(row.updated_at),
+  }));
+}
+
+export async function listPublishedUniversitySlugsByIds(
+  universityIds: readonly string[],
+): Promise<Record<string, string>> {
+  const uniqueIds = [...new Set(universityIds.filter(Boolean))].sort();
+  if (uniqueIds.length === 0) {
+    return {};
+  }
+  if (shouldUseSampleData()) {
+    const result: Record<string, string> = {};
+    for (const university of sampleUniversities) {
+      if (
+        uniqueIds.includes(university.id)
+        && sampleJobs.some((job) => (
+          job.status === "published" && job.universityId === university.id
+        ))
+      ) {
+        result[university.id] = university.slug;
+      }
+    }
+    return result;
+  }
+
+  const rows = await executeQueryWithDeadline("public.university-slugs", (sql) => sql`
+    select universities.id, universities.slug
+    from universities
+    where universities.id = any(${uniqueIds}::uuid[])
+      and exists (
+        select 1
+        from jobs
+        where jobs.university_id = universities.id
+          and jobs.status = 'published'
+      )
+    order by universities.id
+  `);
+  return Object.fromEntries(rows.map((row) => [String(row.id), String(row.slug)]));
 }
 
 export async function listModerationJobs(
@@ -3690,7 +4102,7 @@ async function addAuditLogWith(
 ): Promise<void> {
   await sql`
     insert into audit_log (actor_id, action, entity_type, entity_id, metadata)
-    values (${actorId}, ${action}, ${entityType}, ${entityId}, ${JSON.stringify(metadata)})
+    values (${actorId}, ${action}, ${entityType}, ${entityId}, ${JSON.stringify(metadata)}::text::jsonb)
   `;
 }
 
@@ -3932,6 +4344,245 @@ function mapUniversity(row: Record<string, unknown>): UniversityRecord {
     createdAt: asIso(row.created_at),
     updatedAt: asIso(row.updated_at),
   };
+}
+
+function mapUniversityDirectoryRecord(
+  row: Record<string, unknown>,
+): UniversityDirectoryRecord {
+  return {
+    slug: String(row.slug),
+    name: String(row.name),
+    city: String(row.city),
+    stateProvince: String(row.state_province ?? ""),
+    country: String(row.country),
+    region: row.region as Region,
+    researchClassification: mapUniversityClassification(row, "research"),
+    institutionalClassification: mapUniversityClassification(row, "institutional"),
+    publishedSeasonCount: Number(row.published_season_count ?? 0),
+    publishedJobCount: Number(row.published_job_count ?? 0),
+    updatedAt: asIso(row.profile_updated_at ?? row.updated_at),
+  };
+}
+
+function mapUniversityProfileRecord(
+  row: Record<string, unknown>,
+): UniversityProfileRecord {
+  return {
+    ...mapUniversityDirectoryRecord(row),
+    website: String(row.website ?? ""),
+  };
+}
+
+function mapUniversityClassification(
+  row: Record<string, unknown>,
+  prefix: "research" | "institutional",
+): UniversityClassificationRecord | null {
+  const scheme = row[`${prefix}_scheme`];
+  if (scheme !== "carnegie_research" && scheme !== "carnegie_institutional") {
+    return null;
+  }
+  return {
+    scheme,
+    editionYear: Number(row[`${prefix}_edition_year`]),
+    code: String(row[`${prefix}_code`]),
+    label: String(row[`${prefix}_label`]),
+    sourceName: classificationSourceName(row[`${prefix}_source_name`]),
+    sourceUrl: String(row[`${prefix}_source_url`] ?? ""),
+    publishedOn: String(row[`${prefix}_published_on`] ?? ""),
+    retrievedOn: String(row[`${prefix}_retrieved_on`] ?? ""),
+    license: String(row[`${prefix}_license`] ?? ""),
+  };
+}
+
+function classificationSourceName(value: unknown): string {
+  return value === "carnegie_classifications"
+    ? "Carnegie Classifications"
+    : String(value ?? "");
+}
+
+function listSampleUniversitiesPage(
+  filters: UniversityDirectoryFilters,
+): UniversityDirectoryPage {
+  const normalizedQuery = normalizeUniversitySearchText(filters.q);
+  const matching = sampleUniversities
+    .filter((university) => sampleJobs.some((job) => (
+      job.status === "published" && job.universityId === university.id
+    )))
+    .map((university) => getSampleUniversityProfileBySlug(university.slug))
+    .filter((university): university is UniversityProfileRecord => Boolean(university))
+    .filter((university) => {
+      if (!normalizedQuery) return true;
+      const aliases = sampleUniversityAliases
+        .filter((alias) => alias.universityId === sampleUniversityIdBySlug(university.slug))
+        .map((alias) => alias.alias);
+      return [
+        university.name,
+        university.city,
+        university.stateProvince,
+        university.country,
+        university.region,
+        ...aliases,
+      ].some((value) => normalizeUniversitySearchText(value).includes(normalizedQuery));
+    })
+    .filter((university) => universityMatchesResearchFilter(
+      university.researchClassification,
+      filters.research,
+    ))
+    .map(toUniversityDirectoryRecord)
+    .sort((a, b) => (
+      a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug)
+    ));
+  const offset = (filters.page - 1) * publicUniversitiesPageSize;
+  return {
+    universities: matching.slice(offset, offset + publicUniversitiesPageSize),
+    totalCount: matching.length,
+  };
+}
+
+function getSampleUniversityProfileBySlug(
+  slug: string,
+): UniversityProfileRecord | undefined {
+  const university = sampleUniversities.find((candidate) => candidate.slug === slug);
+  if (!university) return undefined;
+  const jobs = sampleJobs.filter((job) => (
+    job.status === "published" && job.universityId === university.id
+  ));
+  if (jobs.length === 0) return undefined;
+
+  const researchClassification = getSampleUniversityClassification(
+    university.id,
+    "carnegie_research",
+  );
+  const institutionalClassification = getSampleUniversityClassification(
+    university.id,
+    "carnegie_institutional",
+  );
+  const classificationUpdates = sampleUniversityClassifications
+    .filter((classification) => classification.universityId === university.id)
+    .map((classification) => classification.updatedAt);
+  return {
+    slug: university.slug,
+    name: university.name,
+    website: university.website,
+    city: university.city,
+    stateProvince: university.stateProvince,
+    country: university.country,
+    region: university.region,
+    researchClassification,
+    institutionalClassification,
+    publishedSeasonCount: new Set(jobs.map((job) => job.seasonId).filter(Boolean)).size,
+    publishedJobCount: jobs.length,
+    updatedAt: latestIsoTimestamp([
+      university.updatedAt,
+      ...jobs.map((job) => job.updatedAt),
+      ...classificationUpdates,
+    ]),
+  };
+}
+
+function toUniversityDirectoryRecord(
+  university: UniversityProfileRecord,
+): UniversityDirectoryRecord {
+  return {
+    slug: university.slug,
+    name: university.name,
+    city: university.city,
+    stateProvince: university.stateProvince,
+    country: university.country,
+    region: university.region,
+    researchClassification: university.researchClassification,
+    institutionalClassification: university.institutionalClassification,
+    publishedSeasonCount: university.publishedSeasonCount,
+    publishedJobCount: university.publishedJobCount,
+    updatedAt: university.updatedAt,
+  };
+}
+
+function getSampleUniversityClassification(
+  universityId: string,
+  scheme: UniversityClassificationRecord["scheme"],
+): UniversityClassificationRecord | null {
+  const classification = sampleUniversityClassifications
+    .filter((candidate) => (
+      candidate.universityId === universityId && candidate.scheme === scheme
+    ))
+    .sort((a, b) => (
+      b.editionYear - a.editionYear
+      || b.updatedAt.localeCompare(a.updatedAt)
+      || a.code.localeCompare(b.code)
+    ))[0];
+  if (!classification) return null;
+  return {
+    scheme: classification.scheme,
+    editionYear: classification.editionYear,
+    code: classification.code,
+    label: classification.label,
+    sourceName: classification.sourceName,
+    sourceUrl: classification.sourceUrl,
+    publishedOn: classification.publishedOn,
+    retrievedOn: classification.retrievedOn,
+    license: classification.license,
+  };
+}
+
+function listSampleUniversityJobsPage(
+  slug: string,
+  page: number,
+): UniversityJobsPage | undefined {
+  const university = sampleUniversities.find((candidate) => candidate.slug === slug);
+  if (!university) return undefined;
+  const jobs = sampleJobs
+    .filter((job) => (
+      job.status === "published" && job.universityId === university.id
+    ))
+    .sort((a, b) => (
+      b.seasonSlug.localeCompare(a.seasonSlug)
+      || b.postedOn.localeCompare(a.postedOn)
+      || b.createdAt.localeCompare(a.createdAt)
+      || b.id.localeCompare(a.id)
+    ));
+  if (jobs.length === 0) return undefined;
+  const offset = (page - 1) * publicUniversityJobsPageSize;
+  return {
+    jobs: jobs
+      .slice(offset, offset + publicUniversityJobsPageSize)
+      .map(toPublicJobRecord),
+    totalCount: jobs.length,
+  };
+}
+
+function universityMatchesResearchFilter(
+  classification: UniversityClassificationRecord | null,
+  filter: UniversityResearchFilter | null,
+): boolean {
+  if (!filter) return true;
+  if (filter === "unavailable") return classification === null;
+  return classification?.code === universityResearchFilterCode(filter);
+}
+
+function universityResearchFilterCode(
+  filter: UniversityResearchFilter | null,
+): string | null {
+  switch (filter) {
+    case "r1":
+      return "R1";
+    case "r2":
+      return "R2";
+    case "rcu":
+      return "RCU";
+    case "none":
+      return "-2";
+    default:
+      return null;
+  }
+}
+
+function sampleUniversityIdBySlug(slug: string): string | undefined {
+  return sampleUniversities.find((university) => university.slug === slug)?.id;
+}
+
+function latestIsoTimestamp(values: readonly string[]): string {
+  return values.reduce((latest, value) => value > latest ? value : latest, "");
 }
 
 function mapPublicJob(row: Record<string, unknown>): PublicJobRecord {
@@ -4243,6 +4894,13 @@ function clampPublicJobOffset(value: number | undefined): number {
     return 0;
   }
   return Math.min(10000, Math.max(0, Math.trunc(value ?? 0)));
+}
+
+function normalizeCollectionPage(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    return 1;
+  }
+  return Math.min(value, maximumUniversityPage);
 }
 
 function clampPrivateListLimit(value: number | undefined): number | null {

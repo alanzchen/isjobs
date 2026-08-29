@@ -290,6 +290,26 @@ describe("JobTable", () => {
     });
   });
 
+  it("links only canonically matched universities with prefetch disabled", () => {
+    render(
+      <JobTable
+        jobs={jobs}
+        universitySlugsById={{ university_1: "university-of-minnesota" }}
+      />,
+    );
+
+    const canonicalLink = screen.getByRole("link", {
+      name: "University of Minnesota",
+    });
+    expect(canonicalLink).toHaveAttribute(
+      "href",
+      "/universities/university-of-minnesota",
+    );
+    expect(canonicalLink).toHaveAttribute("data-prefetch", "false");
+    expect(screen.queryByRole("link", { name: "Example University" })).not.toBeInTheDocument();
+    expect(screen.getByText("Example University")).toBeInTheDocument();
+  });
+
   it("spins only the submitted Track action, then links to the tracked application", async () => {
     let resolveTrack: ((result: {
       applicationId: string;

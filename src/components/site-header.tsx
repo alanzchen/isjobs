@@ -47,7 +47,7 @@ export function SiteHeader({
           </Link>
           <nav
             aria-label="Desktop"
-            className="hidden min-w-0 flex-1 items-center justify-end gap-1 sm:flex"
+            className="hidden min-w-0 flex-1 items-center justify-end gap-1 md:flex"
           >
             {desktopNavigation ?? <DesktopSiteHeaderNavigation {...state} />}
           </nav>
@@ -101,6 +101,13 @@ export function DesktopSiteHeaderNavigation({
         activeClassName="bg-accent text-foreground"
       >
         {currentJobsLabel}
+      </ActiveLink>
+      <ActiveLink
+        href="/universities"
+        className="inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
+        activeClassName="bg-accent text-foreground"
+      >
+        Universities
       </ActiveLink>
       <ActiveLink
         href="/seasons"
@@ -166,6 +173,7 @@ export function PublicDesktopSiteHeaderNavigation() {
   return (
     <>
       <Link href="/jobs" className={linkClassName}>Jobs</Link>
+      <Link href="/universities" className={linkClassName}>Universities</Link>
       <Link href="/seasons" className={linkClassName}>Seasons</Link>
       <Link href="/docs" className={linkClassName}>Docs</Link>
       <Button asChild variant="outline" size="sm">

@@ -16,6 +16,7 @@ import {
   findUserBySessionTokenHash,
   getAccountCredentialSummary,
   getPublishedJobBySlug,
+  getUniversityProfileBySlug,
   insertApiToken,
   insertPasskeyCredentialForUser,
   insertPasswordCredentialForUser,
@@ -28,6 +29,8 @@ import {
   listApplicationsForUser,
   listPasskeyCredentialsForUser,
   listPublishedJobsForSeason,
+  listUniversitiesPage,
+  listUniversityJobsPage,
   moderateJob,
   moveApplicationStatus,
   rotateOAuthRefreshToken,
@@ -75,6 +78,8 @@ const historySeasonId = randomUUID();
 const fallbackSeasonId = randomUUID();
 const historyUniversityId = randomUUID();
 const historyUniversityName = `Integration History University ${runId.slice(0, 8)}`;
+const historyUniversitySlug = `integration-history-${runId}`;
+const universityClassificationBatchId = randomUUID();
 const editedHistoryUniversityName = `Edited ${historyUniversityName}`;
 const matchingJobId = randomUUID();
 const otherJobId = randomUUID();
@@ -84,6 +89,8 @@ const sortBetaJobId = randomUUID();
 const sortNullJobId = randomUUID();
 const sortSearchToken = `orderingbeacon${runId.replaceAll("-", "")}`;
 const historyJobId = randomUUID();
+const historySecondJobId = randomUUID();
+const historyUnlinkedJobId = randomUUID();
 const fallbackHistoryJobId = randomUUID();
 const privateDraftJobId = randomUUID();
 const ownedUnpublishJobId = randomUUID();
@@ -180,11 +187,56 @@ integrationDescribe("database authorization and transaction integration", () => 
         values (
           ${historyUniversityId},
           ${historyUniversityName},
-          ${`integration-history-${runId}`},
+          ${historyUniversitySlug},
           'Unknown',
           'Unknown',
           'North America'
         )
+      `;
+      await transaction`
+        insert into university_aliases (university_id, alias)
+        values (${historyUniversityId}, ${`Integration Alias ${runId.slice(0, 8)}`})
+      `;
+      await transaction`
+        insert into import_batches (id, source_name, source_file, metadata)
+        values (
+          ${universityClassificationBatchId},
+          'carnegie_classifications',
+          ${`integration-carnegie-${runId}.xlsx`},
+          ${JSON.stringify({
+            sourceUrl: "https://carnegie.example/integration-data",
+            publishedOn: "2025-10-10",
+            retrievedOn: "2026-08-29",
+            license: "CC BY-NC-SA 4.0",
+          })}::jsonb
+        )
+      `;
+      await transaction`
+        insert into university_classifications (
+          university_id,
+          classification_scheme,
+          edition_year,
+          classification_code,
+          classification_label,
+          import_batch_id
+        )
+        values
+          (
+            ${historyUniversityId},
+            'carnegie_research',
+            2025,
+            'R1',
+            'Research 1: Very High Spending and Doctorate Production',
+            ${universityClassificationBatchId}
+          ),
+          (
+            ${historyUniversityId},
+            'carnegie_institutional',
+            2025,
+            '21',
+            'Mixed Undergraduate/Graduate-Doctorate Large',
+            ${universityClassificationBatchId}
+          )
       `;
       await transaction`
         insert into season_moderators (season_id, user_id)
@@ -218,6 +270,18 @@ integrationDescribe("database authorization and transaction integration", () => 
             ${historyJobId}, ${`integration-${runId}-history`}, 'History job', ${historySeasonId},
             ${historyUniversityId}, ${historyUniversityName}, '', ${`https://example.test/${runId}/history`},
             ${`https://example.test/${runId}/history`}, array['Assistant Professor'],
+            'tenure_track', 'North America', 'published'
+          ),
+          (
+            ${historySecondJobId}, ${`integration-${runId}-history-second`}, 'Second history job', ${otherSeasonId},
+            ${historyUniversityId}, ${historyUniversityName}, '', ${`https://example.test/${runId}/history-second`},
+            ${`https://example.test/${runId}/history-second`}, array['Teaching Faculty'],
+            'non_tenure_track', 'North America', 'published'
+          ),
+          (
+            ${historyUnlinkedJobId}, ${`integration-${runId}-history-unlinked`}, 'Unlinked same-name job', ${matchingSeasonId},
+            null, ${historyUniversityName}, '', ${`https://example.test/${runId}/history-unlinked`},
+            ${`https://example.test/${runId}/history-unlinked`}, array['Assistant Professor'],
             'tenure_track', 'North America', 'published'
           ),
           (
@@ -330,6 +394,8 @@ integrationDescribe("database authorization and transaction integration", () => 
           ${sortBetaJobId},
           ${sortNullJobId},
           ${historyJobId},
+          ${historySecondJobId},
+          ${historyUnlinkedJobId},
           ${fallbackHistoryJobId},
           ${privateDraftJobId},
           ${ownedUnpublishJobId},
@@ -343,6 +409,7 @@ integrationDescribe("database authorization and transaction integration", () => 
           )
       `;
       await transaction`delete from universities where id = ${historyUniversityId}`;
+      await transaction`delete from import_batches where id = ${universityClassificationBatchId}`;
       await transaction`
         delete from seasons
         where id in (${matchingSeasonId}, ${otherSeasonId}, ${historySeasonId}, ${fallbackSeasonId})
@@ -360,6 +427,48 @@ integrationDescribe("database authorization and transaction integration", () => 
       insert into seasons (slug, name, starts_on, ends_on)
       values ('2026-27', 'Invalid integration season', '2026-06-01', '2027-05-31')
     `).rejects.toThrow("seasons_slug_format_check");
+  });
+
+  it("reads a classified university and its published exact-link history across seasons", async () => {
+    const directory = await listUniversitiesPage({
+      q: `Integration Alias ${runId.slice(0, 8)}`,
+      research: "r1",
+      page: 1,
+    });
+    expect(directory).toMatchObject({
+      totalCount: 1,
+      universities: [{
+        slug: historyUniversitySlug,
+        publishedJobCount: 2,
+        publishedSeasonCount: 2,
+        researchClassification: {
+          code: "R1",
+          label: "Research 1: Very High Spending and Doctorate Production",
+          sourceName: "Carnegie Classifications",
+        },
+        institutionalClassification: {
+          code: "21",
+        },
+      }],
+    });
+
+    await expect(getUniversityProfileBySlug(historyUniversitySlug)).resolves.toMatchObject({
+      slug: historyUniversitySlug,
+      publishedJobCount: 2,
+      publishedSeasonCount: 2,
+      researchClassification: { code: "R1", editionYear: 2025 },
+    });
+
+    const jobsPage = await listUniversityJobsPage(historyUniversitySlug, 1);
+    expect(jobsPage?.totalCount).toBe(2);
+    const expectedJobOrder = [
+      { id: historySecondJobId, startsOn: otherSeasonStartsOn },
+      { id: historyJobId, startsOn: historySeasonStartsOn },
+    ]
+      .sort((a, b) => b.startsOn.localeCompare(a.startsOn))
+      .map(({ id }) => id);
+    expect(jobsPage?.jobs.map((job) => job.id)).toEqual(expectedJobOrder);
+    expect(jobsPage?.jobs.map((job) => job.id)).not.toContain(historyUnlinkedJobId);
   });
 
   it("stores and consumes a user-bound WebAuthn management challenge", async () => {

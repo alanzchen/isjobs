@@ -6,11 +6,16 @@ import { privateJobsDefaultSort, publicJobsDefaultSort } from "@/lib/job-sort";
 const mocks = vi.hoisted(() => ({
   connection: vi.fn(async () => undefined),
   getPublishedJobBySlug: vi.fn(),
+  getUniversityProfileBySlug: vi.fn(),
   hasDatabaseUrl: vi.fn(() => true),
+  listPublishedUniversitySlugsByIds: vi.fn(),
   listPublishedJobs: vi.fn(),
   listPublishedJobsPageForSeason: vi.fn(),
   listSeasonModeratorNames: vi.fn(),
   listSeasons: vi.fn(),
+  listSitemapUniversities: vi.fn(),
+  listUniversitiesPage: vi.fn(),
+  listUniversityJobsPage: vi.fn(),
   listUniversityOptions: vi.fn(),
   unstableCache: vi.fn(
     (...args: [
@@ -31,10 +36,15 @@ vi.mock("@/lib/db/client", () => ({ hasDatabaseUrl: mocks.hasDatabaseUrl }));
 
 vi.mock("@/lib/db/queries", () => ({
   getPublishedJobBySlug: mocks.getPublishedJobBySlug,
+  getUniversityProfileBySlug: mocks.getUniversityProfileBySlug,
+  listPublishedUniversitySlugsByIds: mocks.listPublishedUniversitySlugsByIds,
   listPublishedJobs: mocks.listPublishedJobs,
   listPublishedJobsPageForSeason: mocks.listPublishedJobsPageForSeason,
   listSeasonModeratorNames: mocks.listSeasonModeratorNames,
   listSeasons: mocks.listSeasons,
+  listSitemapUniversities: mocks.listSitemapUniversities,
+  listUniversitiesPage: mocks.listUniversitiesPage,
+  listUniversityJobsPage: mocks.listUniversityJobsPage,
   listUniversityOptions: mocks.listUniversityOptions,
   maximumPublicJobLimit: 1000,
 }));
@@ -62,8 +72,13 @@ describe("public data cache", () => {
     mocks.listSeasons.mockResolvedValue(seasons);
     mocks.listPublishedJobs.mockResolvedValue([]);
     mocks.getPublishedJobBySlug.mockResolvedValue(undefined);
+    mocks.getUniversityProfileBySlug.mockResolvedValue(undefined);
+    mocks.listPublishedUniversitySlugsByIds.mockResolvedValue({});
     mocks.listPublishedJobsPageForSeason.mockResolvedValue({ jobs: [], totalCount: 0 });
     mocks.listSeasonModeratorNames.mockResolvedValue([]);
+    mocks.listSitemapUniversities.mockResolvedValue([]);
+    mocks.listUniversitiesPage.mockResolvedValue({ universities: [], totalCount: 0 });
+    mocks.listUniversityJobsPage.mockResolvedValue(undefined);
     mocks.listUniversityOptions.mockResolvedValue([]);
   });
 
@@ -78,7 +93,7 @@ describe("public data cache", () => {
 
     await getPublicPublishedJobBySlug("example-job");
 
-    expect(mocks.unstableCache).toHaveBeenCalledTimes(7);
+    expect(mocks.unstableCache).toHaveBeenCalledTimes(8);
     expect(mocks.unstableCache.mock.calls.map(([, keyParts, options]) => ({
       keyParts,
       options,
@@ -113,6 +128,13 @@ describe("public data cache", () => {
       {
         keyParts: ["public-university-options"],
         options: { revalidate: 300, tags: [publicUniversitiesCacheTag] },
+      },
+      {
+        keyParts: ["public-sitemap-universities"],
+        options: {
+          revalidate: 300,
+          tags: [publicJobsCacheTag, publicUniversitiesCacheTag],
+        },
       },
       {
         keyParts: [
@@ -214,6 +236,70 @@ describe("public data cache", () => {
     ]);
     expect(mocks.getPublishedJobBySlug).toHaveBeenNthCalledWith(1, "first-job");
     expect(mocks.getPublishedJobBySlug).toHaveBeenNthCalledWith(2, "second-job");
+  });
+
+  it("caches university directory, profile, jobs, and link records against both inputs", async () => {
+    const {
+      getPublicUniversityBySlug,
+      listPublicUniversitiesPage,
+      listPublicUniversityJobsPage,
+      listPublicUniversitySlugsByIds,
+      publicJobsCacheTag,
+      publicUniversitiesCacheTag,
+    } = await import("@/lib/public-data");
+    const tags = [publicJobsCacheTag, publicUniversitiesCacheTag];
+
+    await listPublicUniversitiesPage({ q: " Minnesota ", research: "r1", page: 2 });
+    await getPublicUniversityBySlug("university-of-minnesota");
+    await listPublicUniversityJobsPage("university-of-minnesota", 3);
+    await listPublicUniversitySlugsByIds(["university_2", "university_1", "university_2"]);
+
+    expect(mocks.unstableCache.mock.calls).toEqual(expect.arrayContaining([
+      [
+        expect.any(Function),
+        ["public-universities-page", "Minnesota", "r1", "2"],
+        { revalidate: 300, tags },
+      ],
+      [
+        expect.any(Function),
+        ["public-university-by-slug", "university-of-minnesota"],
+        { revalidate: 300, tags },
+      ],
+      [
+        expect.any(Function),
+        ["public-university-jobs-page", "university-of-minnesota", "3"],
+        { revalidate: 300, tags },
+      ],
+      [
+        expect.any(Function),
+        ["public-university-slugs-by-id", "university_1", "university_2"],
+        { revalidate: 300, tags },
+      ],
+    ]));
+    expect(mocks.listUniversitiesPage).toHaveBeenCalledWith({
+      q: "Minnesota",
+      research: "r1",
+      page: 2,
+    });
+    expect(mocks.getUniversityProfileBySlug).toHaveBeenCalledWith(
+      "university-of-minnesota",
+    );
+    expect(mocks.listUniversityJobsPage).toHaveBeenCalledWith(
+      "university-of-minnesota",
+      3,
+    );
+    expect(mocks.listPublishedUniversitySlugsByIds).toHaveBeenCalledWith([
+      "university_1",
+      "university_2",
+    ]);
+  });
+
+  it("loads the cached university sitemap collection", async () => {
+    const { listPublicSitemapUniversities } = await import("@/lib/public-data");
+
+    await listPublicSitemapUniversities();
+
+    expect(mocks.listSitemapUniversities).toHaveBeenCalledOnce();
   });
 
   it("caches only the common unfiltered first jobs page", async () => {

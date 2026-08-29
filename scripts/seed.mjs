@@ -83,7 +83,49 @@ const universities = [
   },
 ];
 
+const universityClassifications = [
+  {
+    university_slug: "university-of-minnesota",
+    research_code: "R1",
+    research_label: "Research 1: Very High Spending and Doctorate Production",
+    institutional_code: "6",
+    institutional_label: "Mixed Undergraduate/Graduate-Doctorate Large",
+  },
+  {
+    university_slug: "example-university",
+    research_code: "R2",
+    research_label: "Research 2: High Spending and Doctorate Production",
+    institutional_code: "17",
+    institutional_label: "Professions-focused Undergraduate/Graduate-Doctorate Medium",
+  },
+  {
+    university_slug: "midwest-state-university",
+    research_code: "-2",
+    research_label: "No research designation",
+    institutional_code: "19",
+    institutional_label: "Professions-focused Undergraduate/Graduate-Master's Large/Medium",
+  },
+];
+
 const jobs = [
+  {
+    season_slug: "2025",
+    university_slug: "university-of-minnesota",
+    slug: "assistant-professor-information-systems-university-of-minnesota-seed-history",
+    position_name: "Assistant Professor in Information Systems",
+    university: "University of Minnesota",
+    school_department: "Carlson School of Management, Information & Decision Sciences",
+    url: "https://example.edu/jobs/minnesota-is-history",
+    application_url: "https://example.edu/jobs/minnesota-is-history",
+    canonical_url: "https://example.edu/jobs/minnesota-is-history",
+    job_types: ["Assistant Professor"],
+    tenure_track: "tenure_track",
+    deadline: "2025-10-01",
+    posted_on: "2025-06-15",
+    region: "North America",
+    status: "published",
+    source: "seed",
+  },
   {
     season_slug: "2026",
     university_slug: "university-of-minnesota",
@@ -190,6 +232,8 @@ try {
         applications,
         job_imports,
         jobs,
+        university_classifications,
+        university_external_identifiers,
         import_batches,
         season_moderators,
         season_maintainers,
@@ -250,6 +294,54 @@ try {
       }
     }
 
+    const [classificationBatch] = await tx`
+      insert into import_batches (source_name, source_file, metadata)
+      values (
+        'Synthetic sample data',
+        'university-classifications.json',
+        ${JSON.stringify({
+          synthetic: true,
+          edition: 2025,
+          sourceUrl: "https://example.edu/datasets/university-classifications",
+          publishedOn: "2025-10-10",
+          retrievedOn: "2026-08-29",
+          license: "Synthetic test data",
+        })}::text::jsonb
+      )
+      returning id
+    `;
+
+    for (const classification of universityClassifications) {
+      const universityId = universityIdsBySlug.get(classification.university_slug);
+      await tx`
+        insert into university_classifications (
+          university_id,
+          classification_scheme,
+          edition_year,
+          classification_code,
+          classification_label,
+          import_batch_id
+        )
+        values
+          (
+            ${universityId},
+            'carnegie_research',
+            2025,
+            ${classification.research_code},
+            ${classification.research_label},
+            ${classificationBatch.id}
+          ),
+          (
+            ${universityId},
+            'carnegie_institutional',
+            2025,
+            ${classification.institutional_code},
+            ${classification.institutional_label},
+            ${classificationBatch.id}
+          )
+      `;
+    }
+
     for (const job of jobs) {
       await tx`
         insert into jobs (
@@ -285,8 +377,9 @@ try {
       values (null, 'seed.loaded', 'system', ${JSON.stringify({
         users: 0,
         jobs: jobs.length,
+        universityClassifications: universityClassifications.length,
         applications: 0,
-      })})
+      })}::text::jsonb)
     `;
   });
 

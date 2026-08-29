@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "editionYear": 2025,
+  "sourceName": "carnegie_classifications",
+  "sourceFile": "2025-Public-Data-File.xlsx",
+  "sourceUrl": "https://carnegieclassifications.acenet.edu/resource/2025-public-data-file/",
+  "workbookUrl": "https://carnegieclassifications.acenet.edu/wp-content/uploads/2025/04/2025-Public-Data-File.xlsx",
+  "publishedOn": "2025-10-10",
+  "retrievedOn": "2026-08-29",
+  "sha256": "3f0554e56128fb986773c8d40e549176e15d87671a831c332f4eb1d2fe0a7885",
+  "license": "CC BY-NC-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+  "expectedSheets": [
+    "README",
+    "data",
+    "labels",
+    "values"
+  ],
+  "expectedDataRowCount": 3928
+}

@@ -3,10 +3,15 @@ import { connection } from "next/server";
 
 import {
   getPublishedJobBySlug,
+  getUniversityProfileBySlug,
+  listPublishedUniversitySlugsByIds,
   listPublishedJobs,
   listPublishedJobsPageForSeason,
   listSeasonModeratorNames,
   listSeasons,
+  listSitemapUniversities,
+  listUniversitiesPage,
+  listUniversityJobsPage,
   listUniversityOptions,
   maximumPublicJobLimit,
   type JobFilters,
@@ -29,6 +34,14 @@ import {
 import type { PublicJobDetailRecord, PublicJobRecord } from "@/lib/public-records";
 import { resolveCurrentSeason } from "@/lib/seasons";
 import type { UniversityOption } from "@/lib/universities";
+import {
+  maximumUniversitySearchLength,
+  type UniversityDirectoryFilters,
+  type UniversityDirectoryPage,
+  type UniversityJobsPage,
+  type UniversityProfileRecord,
+  type UniversitySitemapRecord,
+} from "@/lib/university-records";
 
 export {
   publicJobCacheTag,
@@ -91,6 +104,15 @@ const loadPublicUniversityOptions = unstable_cache(
   {
     revalidate: publicReferenceCacheRevalidate,
     tags: [publicUniversitiesCacheTag],
+  },
+);
+
+const loadPublicSitemapUniversities = unstable_cache(
+  () => listSitemapUniversities(),
+  ["public-sitemap-universities"],
+  {
+    revalidate: publicReferenceCacheRevalidate,
+    tags: [publicJobsCacheTag, publicUniversitiesCacheTag],
   },
 );
 
@@ -170,6 +192,75 @@ export async function getPublicPublishedJobBySlug(
 
 export async function listPublicUniversityOptions(): Promise<UniversityOption[]> {
   return loadPublicUniversityOptions();
+}
+
+export async function listPublicUniversitiesPage(
+  filters: UniversityDirectoryFilters,
+): Promise<UniversityDirectoryPage> {
+  const normalizedFilters: UniversityDirectoryFilters = {
+    q: filters.q.trim().slice(0, maximumUniversitySearchLength),
+    research: filters.research,
+    page: filters.page,
+  };
+  return unstable_cache(
+    () => listUniversitiesPage(normalizedFilters),
+    [
+      "public-universities-page",
+      normalizedFilters.q,
+      normalizedFilters.research ?? "all",
+      String(normalizedFilters.page),
+    ],
+    {
+      revalidate: publicReferenceCacheRevalidate,
+      tags: [publicJobsCacheTag, publicUniversitiesCacheTag],
+    },
+  )();
+}
+
+export async function getPublicUniversityBySlug(
+  slug: string,
+): Promise<UniversityProfileRecord | undefined> {
+  return unstable_cache(
+    () => getUniversityProfileBySlug(slug),
+    ["public-university-by-slug", slug],
+    {
+      revalidate: publicReferenceCacheRevalidate,
+      tags: [publicJobsCacheTag, publicUniversitiesCacheTag],
+    },
+  )();
+}
+
+export async function listPublicUniversityJobsPage(
+  slug: string,
+  page: number,
+): Promise<UniversityJobsPage | undefined> {
+  return unstable_cache(
+    () => listUniversityJobsPage(slug, page),
+    ["public-university-jobs-page", slug, String(page)],
+    {
+      revalidate: publicJobsCacheRevalidate,
+      tags: [publicJobsCacheTag, publicUniversitiesCacheTag],
+    },
+  )();
+}
+
+export async function listPublicSitemapUniversities(): Promise<UniversitySitemapRecord[]> {
+  return loadPublicSitemapUniversities();
+}
+
+export async function listPublicUniversitySlugsByIds(
+  universityIds: readonly string[],
+): Promise<Record<string, string>> {
+  const uniqueIds = [...new Set(universityIds.filter(Boolean))].sort();
+  if (uniqueIds.length === 0) return {};
+  return unstable_cache(
+    () => listPublishedUniversitySlugsByIds(uniqueIds),
+    ["public-university-slugs-by-id", ...uniqueIds],
+    {
+      revalidate: publicReferenceCacheRevalidate,
+      tags: [publicJobsCacheTag, publicUniversitiesCacheTag],
+    },
+  )();
 }
 
 export async function listPublicJobsPageForSeason(

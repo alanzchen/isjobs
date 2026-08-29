@@ -95,6 +95,9 @@ vi.mock("@/lib/db/queries", () => ({
 
 vi.mock("@/lib/public-data", () => ({
   getPublicPublishedJobBySlug: vi.fn(async () => job),
+  listPublicUniversitySlugsByIds: vi.fn(async () => ({
+    university_1: "university-of-minnesota",
+  })),
 }));
 
 describe("JobDetailPage", () => {
@@ -144,6 +147,10 @@ describe("JobDetailPage", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: job.positionName }).parentElement,
     ).toHaveTextContent("Contributed by Ada Lovelace");
+    expect(screen.getByRole("link", { name: job.university })).toHaveAttribute(
+      "href",
+      "/universities/university-of-minnesota",
+    );
     const history = screen.getByRole("region", { name: "Edit history" });
     const publishedEntry = within(history).getByText("Listing published").closest("li");
     const updatedEntry = within(history).getByText("Listing updated").closest("li");

@@ -1,7 +1,10 @@
 import {
   getPublicPublishedJobBySlug,
   getPublicSeasonBySlug,
+  getPublicUniversityBySlug,
   listPublicSeasons,
+  listPublicUniversitiesPage,
+  listPublicUniversityJobsPage,
 } from "@/lib/public-data";
 import {
   aboutPageContent,
@@ -10,6 +13,11 @@ import {
   privacyPageContent,
 } from "@/lib/site-content";
 import { formatSeasonLabel } from "@/lib/seasons";
+import {
+  safeExternalHttpUrl,
+  type UniversityClassificationRecord,
+  type UniversityProfileRecord,
+} from "@/lib/university-records";
 
 export type AgentMarkdownDocument = {
   body: string;
@@ -36,6 +44,7 @@ Use IS Jobs when an agent needs to find current or historical academic Informati
 
 - [IS Jobs homepage](${siteOrigin}/): Project overview and current-season entry point.
 - [Browse current jobs](${siteOrigin}/jobs): Human-readable public job search.
+- [Browse universities](${siteOrigin}/universities): Cross-season university profiles and Carnegie classifications when available.
 - [Browse job-market seasons](${siteOrigin}/seasons): Current and historical IS Jobs databases.
 - [Submit a missing job](${siteOrigin}/jobs/new): Public contribution form; no account required.
 
@@ -48,7 +57,7 @@ Use IS Jobs when an agent needs to find current or historical academic Informati
 ## Optional
 
 - [Human-facing IS Jobs guide](${siteOrigin}/docs): Candidate, contributor, moderator, authentication, MCP, and privacy documentation.
-- [XML sitemap](${siteOrigin}/sitemap.xml): Indexable canonical pages, seasons, and published job records.
+- [XML sitemap](${siteOrigin}/sitemap.xml): Indexable canonical pages, universities, seasons, and published job records.
 - [Public source repository](https://github.com/alanzchen/isjobs): Application source and public issue tracker.
 `;
 
@@ -61,6 +70,7 @@ IS Jobs collects public academic Information Systems openings into season-specif
 ## Public job discovery
 
 - [Browse current jobs](${siteOrigin}/jobs)
+- [Browse universities across seasons](${siteOrigin}/universities)
 - [Browse current and historical seasons](${siteOrigin}/seasons)
 - [Search structured jobs through REST](${siteOrigin}/api/v1/jobs)
 
@@ -138,6 +148,38 @@ export async function getAgentMarkdown(pathname: string): Promise<AgentMarkdownD
   const staticBody = staticMarkdown(canonicalPath);
   if (staticBody) return { body: staticBody, canonicalPath, status: 200 };
 
+  if (canonicalPath === "/universities") {
+    const { universities, totalCount } = await listPublicUniversitiesPage({
+      q: "",
+      research: null,
+      page: 1,
+    });
+    const links = universities.map((university) => {
+      const research = university.researchClassification?.label ?? "Carnegie research classification not available";
+      return `- [${escapeMarkdown(university.name)}](${siteOrigin}/universities/${encodeURIComponent(university.slug)}): ${escapeMarkdown(research)}; ${university.publishedJobCount} published ${university.publishedJobCount === 1 ? "opening" : "openings"} across ${university.publishedSeasonCount} ${university.publishedSeasonCount === 1 ? "season" : "seasons"}.`;
+    }).join("\n");
+    return {
+      canonicalPath,
+      status: 200,
+      body: `# IS Jobs universities\n\n> Universities represented by canonical, published IS Jobs records across all job-market seasons.\n\nCarnegie Research Activity Designations and Institutional Classifications are separate dimensions. Missing classification data does not imply that a university is teaching-only.\n\n${links || "No universities with published IS Jobs records are currently available."}\n\n${totalCount > universities.length ? `This representation lists the first ${universities.length} of ${totalCount} universities. Use the [human-readable directory](${siteOrigin}/universities) to search and filter the complete directory.\n` : ""}`,
+    };
+  }
+
+  const universityMatch = canonicalPath.match(/^\/universities\/([^/]+)$/);
+  if (universityMatch) {
+    const slug = decodeURIComponent(universityMatch[1]);
+    const [university, jobsPage] = await Promise.all([
+      getPublicUniversityBySlug(slug),
+      listPublicUniversityJobsPage(slug, 1),
+    ]);
+    if (!university || !jobsPage) return notFoundMarkdown(canonicalPath);
+    return {
+      canonicalPath,
+      status: 200,
+      body: universityMarkdown(university, jobsPage.jobs, jobsPage.totalCount),
+    };
+  }
+
   if (canonicalPath === "/seasons") {
     const seasons = await listPublicSeasons();
     const links = seasons.map((season) =>
@@ -194,6 +236,60 @@ function staticMarkdown(pathname: string): string | undefined {
   return pages[pathname];
 }
 
+function universityMarkdown(
+  university: UniversityProfileRecord,
+  jobs: Array<{
+    slug: string;
+    positionName: string;
+    seasonName: string;
+    schoolDepartment: string;
+  }>,
+  totalCount: number,
+): string {
+  const location = [university.city, university.stateProvince, university.country]
+    .filter(Boolean)
+    .join(", ") || "Location not provided";
+  const websiteUrl = safeExternalHttpUrl(university.website);
+  const website = websiteUrl
+    ? `\n- [University website](${safeMarkdownUrl(websiteUrl)})`
+    : "";
+  const jobLinks = jobs.map((job) =>
+    `- [${escapeMarkdown(job.positionName)}](${siteOrigin}/jobs/${encodeURIComponent(job.slug)}) — ${escapeMarkdown(job.seasonName)}${job.schoolDepartment ? `; ${escapeMarkdown(job.schoolDepartment)}` : ""}`,
+  ).join("\n");
+  const additionalJobs = totalCount > jobs.length
+    ? `\n\nThis representation lists the first ${jobs.length} of ${totalCount} published openings. Browse the [complete university history](${siteOrigin}/universities/${encodeURIComponent(university.slug)}) for pagination.`
+    : "";
+
+  return `# ${escapeMarkdown(university.name)}\n\n> A cross-season university profile based on canonical, published IS Jobs records.\n\n- Location: ${escapeMarkdown(location)}\n- Published openings: ${university.publishedJobCount}\n- Job-market seasons: ${university.publishedSeasonCount}${website}\n\n## Carnegie classifications\n\nResearch activity and institutional classification are separate dimensions. Missing research data does not imply that an institution is teaching-only.\n\n${classificationMarkdown("Research Activity Designation", university.researchClassification)}\n\n${classificationMarkdown("Institutional Classification", university.institutionalClassification)}\n\n## Published job history\n\n${jobLinks || "No published jobs are available."}${additionalJobs}\n`;
+}
+
+function classificationMarkdown(
+  heading: string,
+  classification: UniversityClassificationRecord | null,
+): string {
+  if (!classification) {
+    return `### ${heading}\n\nCarnegie classification not available. IS Jobs does not infer a classification when no matched Carnegie record is available.`;
+  }
+  const sourceUrl = safeExternalHttpUrl(classification.sourceUrl);
+  const details = [
+    `- Classification: ${escapeMarkdown(classification.label)}`,
+    `- Edition: ${classification.editionYear}`,
+    sourceUrl
+      ? `- Source: [${escapeMarkdown(classification.sourceName)}](${safeMarkdownUrl(sourceUrl)})`
+      : `- Source: ${escapeMarkdown(classification.sourceName || "Not provided")}`,
+  ];
+  if (classification.publishedOn) {
+    details.push(`- Published: ${escapeMarkdown(classification.publishedOn)}`);
+  }
+  if (classification.retrievedOn) {
+    details.push(`- Retrieved: ${escapeMarkdown(classification.retrievedOn)}`);
+  }
+  if (classification.license) {
+    details.push(`- License: ${escapeMarkdown(classification.license)}`);
+  }
+  return `### ${heading}\n\n${details.join("\n")}`;
+}
+
 function notFoundMarkdown(canonicalPath: string): AgentMarkdownDocument {
   return {
     canonicalPath,
@@ -212,9 +308,6 @@ function escapeMarkdown(value: string): string {
 }
 
 function safeMarkdownUrl(value: string): string {
-  try {
-    return new URL(value).href.replace(/\)/g, "%29");
-  } catch {
-    return "#";
-  }
+  const safeUrl = safeExternalHttpUrl(value);
+  return safeUrl ? new URL(safeUrl).href.replace(/\)/g, "%29") : "#";
 }

@@ -9,6 +9,7 @@ import {
   deferPublicDataToRequestWhenDatabaseUnavailable,
   listPublicHomepageJobs,
   listPublicSeasons,
+  listPublicUniversitySlugsByIds,
   resolvePublicCurrentSeason,
 } from "@/lib/public-data";
 import { privateJobsDefaultSort } from "@/lib/job-sort";
@@ -40,6 +41,9 @@ export async function HomePageContent() {
   const seasons = await listPublicSeasons();
   const currentSeason = resolvePublicCurrentSeason(seasons);
   const jobs = await listPublicHomepageJobs(currentSeason?.slug);
+  const universitySlugsById = await listPublicUniversitySlugsByIds(
+    jobs.flatMap((job) => job.universityId ? [job.universityId] : []),
+  );
   const currentSeasonPath = currentSeason ? `/seasons/${currentSeason.slug}` : "/seasons";
 
   return (
@@ -97,6 +101,7 @@ export async function HomePageContent() {
             emptyState={{ title: "No current-season openings yet." }}
             personalizeActions
             sort={privateJobsDefaultSort}
+            universitySlugsById={universitySlugsById}
           />
         </div>
         <aside className="border-t pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">

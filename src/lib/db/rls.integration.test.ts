@@ -28,6 +28,8 @@ const expectedTables = [
   "sessions",
   "universities",
   "university_aliases",
+  "university_classifications",
+  "university_external_identifiers",
   "users",
   "webauthn_challenges",
 ];

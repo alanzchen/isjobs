@@ -2,9 +2,26 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-export function Table({ className, ...props }: React.HTMLAttributes<HTMLTableElement>) {
+type TableProps = React.HTMLAttributes<HTMLTableElement> & {
+  scrollRegionLabel?: string;
+};
+
+export function Table({
+  className,
+  scrollRegionLabel,
+  ...props
+}: TableProps) {
   return (
-    <div className="w-full overflow-auto">
+    <div
+      aria-label={scrollRegionLabel}
+      role={scrollRegionLabel ? "region" : undefined}
+      tabIndex={scrollRegionLabel ? 0 : undefined}
+      className={cn(
+        "w-full overflow-auto",
+        scrollRegionLabel &&
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      )}
+    >
       <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
     </div>
   );

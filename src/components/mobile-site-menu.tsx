@@ -44,7 +44,7 @@ function preloadMobileSiteMenuDialog() {
   void loadMobileSiteMenuDialog().catch(() => undefined);
 }
 
-const mobileViewportQuery = "(max-width: 639px)";
+const mobileViewportQuery = "(max-width: 767px)";
 const mobileMenuPreloadTimeoutMs = 1_000;
 const subscribeToMobileSiteMenuDialog = (listener: () => void) => {
   mobileSiteMenuDialogListeners.add(listener);
@@ -110,7 +110,7 @@ export function MobileSiteMenu() {
         type="button"
         variant="outline"
         size="sm"
-        className="h-11 sm:hidden"
+        className="h-11 md:hidden"
         aria-label="Open menu"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -139,7 +139,7 @@ function MobileSiteMenuFallback({
 }) {
   return (
     <details
-      className="relative sm:hidden"
+      className="relative md:hidden"
       onToggle={(event) => onOpenChange(event.currentTarget.open)}
     >
       <summary
@@ -156,6 +156,7 @@ function MobileSiteMenuFallback({
         className="absolute right-0 top-12 z-50 grid min-w-40 gap-1 rounded-md border bg-background p-2 text-sm shadow-lg"
       >
         <Link href="/jobs" className="rounded-sm px-3 py-2 hover:bg-accent">Jobs</Link>
+        <Link href="/universities" className="rounded-sm px-3 py-2 hover:bg-accent">Universities</Link>
         <Link href="/seasons" className="rounded-sm px-3 py-2 hover:bg-accent">Seasons</Link>
         <Link href="/docs" className="rounded-sm px-3 py-2 hover:bg-accent">Docs</Link>
         <Link href="/sign-in" className="rounded-sm px-3 py-2 hover:bg-accent">Sign in</Link>

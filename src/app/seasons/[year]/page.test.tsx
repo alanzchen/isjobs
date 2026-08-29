@@ -119,6 +119,7 @@ vi.mock("@/lib/public-data", () => ({
     totalCount: 620,
   })),
   listPublicSeasonModeratorNames: vi.fn(async () => []),
+  listPublicUniversitySlugsByIds: vi.fn(async () => ({})),
 }));
 
 const season: SeasonRecord = {

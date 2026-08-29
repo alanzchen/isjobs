@@ -13,17 +13,28 @@ const publicData = vi.hoisted(() => ({
       updatedAt: "2026-08-19T12:00:00.000Z",
     },
   ],
+  universities: [
+    {
+      slug: "synthetic-university",
+      updatedAt: "2026-08-21T12:00:00.000Z",
+    },
+  ],
 }));
 
 vi.mock("@/lib/app-url", () => ({ getAppUrl: () => "https://isjobs.test" }));
 vi.mock("@/lib/public-data", () => ({
   listPublicSeasons: vi.fn(async () => publicData.seasons),
   listPublicSitemapJobs: vi.fn(async () => publicData.jobs),
+  listPublicSitemapUniversities: vi.fn(async () => publicData.universities),
 }));
 
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
-import { listPublicSeasons, listPublicSitemapJobs } from "@/lib/public-data";
+import {
+  listPublicSeasons,
+  listPublicSitemapJobs,
+  listPublicSitemapUniversities,
+} from "@/lib/public-data";
 
 describe("crawler metadata", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -37,6 +48,7 @@ describe("crawler metadata", () => {
       expect.objectContaining({ url: "https://isjobs.test/about", lastModified: expect.any(Date) }),
       expect.objectContaining({ url: "https://isjobs.test/contact", lastModified: expect.any(Date) }),
       expect.objectContaining({ url: "https://isjobs.test/privacy", lastModified: expect.any(Date) }),
+      expect.objectContaining({ url: "https://isjobs.test/universities", lastModified: expect.any(Date) }),
       expect.objectContaining({
         url: "https://isjobs.test/seasons/2026",
         lastModified: new Date("2026-08-19T12:00:00.000Z"),
@@ -45,9 +57,14 @@ describe("crawler metadata", () => {
         url: "https://isjobs.test/jobs/synthetic-information-systems-job",
         lastModified: new Date("2026-08-20T12:00:00.000Z"),
       }),
+      expect.objectContaining({
+        url: "https://isjobs.test/universities/synthetic-university",
+        lastModified: new Date("2026-08-21T12:00:00.000Z"),
+      }),
     ]));
     expect(listPublicSeasons).toHaveBeenCalledOnce();
     expect(listPublicSitemapJobs).toHaveBeenCalledOnce();
+    expect(listPublicSitemapUniversities).toHaveBeenCalledOnce();
   });
 
   it("points robots at the sitemap while keeping public machine routes crawlable", () => {
