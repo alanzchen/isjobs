@@ -31,9 +31,18 @@ import {
   publicJobsDefaultSort,
   type JobSort,
 } from "@/lib/job-sort";
+import {
+  universityResearchFilterLabel,
+  universityResearchFilters,
+  type UniversityResearchFilter,
+} from "@/lib/university-records";
 import { cn, titleize } from "@/lib/utils";
 
-type FilterMenuName = "type" | "region" | "tenureTrack";
+type FilterMenuName =
+  | "type"
+  | "region"
+  | "tenureTrack"
+  | "research";
 const searchDebounceMs = 300;
 const selectionDebounceMs = 150;
 
@@ -42,6 +51,7 @@ export function JobFilters({
   types,
   regions: selectedRegions,
   tenureTracks: selectedTenureTracks,
+  researchClassifications: selectedResearchClassifications,
   savedFilters = [],
   canSave = false,
   basePath = "/jobs",
@@ -51,6 +61,7 @@ export function JobFilters({
   types?: NormalizedJobFilters["types"];
   regions?: NormalizedJobFilters["regions"];
   tenureTracks?: NormalizedJobFilters["tenureTracks"];
+  researchClassifications?: NormalizedJobFilters["researchClassifications"];
   savedFilters?: SavedJobFilterRecord[];
   canSave?: boolean;
   basePath?: string;
@@ -64,7 +75,14 @@ export function JobFilters({
     types: types ?? [],
     regions: selectedRegions ?? [],
     tenureTracks: selectedTenureTracks ?? [],
-  }), [q, selectedRegions, selectedTenureTracks, types]);
+    researchClassifications: selectedResearchClassifications ?? [],
+  }), [
+    q,
+    selectedRegions,
+    selectedResearchClassifications,
+    selectedTenureTracks,
+    types,
+  ]);
   const appliedFilterHref = buildJobFilterHref(appliedFilters, basePath, sort);
   const appliedFiltersRef = useRef(appliedFilters);
   const [draftFilters, setDraftFilters] = useState(appliedFilters);
@@ -232,6 +250,19 @@ export function JobFilters({
     }, selectionDebounceMs);
   }
 
+  function toggleResearchClassification(
+    research: UniversityResearchFilter,
+    checked: boolean,
+  ) {
+    const current = draftFiltersRef.current;
+    updateDraftFilters({
+      ...current,
+      researchClassifications: checked
+        ? [...current.researchClassifications, research]
+        : current.researchClassifications.filter((candidate) => candidate !== research),
+    }, selectionDebounceMs);
+  }
+
   function applyCurrentFilters(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     cancelPendingFilterNavigation();
@@ -255,7 +286,7 @@ export function JobFilters({
       </noscript>
       <div
         id="job-filter-controls"
-        className="grid grid-cols-2 gap-2 p-3 lg:grid-cols-[minmax(18rem,1fr)_auto_auto_auto_auto]"
+        className="grid grid-cols-2 gap-2 p-3 lg:grid-cols-3 xl:grid-cols-[minmax(16rem,1fr)_auto_auto_auto_auto_auto]"
       >
         <form
           id="job-filter-form"
@@ -265,7 +296,7 @@ export function JobFilters({
           onKeyDown={closeMenuOnEscape}
           className="contents"
         >
-          <div className="relative col-span-2 lg:col-span-1">
+          <div className="relative col-span-2 lg:col-span-3 xl:col-span-1">
             <label htmlFor="job-search" className="sr-only">Search jobs</label>
             <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -332,6 +363,30 @@ export function JobFilters({
               />
             ))}
           </FilterMenu>
+          <FilterMenu
+            menuName="research"
+            title="Carnegie research"
+            count={draftFilters.researchClassifications.length}
+            open={openMenu === "research"}
+            align="end"
+            onToggle={() => setOpenMenu((current) => current === "research" ? null : "research")}
+          >
+            <p className="px-2 py-1.5 text-xs leading-5 text-muted-foreground">
+              Carnegie covers U.S. institutions. Non-U.S. or unmatched schools
+              are unavailable; matched U.S. schools outside R1/R2/RCU have no
+              research designation.
+            </p>
+            {universityResearchFilters.map((research) => (
+              <CheckboxOption
+                key={research}
+                name="research"
+                value={research}
+                label={universityResearchFilterLabel(research)}
+                checked={draftFilters.researchClassifications.includes(research)}
+                onChange={(checked) => toggleResearchClassification(research, checked)}
+              />
+            ))}
+          </FilterMenu>
           <JobSortInputs sort={sort} />
           <noscript>
             <Button type="submit" className="mt-2 w-full">Apply filters</Button>
@@ -351,12 +406,17 @@ export function JobFilters({
             {draftFilters.tenureTracks.map((tenureTrack) => (
               <input key={tenureTrack} type="hidden" name="tenureTrack" value={tenureTrack} />
             ))}
+            {draftFilters.researchClassifications.map((research) => (
+              <input key={research} type="hidden" name="research" value={research} />
+            ))}
             <JobSortInputs sort={sort} />
             <input type="hidden" name="name" value={defaultName} />
-            <Button type="submit" className="w-full">Save filter</Button>
+            <Button type="submit" className="col-span-2 w-full lg:col-span-1">
+              Save filter
+            </Button>
           </form>
         ) : (
-          <Button asChild className="w-full">
+          <Button asChild className="col-span-2 w-full lg:col-span-1">
             <Link
               href={`/sign-in?returnTo=${encodeURIComponent(draftFilterHref)}`}
               prefetch={false}
@@ -444,7 +504,11 @@ function CheckboxOption({
   checked,
   onChange,
 }: {
-  name: "type" | "region" | "tenureTrack";
+  name:
+    | "type"
+    | "region"
+    | "tenureTrack"
+    | "research";
   value: string;
   label?: string;
   checked: boolean;
@@ -489,6 +553,7 @@ function SavedFilters({
                 types: filter.types,
                 regions: filter.regions,
                 tenureTracks: filter.tenureTracks,
+                researchClassifications: filter.researchClassifications,
               },
               basePath,
               sort,
@@ -562,6 +627,20 @@ function ActivePreview({
         sort,
       ),
     })),
+    ...filters.researchClassifications.map((research) => ({
+      key: `research:${research}`,
+      label: universityResearchFilterLabel(research),
+      href: buildJobFilterHref(
+        {
+          ...filters,
+          researchClassifications: filters.researchClassifications.filter(
+            (candidate) => candidate !== research,
+          ),
+        },
+        basePath,
+        sort,
+      ),
+    })),
   ];
 
   if (chips.length === 0) {
@@ -585,7 +664,13 @@ function ActivePreview({
       <Button asChild variant="ghost" size="sm" className="h-7 px-2">
         <JobResultsLink
           href={buildJobFilterHref(
-            { q: "", types: [], regions: [], tenureTracks: [] },
+            {
+              q: "",
+              types: [],
+              regions: [],
+              tenureTracks: [],
+              researchClassifications: [],
+            },
             basePath,
             sort,
           )}

@@ -5,6 +5,7 @@ import type {
   UniversityRecord,
 } from "@/lib/db/types";
 import { formatSeasonName } from "@/lib/seasons";
+import type { UniversityClassificationRecord } from "@/lib/university-records";
 
 export const sampleSeasons: SeasonRecord[] = [
   {
@@ -90,6 +91,18 @@ export const sampleUniversities: UniversityRecord[] = [
     createdAt: "2026-05-01T00:00:00.000Z",
     updatedAt: "2026-05-01T00:00:00.000Z",
   },
+  {
+    id: "sample_university_lakeside",
+    name: "Lakeside College",
+    slug: "lakeside-college",
+    website: "https://lakeside.example.edu",
+    city: "Madison",
+    stateProvince: "WI",
+    country: "United States",
+    region: "North America",
+    createdAt: "2026-05-01T00:00:00.000Z",
+    updatedAt: "2026-05-01T00:00:00.000Z",
+  },
 ];
 
 export const sampleUniversityAliases: UniversityAliasRecord[] = [
@@ -102,6 +115,66 @@ export const sampleUniversityAliases: UniversityAliasRecord[] = [
     id: "sample_alias_minnesota_carlson",
     universityId: "sample_university_minnesota",
     alias: "Carlson School",
+  },
+];
+
+type SampleUniversityClassificationRecord = UniversityClassificationRecord & {
+  universityId: string;
+  updatedAt: string;
+};
+
+const sampleCarnegieSource = {
+  editionYear: 2025,
+  sourceName: "Synthetic sample data",
+  sourceUrl: "https://example.edu/datasets/university-classifications",
+  publishedOn: "2025-10-10",
+  retrievedOn: "2026-08-29",
+  license: "Synthetic test data",
+  updatedAt: "2026-08-29T00:00:00.000Z",
+} as const;
+
+export const sampleUniversityClassifications: SampleUniversityClassificationRecord[] = [
+  {
+    ...sampleCarnegieSource,
+    universityId: "sample_university_minnesota",
+    scheme: "carnegie_research",
+    code: "R1",
+    label: "Research 1: Very High Spending and Doctorate Production",
+  },
+  {
+    ...sampleCarnegieSource,
+    universityId: "sample_university_minnesota",
+    scheme: "carnegie_institutional",
+    code: "6",
+    label: "Mixed Undergraduate/Graduate-Doctorate Large",
+  },
+  {
+    ...sampleCarnegieSource,
+    universityId: "sample_university_example",
+    scheme: "carnegie_research",
+    code: "R2",
+    label: "Research 2: High Spending and Doctorate Production",
+  },
+  {
+    ...sampleCarnegieSource,
+    universityId: "sample_university_example",
+    scheme: "carnegie_institutional",
+    code: "17",
+    label: "Professions-focused Undergraduate/Graduate-Doctorate Medium",
+  },
+  {
+    ...sampleCarnegieSource,
+    universityId: "sample_university_lakeside",
+    scheme: "carnegie_research",
+    code: "-2",
+    label: "No research designation",
+  },
+  {
+    ...sampleCarnegieSource,
+    universityId: "sample_university_lakeside",
+    scheme: "carnegie_institutional",
+    code: "22",
+    label: "Special Focus: Arts and Sciences",
   },
 ];
 
@@ -178,6 +251,62 @@ export const sampleJobs: JobRecord[] = [
     deadlineIsPriority: false,
     postedOn: "2026-04-20",
     region: "Europe",
+    status: "published",
+    source: "sample",
+    seasonId: "sample_season_2026",
+    seasonSlug: "2026",
+    seasonName: formatSeasonName("2026"),
+    submittedBy: null,
+    submitterAnonymous: false,
+    approvedBy: null,
+    approvedAt: null,
+    createdAt: "2026-05-01T00:00:00.000Z",
+    updatedAt: "2026-05-01T00:00:00.000Z",
+  },
+  {
+    id: "sample_4",
+    slug: "assistant-professor-information-systems-university-of-minnesota-sample-4",
+    positionName: "Assistant Professor of Information Systems",
+    university: "University of Minnesota",
+    universityId: "sample_university_minnesota",
+    schoolDepartment: "Carlson School of Management",
+    url: "https://example.edu/jobs/minnesota-is-2025",
+    applicationUrl: "",
+    canonicalUrl: "https://example.edu/jobs/minnesota-is-2025",
+    type: ["Assistant Professor"],
+    tenureTrack: "tenure_track",
+    deadline: "2025-10-01",
+    deadlineIsPriority: false,
+    postedOn: "2025-07-15",
+    region: "North America",
+    status: "published",
+    source: "sample",
+    seasonId: "sample_season_2025",
+    seasonSlug: "2025",
+    seasonName: formatSeasonName("2025"),
+    submittedBy: null,
+    submitterAnonymous: false,
+    approvedBy: null,
+    approvedAt: null,
+    createdAt: "2025-07-15T00:00:00.000Z",
+    updatedAt: "2025-07-15T00:00:00.000Z",
+  },
+  {
+    id: "sample_5",
+    slug: "lecturer-information-systems-lakeside-college-sample-5",
+    positionName: "Lecturer in Information Systems",
+    university: "Lakeside College",
+    universityId: "sample_university_lakeside",
+    schoolDepartment: "Department of Business",
+    url: "https://lakeside.example.edu/jobs/information-systems",
+    applicationUrl: "",
+    canonicalUrl: "https://lakeside.example.edu/jobs/information-systems",
+    type: ["Teaching Faculty"],
+    tenureTrack: "non_tenure_track",
+    deadline: "2026-09-15",
+    deadlineIsPriority: false,
+    postedOn: "2026-04-10",
+    region: "North America",
     status: "published",
     source: "sample",
     seasonId: "sample_season_2026",

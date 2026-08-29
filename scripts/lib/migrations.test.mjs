@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0026"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0029"');
   });
 
   it("assigns every private application to a season with linked-job consistency", async () => {
@@ -424,8 +424,150 @@ describe("migration manifest", () => {
     );
     expect(sql).toContain("'jobs:suggest'");
     expect(migrationRunner).toContain(
-      'migrationCompatibilityFrontier = "0026"',
+      'migrationCompatibilityFrontier = "0029"',
     );
+  });
+
+  it("adds editioned university identifiers and Carnegie classifications without Data API access", async () => {
+    const projectRoot = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../..",
+    );
+    const sql = await readFile(
+      path.join(
+        projectRoot,
+        "src/lib/db/migrations/0027_university_profiles.sql",
+      ),
+      "utf8",
+    );
+    const normalizedSql = sql.replace(/\s+/g, " ");
+
+    expect(sql).toContain("set local lock_timeout = '2s'");
+    expect(sql).toContain("create table public.university_external_identifiers");
+    expect(sql).toContain("create table public.university_classifications");
+    expect(normalizedSql).toContain(
+      "unique (university_id, identifier_namespace)",
+    );
+    expect(normalizedSql).toContain(
+      "unique (identifier_namespace, identifier_value)",
+    );
+    expect(normalizedSql).toContain(
+      "unique (university_id, classification_scheme, edition_year)",
+    );
+    expect(sql).toContain("'carnegie_research'");
+    expect(sql).toContain("'carnegie_institutional'");
+    expect(normalizedSql).toContain(
+      "classification_scheme, edition_year desc, classification_code, university_id",
+    );
+    expect(normalizedSql).toContain(
+      "create index jobs_published_university_history_idx on public.jobs ( university_id, posted_on desc nulls last, created_at desc, id desc ) include (season_id, updated_at) where status = 'published' and university_id is not null",
+    );
+    expect(sql).toContain(
+      "references public.import_batches(id) on delete restrict",
+    );
+    for (const table of [
+      "university_external_identifiers",
+      "university_classifications",
+    ]) {
+      expect(sql).toContain(
+        `alter table public.${table} enable row level security`,
+      );
+      expect(sql).toContain(
+        `create policy deny_data_api_access on public.${table}`,
+      );
+      expect(sql).toContain(
+        `revoke all privileges on table public.${table} from public`,
+      );
+    }
+    expect(sql).toContain("array['anon', 'authenticated', 'service_role']");
+    expect(sql).not.toMatch(/force row level security/i);
+  });
+
+  it("loads only the reviewed exact-name Carnegie 2025 subset with pinned provenance", async () => {
+    const projectRoot = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../..",
+    );
+    const sql = await readFile(
+      path.join(
+        projectRoot,
+        "src/lib/db/migrations/0028_carnegie_2025_classifications.sql",
+      ),
+      "utf8",
+    );
+    const inputMatch = sql.match(
+      /from jsonb_to_recordset\('([\s\S]*?)'::jsonb\) as input/u,
+    );
+    expect(inputMatch).not.toBeNull();
+    const rows = JSON.parse(inputMatch[1].replaceAll("''", "'"));
+    const researchCounts = Object.groupBy(
+      rows,
+      (row) => row.research_code,
+    );
+
+    expect(rows).toHaveLength(358);
+    expect(new Set(rows.map((row) => row.canonical_name)).size).toBe(358);
+    expect(new Set(rows.map((row) => row.unitid)).size).toBe(358);
+    for (const excludedName of [
+      "Bethel University",
+      "Hult International Business School",
+      "York University",
+    ]) {
+      expect(rows.some((row) => row.canonical_name === excludedName)).toBe(false);
+    }
+    expect(Object.fromEntries(
+      Object.entries(researchCounts).map(([code, values]) => [code, values.length]),
+    )).toEqual({
+      "-2": 156,
+      R1: 98,
+      R2: 56,
+      RCU: 48,
+    });
+    expect(sql).toContain(
+      "Carnegie-derived classification rows from the 2025 Public Data File",
+    );
+    expect(sql).toContain("CC BY-NC-SA 4.0");
+    expect(sql).toContain(
+      "3f0554e56128fb986773c8d40e549176e15d87671a831c332f4eb1d2fe0a7885",
+    );
+    expect(sql).toContain("research_code in ('R1', 'R2', 'RCU', '-2')");
+    expect(sql).toContain("universities.name = reviewed.canonical_name");
+    expect(sql).toContain("Existing IPEDS UNITID conflicts");
+    expect(sql).toContain("Existing 2025 Carnegie classification conflicts");
+    expect(sql).toContain(
+      "existing.import_batch_id is distinct from source_batch.id",
+    );
+    expect(sql).not.toMatch(/550e8400|university_id\s*=\s*'[0-9a-f-]{36}'/u);
+    expect(sql).not.toContain("expected matched university");
+  });
+
+  it("adds default-empty Carnegie research selections to saved job filters", async () => {
+    const migrationsDirectory = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../src/lib/db/migrations",
+    );
+    const sql = await readFile(
+      path.join(
+        migrationsDirectory,
+        "0029_saved_job_filter_research_classifications.sql",
+      ),
+      "utf8",
+    );
+
+    expect(sql).toContain("set local lock_timeout = '2s'");
+    expect(sql).toContain("set local statement_timeout = '30s'");
+    expect(sql).toContain("alter table public.saved_job_filters");
+    expect(sql).toContain(
+      "add column research_classifications text[] not null default '{}'",
+    );
+    expect(sql).toContain("saved_job_filters_research_classifications_check");
+    expect(sql).toContain("research_classifications <@ array[");
+    expect(sql).toContain("'r1'");
+    expect(sql).toContain("'unavailable'");
+    expect(sql).toContain(
+      "validate constraint saved_job_filters_research_classifications_check",
+    );
+    expect(sql).not.toMatch(/drop\s|delete\s|truncate\s/iu);
   });
 
   it("reconciles the saved-filter migration version collision without rewriting applied SQL", async () => {

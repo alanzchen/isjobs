@@ -368,6 +368,7 @@ describe("db queries", () => {
       types: ["Assistant Professor"],
       regions: ["North America"],
       tenureTracks: ["tenure_track"],
+      researchClassifications: ["r1", "unavailable"],
       limit: 25,
       offset: 75,
     });
@@ -383,6 +384,12 @@ describe("db queries", () => {
     expect(call.query).toContain("jobs.job_types &&");
     expect(call.query).toContain("coalesce(universities.region, jobs.region) = any");
     expect(call.query).toContain("jobs.tenure_track = any");
+    expect(call.query).toContain("left join lateral");
+    expect(call.query).toContain("classification_scheme = 'carnegie_research'");
+    expect(call.query).toContain("latest_research_classification.classification_code");
+    expect(call.query).toContain("edition_year desc");
+    expect(call.query).toContain("updated_at desc");
+    expect(call.values).toContainEqual(["R1", "unavailable"]);
     expect(call.query).toContain("limit");
     expect(call.query).toContain(
       "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
@@ -406,6 +413,7 @@ describe("db queries", () => {
           types: ["Assistant Professor"],
           regions: ["Europe"],
           tenureTracks: ["non_tenure_track"],
+          researchClassifications: ["r2"],
         },
         2,
       ),
@@ -419,6 +427,8 @@ describe("db queries", () => {
     }
     expect(call.query).not.toContain("array_to_string");
     expect(call.query).toContain("jobs.tenure_track = any");
+    expect(call.query).toContain("latest_research_classification.classification_code");
+    expect(call.values).toContainEqual(["R2"]);
     expect(extractRuntimeSearchExpression(call.query)).not.toContain("seasons.name");
     expect(call.query).toContain(
       "order by jobs.deadline asc nulls last, jobs.created_at desc, jobs.id asc",
@@ -436,15 +446,23 @@ describe("db queries", () => {
     const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
 
     await expect(
-      listPublishedJobsPageForSeason("2026", { regions: ["Europe"] }, 3),
+      listPublishedJobsPageForSeason(
+        "2026",
+        { regions: ["Europe"], researchClassifications: ["unavailable"] },
+        3,
+      ),
     ).resolves.toEqual({ totalCount: 73, jobs: [] });
 
     expect(db.calls).toHaveLength(2);
     expect(db.calls[0].query).toContain("count(*) over ()");
     expect(db.calls[1].query).toContain("select count(*)::integer as total_count");
     expect(db.calls[1].query).not.toContain("left join users as submitters");
+    expect(db.calls[0].query).toContain("latest_research_classification");
+    expect(db.calls[1].query).toContain("latest_research_classification");
     expect(db.calls[0].values).toContainEqual(["Europe"]);
     expect(db.calls[1].values).toContainEqual(["Europe"]);
+    expect(db.calls[0].values).toContainEqual(["unavailable"]);
+    expect(db.calls[1].values).toContainEqual(["unavailable"]);
     expect(db.deadlineCalls).toEqual(["public.jobs-page", "public.jobs-page-count"]);
   });
 
@@ -468,6 +486,7 @@ describe("db queries", () => {
     );
 
     expect(runtimeExpression).toBe(indexedExpression);
+    expect(db.calls[0].query).not.toContain("latest_research_classification");
   });
 
   it("preserves published-job read access for credentials issued before jobs:read", async () => {
@@ -523,6 +542,23 @@ describe("db queries", () => {
     await expect(
       listPublishedJobsPageForSeason("2026", { regions: ["Europe"] }, 1),
     ).resolves.toMatchObject({ totalCount: 1, jobs: [{ id: "sample_3" }] });
+    expect(db.calls).toEqual([]);
+  });
+
+  it.each([
+    ["r1", "sample_1"],
+    ["r2", "sample_2"],
+    ["none", "sample_5"],
+    ["unavailable", "sample_3"],
+  ] as const)("filters sample jobs by %s research data", async (research, jobId) => {
+    db.useSampleData = true;
+    const { listPublishedJobsPageForSeason } = await import("@/lib/db/queries");
+
+    await expect(listPublishedJobsPageForSeason(
+      "2026",
+      { researchClassifications: [research] },
+      1,
+    )).resolves.toMatchObject({ totalCount: 1, jobs: [{ id: jobId }] });
     expect(db.calls).toEqual([]);
   });
 
@@ -595,6 +631,325 @@ describe("db queries", () => {
     expect(db.deadlineCalls).toEqual(["jobs.submission-university"]);
   });
 
+  it("lists only job-bearing universities with classification and count metadata", async () => {
+    db.rowQueue = [[makeUniversityDirectoryRow({
+      research_code: "-2",
+      research_label: "No research designation",
+      total_count: 73,
+    })]];
+    const { listUniversitiesPage } = await import("@/lib/db/queries");
+
+    await expect(listUniversitiesPage({
+      q: "Carlson",
+      research: "none",
+      page: 2,
+    })).resolves.toEqual({
+      universities: [expect.objectContaining({
+        slug: "university-of-minnesota",
+        publishedSeasonCount: 2,
+        publishedJobCount: 4,
+        researchClassification: expect.objectContaining({
+          scheme: "carnegie_research",
+          code: "-2",
+          label: "No research designation",
+          sourceName: "Carnegie Classifications",
+          sourceUrl: "https://carnegie.example/data",
+          license: "CC BY-NC-SA 4.0",
+        }),
+        institutionalClassification: expect.objectContaining({
+          scheme: "carnegie_institutional",
+          code: "21",
+        }),
+      })],
+      totalCount: 73,
+    });
+
+    expect(db.calls).toHaveLength(1);
+    const call = db.calls[0];
+    expect(call.query).toContain("jobs.status = 'published'");
+    expect(call.query).toContain("jobs.university_id = universities.id");
+    expect(call.query).toContain("count(distinct jobs.season_id)");
+    expect(call.query).toContain("from university_aliases");
+    expect(call.query).toContain("public_universities.region ilike");
+    expect(call.query).not.toContain("public_universities.city ilike");
+    expect(call.query).not.toContain("public_universities.state_province ilike");
+    expect(call.query).not.toContain("public_universities.country ilike");
+    expect(call.query).toContain("classification_scheme = 'carnegie_research'");
+    expect(call.query).toContain("classification_scheme = 'carnegie_institutional'");
+    expect(call.query).toContain("count(*) over ()");
+    expect(call.query).toContain("lower(public_universities.name)");
+    expect(call.values).toContain("%Carlson%");
+    expect(call.values).toContain("-2");
+    expect(call.values.slice(-2)).toEqual([50, 50]);
+    expect(db.deadlineCalls).toEqual(["public.universities-page"]);
+  });
+
+  it("preserves directory counts for an out-of-range page", async () => {
+    db.rowQueue = [[], [{ total_count: 61 }]];
+    const { listUniversitiesPage } = await import("@/lib/db/queries");
+
+    await expect(listUniversitiesPage({
+      q: "systems",
+      research: "r1",
+      page: 3,
+    })).resolves.toEqual({ universities: [], totalCount: 61 });
+
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls[1].query).toContain("select count(*)::integer as total_count");
+    expect(db.calls[1].query).toContain("jobs.status = 'published'");
+    expect(db.calls[0].values).toContain("R1");
+    expect(db.calls[1].values).toContain("R1");
+    expect(db.deadlineCalls).toEqual([
+      "public.universities-page",
+      "public.universities-page-count",
+    ]);
+  });
+
+  it.each([
+    ["r1", "R1"],
+    ["r2", "R2"],
+    ["rcu", "RCU"],
+    ["none", "-2"],
+  ] as const)("maps the %s directory filter to Carnegie code %s", async (research, code) => {
+    db.rowQueue = [[]];
+    const { listUniversitiesPage } = await import("@/lib/db/queries");
+
+    await listUniversitiesPage({ q: "", research, page: 1 });
+
+    expect(db.calls[0].values).toContain(code);
+  });
+
+  it("filters unavailable research classifications by a missing row, not code -2", async () => {
+    db.rowQueue = [[]];
+    const { listUniversitiesPage } = await import("@/lib/db/queries");
+
+    await listUniversitiesPage({ q: "", research: "unavailable", page: 1 });
+
+    expect(db.calls[0].query).toContain(
+      "research_classification.classification_code is null",
+    );
+    expect(db.calls[0].values).not.toContain("-2");
+  });
+
+  it("distinguishes an official no-designation record from unavailable sample data", async () => {
+    db.useSampleData = true;
+    const { listUniversitiesPage } = await import("@/lib/db/queries");
+
+    await expect(listUniversitiesPage({
+      q: "",
+      research: "none",
+      page: 1,
+    })).resolves.toMatchObject({
+      totalCount: 1,
+      universities: [{
+        slug: "lakeside-college",
+        researchClassification: {
+          code: "-2",
+          label: "No research designation",
+        },
+      }],
+    });
+    await expect(listUniversitiesPage({
+      q: "",
+      research: "unavailable",
+      page: 1,
+    })).resolves.toMatchObject({
+      totalCount: 1,
+      universities: [{
+        slug: "european-business-school",
+        researchClassification: null,
+      }],
+    });
+    expect(db.calls).toEqual([]);
+  });
+
+  it("searches sample aliases and aggregates exact links across seasons", async () => {
+    db.useSampleData = true;
+    const { listUniversitiesPage } = await import("@/lib/db/queries");
+
+    const page = await listUniversitiesPage({
+      q: "Carlson",
+      research: null,
+      page: 1,
+    });
+    expect(page).toMatchObject({
+      totalCount: 1,
+      universities: [{
+        slug: "university-of-minnesota",
+        publishedSeasonCount: 2,
+        publishedJobCount: 2,
+      }],
+    });
+    expect(Object.keys(page.universities[0]).sort()).toEqual([
+      "institutionalClassification",
+      "name",
+      "publishedJobCount",
+      "publishedSeasonCount",
+      "region",
+      "researchClassification",
+      "slug",
+      "updatedAt",
+    ]);
+    expect(db.calls).toEqual([]);
+  });
+
+  it("searches the public directory by region but not detailed location", async () => {
+    db.useSampleData = true;
+    const { listUniversitiesPage } = await import("@/lib/db/queries");
+
+    await expect(listUniversitiesPage({
+      q: "Minneapolis",
+      research: null,
+      page: 1,
+    })).resolves.toEqual({ universities: [], totalCount: 0 });
+    await expect(listUniversitiesPage({
+      q: "North America",
+      research: null,
+      page: 1,
+    })).resolves.toMatchObject({
+      universities: expect.arrayContaining([
+        expect.objectContaining({ slug: "university-of-minnesota" }),
+      ]),
+    });
+    expect(db.calls).toEqual([]);
+  });
+
+  it("loads an exact canonical public university profile with latest classifications", async () => {
+    db.rowQueue = [[makeUniversityDirectoryRow()]];
+    const { getUniversityProfileBySlug } = await import("@/lib/db/queries");
+
+    await expect(
+      getUniversityProfileBySlug("university-of-minnesota"),
+    ).resolves.toMatchObject({
+      slug: "university-of-minnesota",
+      website: "https://umn.edu",
+      publishedJobCount: 4,
+      researchClassification: { code: "R1", editionYear: 2025 },
+    });
+
+    expect(db.calls[0].query).toContain("universities.slug =");
+    expect(db.calls[0].query).toContain("jobs.university_id = universities.id");
+    expect(db.calls[0].query).toContain("jobs.status = 'published'");
+    expect(db.calls[0].query).toContain("public_jobs.published_job_count > 0");
+    expect(db.calls[0].values).toContain("university-of-minnesota");
+    expect(db.deadlineCalls).toEqual(["public.university-detail"]);
+  });
+
+  it("looks up stored university slugs exactly without assuming a format", async () => {
+    const storedSlug = "University_of_Minnesota";
+    db.rowQueue = [
+      [makeUniversityDirectoryRow({ slug: storedSlug })],
+      [makeJobRow({ total_count: 1 })],
+    ];
+    const { getUniversityProfileBySlug, listUniversityJobsPage } = await import("@/lib/db/queries");
+
+    await expect(getUniversityProfileBySlug(storedSlug)).resolves.toMatchObject({
+      slug: storedSlug,
+    });
+    await expect(listUniversityJobsPage(storedSlug, 1)).resolves.toMatchObject({
+      totalCount: 1,
+      jobs: [{ id: "job_1" }],
+    });
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls[0].values).toContain(storedSlug);
+    expect(db.calls[1].values).toContain(storedSlug);
+  });
+
+  it("pages published university jobs across seasons in newest-first order", async () => {
+    db.rowQueue = [[makeJobRow({ total_count: 58 })]];
+    const { listUniversityJobsPage } = await import("@/lib/db/queries");
+
+    await expect(
+      listUniversityJobsPage("university-of-minnesota", 2),
+    ).resolves.toMatchObject({ totalCount: 58, jobs: [{ id: "job_1" }] });
+
+    const call = db.calls[0];
+    expect(call.query).toContain("jobs.university_id = universities.id");
+    expect(call.query).toContain("jobs.status = 'published'");
+    expect(call.query).toContain("universities.slug =");
+    expect(call.query).toContain("seasons.starts_on desc nulls last");
+    expect(call.query).toContain("jobs.posted_on desc nulls last");
+    expect(call.query).toContain("jobs.created_at desc");
+    expect(call.values.slice(-2)).toEqual([50, 50]);
+    expect(db.deadlineCalls).toEqual(["public.university-jobs-page"]);
+  });
+
+  it("orders and pages sample university history without SQL", async () => {
+    db.useSampleData = true;
+    const { listUniversityJobsPage } = await import("@/lib/db/queries");
+
+    await expect(
+      listUniversityJobsPage("university-of-minnesota", 1),
+    ).resolves.toMatchObject({
+      totalCount: 2,
+      jobs: [{ id: "sample_1" }, { id: "sample_4" }],
+    });
+    await expect(
+      listUniversityJobsPage("university-of-minnesota", 2),
+    ).resolves.toEqual({ jobs: [], totalCount: 2 });
+    await expect(
+      listUniversityJobsPage("unknown-university", 1),
+    ).resolves.toBeUndefined();
+    expect(db.calls).toEqual([]);
+  });
+
+  it("returns an empty valid university jobs page but not an unknown profile", async () => {
+    db.rowQueue = [[], [{ total_count: 2 }], [], [{ total_count: 0 }]];
+    const { listUniversityJobsPage } = await import("@/lib/db/queries");
+
+    await expect(
+      listUniversityJobsPage("university-of-minnesota", 9),
+    ).resolves.toEqual({ jobs: [], totalCount: 2 });
+    await expect(
+      listUniversityJobsPage("unknown-university", 9),
+    ).resolves.toBeUndefined();
+
+    expect(db.deadlineCalls).toEqual([
+      "public.university-jobs-page",
+      "public.university-jobs-page-count",
+      "public.university-jobs-page",
+      "public.university-jobs-page-count",
+    ]);
+  });
+
+  it("returns only job-bearing canonical university slugs for web links", async () => {
+    db.rowQueue = [[{
+      id: "550e8400-e29b-41d4-a716-446655440000",
+      slug: "university-of-minnesota",
+    }]];
+    const { listPublishedUniversitySlugsByIds } = await import("@/lib/db/queries");
+
+    await expect(listPublishedUniversitySlugsByIds([
+      "550e8400-e29b-41d4-a716-446655440000",
+      "550e8400-e29b-41d4-a716-446655440000",
+    ])).resolves.toEqual({
+      "550e8400-e29b-41d4-a716-446655440000": "university-of-minnesota",
+    });
+
+    expect(db.calls[0].query).toContain("universities.id = any");
+    expect(db.calls[0].query).toContain("jobs.status = 'published'");
+    expect(db.calls[0].values).toContainEqual([
+      "550e8400-e29b-41d4-a716-446655440000",
+    ]);
+    expect(db.deadlineCalls).toEqual(["public.university-slugs"]);
+  });
+
+  it("lists one sitemap record per job-bearing canonical university", async () => {
+    db.rowQueue = [[{
+      slug: "university-of-minnesota",
+      updated_at: "2026-08-29T00:00:00.000Z",
+    }]];
+    const { listSitemapUniversities } = await import("@/lib/db/queries");
+
+    await expect(listSitemapUniversities()).resolves.toEqual([{
+      slug: "university-of-minnesota",
+      updatedAt: "2026-08-29T00:00:00.000Z",
+    }]);
+    expect(db.calls[0].query).toContain("jobs.status = 'published'");
+    expect(db.calls[0].query).toContain("max(university_classifications.updated_at)");
+    expect(db.deadlineCalls).toEqual(["public.university-sitemap"]);
+  });
+
   it("bounds saved-filter reads used by personalized season pages", async () => {
     db.rowQueue = [[{
       id: "filter_1",
@@ -604,6 +959,7 @@ describe("db queries", () => {
       job_types: ["tenure-track"],
       regions: ["Europe"],
       tenure_tracks: ["tenure-track"],
+      research_classifications: ["r1", "unavailable"],
       created_at: "2026-07-15T12:00:00.000Z",
       updated_at: "2026-07-16T12:00:00.000Z",
     }]];
@@ -615,11 +971,41 @@ describe("db queries", () => {
         userId: "user_1",
         name: "Europe tenure track",
         q: "systems",
+        researchClassifications: ["r1", "unavailable"],
       }),
     ]);
     expect(db.calls[0].query).toContain("from saved_job_filters");
     expect(db.calls[0].values).toEqual(["user_1"]);
     expect(db.deadlineCalls).toEqual(["personalization.saved-job-filters"]);
+  });
+
+  it("persists Carnegie research selections with a saved job filter", async () => {
+    db.rowQueue = [[{
+      id: "filter_1",
+      user_id: "user_1",
+      name: "R1 and R2",
+      query: "",
+      job_types: [],
+      regions: [],
+      tenure_tracks: [],
+      research_classifications: ["r1", "r2"],
+      created_at: "2026-07-15T12:00:00.000Z",
+      updated_at: "2026-07-15T12:00:00.000Z",
+    }]];
+    const { insertSavedJobFilter } = await import("@/lib/db/queries");
+
+    await expect(insertSavedJobFilter({
+      userId: "user_1",
+      name: "R1 and R2",
+      q: "",
+      types: [],
+      regions: [],
+      tenureTracks: [],
+      researchClassifications: ["r1", "r2"],
+    })).resolves.toMatchObject({ researchClassifications: ["r1", "r2"] });
+
+    expect(db.calls[0].query).toContain("research_classifications");
+    expect(db.calls[0].values).toContainEqual(["r1", "r2"]);
   });
 
   it("loads existing job identities only for the candidate season", async () => {
@@ -2811,6 +3197,35 @@ function makeUniversityRow(overrides: Record<string, unknown> = {}) {
     created_at: "2026-05-01T00:00:00.000Z",
     updated_at: "2026-05-01T00:00:00.000Z",
     matched_alias: null,
+    ...overrides,
+  };
+}
+
+function makeUniversityDirectoryRow(overrides: Record<string, unknown> = {}) {
+  return {
+    ...makeUniversityRow(),
+    published_job_count: 4,
+    published_season_count: 2,
+    profile_updated_at: "2026-08-29T00:00:00.000Z",
+    research_scheme: "carnegie_research",
+    research_edition_year: 2025,
+    research_code: "R1",
+    research_label: "Research 1",
+    research_source_name: "carnegie_classifications",
+    research_source_url: "https://carnegie.example/data",
+    research_published_on: "2025-10-10",
+    research_retrieved_on: "2026-08-29",
+    research_license: "CC BY-NC-SA 4.0",
+    institutional_scheme: "carnegie_institutional",
+    institutional_edition_year: 2025,
+    institutional_code: "21",
+    institutional_label: "Mixed Undergraduate/Graduate-Doctorate Large",
+    institutional_source_name: "carnegie_classifications",
+    institutional_source_url: "https://carnegie.example/data",
+    institutional_published_on: "2025-10-10",
+    institutional_retrieved_on: "2026-08-29",
+    institutional_license: "CC BY-NC-SA 4.0",
+    total_count: 1,
     ...overrides,
   };
 }

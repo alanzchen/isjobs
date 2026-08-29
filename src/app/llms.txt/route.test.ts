@@ -14,6 +14,7 @@ describe("GET /llms.txt", () => {
     expect(body).toContain("https://isjobs.xyz/api/v1/jobs");
     expect(body).toContain("https://isjobs.xyz/openapi.json");
     expect(body).toContain("https://isjobs.xyz/mcp");
+    expect(body).toContain("https://isjobs.xyz/universities");
     expect(body).toContain("## Optional");
   });
 });

@@ -22,7 +22,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 import { getApplicationForPublicJob } from "@/lib/db/queries";
-import { getPublicPublishedJobBySlug } from "@/lib/public-data";
+import {
+  getPublicPublishedJobBySlug,
+  listPublicUniversitySlugsByIds,
+} from "@/lib/public-data";
 import type {
   PublicJobEditField,
   PublicJobEditRecord,
@@ -72,6 +75,12 @@ async function JobDetailPageContent({ params }: { params: Promise<{ slug: string
     notFound();
   }
   const editHrefPromise = getPersonalizedJobEditHref(job.id);
+  const universitySlugsById = job.universityId
+    ? await listPublicUniversitySlugsByIds([job.universityId])
+    : {};
+  const universitySlug = job.universityId
+    ? universitySlugsById[job.universityId]
+    : undefined;
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-6">
@@ -86,7 +95,17 @@ async function JobDetailPageContent({ params }: { params: Promise<{ slug: string
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <h1 className="text-2xl font-semibold sm:text-3xl">{job.positionName}</h1>
-              <p className="mt-2 text-lg text-muted-foreground">{job.university}</p>
+              <p className="mt-2 text-lg text-muted-foreground">
+                {universitySlug ? (
+                  <Link
+                    href={`/universities/${encodeURIComponent(universitySlug)}`}
+                    prefetch={false}
+                    className="text-primary hover:underline"
+                  >
+                    {job.university}
+                  </Link>
+                ) : job.university}
+              </p>
               <p className="mt-1 text-sm text-muted-foreground">{job.schoolDepartment}</p>
               {job.submitterName ? (
                 <p className="mt-2 text-sm text-muted-foreground">

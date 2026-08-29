@@ -164,7 +164,7 @@ export function createMcpServer(
     executeScopedTool(principal, scope, operation, includeResourceLinks);
   const server = new McpServer({
     name: "isjobs",
-    version: "1.9.0",
+    version: "1.10.0",
     description:
       "Search and read the published IS Jobs database, submit jobs, propose evidence-backed corrections for moderator review, update and unpublish authorized jobs, and manage private per-season application trackers.",
   });
@@ -174,7 +174,7 @@ export function createMcpServer(
     {
       title: "Search jobs",
       description:
-        `Search published IS jobs with the jobs:read scope. Page through results with limit (maximum ${mcpJobSearchMaximumLimit}) and offset.`,
+        `Search published IS jobs with the jobs:read scope, including the latest Carnegie Research Activity Designation for canonically linked universities. R1, R2, RCU, and no designation apply to matched U.S. institutions; unavailable covers non-U.S. or unmatched schools. Page through results with limit (maximum ${mcpJobSearchMaximumLimit}) and offset.`,
       inputSchema: mcpJobFiltersSchema,
       annotations: readOnlyAnnotations,
       _meta: mcpToolMetadata("search_jobs"),

@@ -65,9 +65,17 @@ describe("job read service", () => {
   it("searches published jobs while preserving source URLs and adding site links", async () => {
     mocks.listPublishedJobs.mockResolvedValue([makeJob()]);
 
-    const [job] = await listApiJobs({ q: "assistant", limit: 1 });
+    const [job] = await listApiJobs({
+      q: "assistant",
+      researchClassifications: ["r1", "r2"],
+      limit: 1,
+    });
 
-    expect(mocks.listPublishedJobs).toHaveBeenCalledWith({ q: "assistant", limit: 1 });
+    expect(mocks.listPublishedJobs).toHaveBeenCalledWith({
+      q: "assistant",
+      researchClassifications: ["r1", "r2"],
+      limit: 1,
+    });
     expect(job).toMatchObject({
       url: "https://example.edu/jobs/1",
       applicationUrl: "https://apply.example.edu/jobs/1",
@@ -76,6 +84,13 @@ describe("job read service", () => {
       seasonPermalink: "https://isjobs.test/seasons/2026",
       status: "published",
     });
+  });
+
+  it("rejects invalid Carnegie research filters before querying jobs", async () => {
+    await expect(listApiJobs({
+      researchClassifications: ["teaching"],
+    })).rejects.toMatchObject({ status: 422, code: "validation_error" });
+    expect(mocks.listPublishedJobs).not.toHaveBeenCalled();
   });
 
   it("publishes authenticated API and MCP submissions immediately", async () => {

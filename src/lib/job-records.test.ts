@@ -9,6 +9,7 @@ const jobs: JobRecord[] = [
     positionName: "Assistant Professor in Information Systems",
     seasonSlug: "2026",
     university: "University of Minnesota",
+    universityId: "university_r1",
     region: "North America",
     type: ["Assistant Professor"],
   }),
@@ -17,6 +18,7 @@ const jobs: JobRecord[] = [
     positionName: "Lecturer in AI",
     seasonSlug: "2026",
     university: "European Business School",
+    universityId: null,
     region: "Europe",
     type: ["Teaching Faculty"],
     tenureTrack: "non_tenure_track",
@@ -26,6 +28,7 @@ const jobs: JobRecord[] = [
     positionName: "Open Rank Professor",
     seasonSlug: "2025",
     university: "Example University",
+    universityId: "university_r2",
     region: "North America",
     type: ["Assistant Professor", "Associate Professor"],
   }),
@@ -61,6 +64,50 @@ describe("public job records", () => {
         tenureTracks: ["non_tenure_track"],
       }).map((job) => job.id),
     ).toEqual(["job_2026_eu"]);
+  });
+
+  it("filters by the linked university's Carnegie research designation", () => {
+    const researchByUniversityId = new Map([
+      ["university_r1", "R1"],
+      ["university_r2", "R2"],
+    ]);
+    const context = {
+      researchClassificationCode: (job: JobRecord) => (
+        job.universityId ? researchByUniversityId.get(job.universityId) ?? null : null
+      ),
+    };
+
+    expect(filterPublishedJobs(
+      jobs,
+      { researchClassifications: ["r1", "r2"] },
+      context,
+    ).map((job) => job.id).sort()).toEqual(["job_2025", "job_2026_na"]);
+    expect(filterPublishedJobs(
+      jobs,
+      { researchClassifications: ["unavailable"] },
+      context,
+    ).map((job) => job.id)).toEqual(["job_2026_eu"]);
+  });
+
+  it("keeps no research designation distinct from unavailable", () => {
+    const noDesignation = makeJob({ id: "job_none", universityId: "university_none" });
+    const unavailable = makeJob({ id: "job_unavailable", universityId: null });
+    const context = {
+      researchClassificationCode: (job: JobRecord) => (
+        job.universityId === "university_none" ? "-2" : null
+      ),
+    };
+
+    expect(filterPublishedJobs(
+      [noDesignation, unavailable],
+      { researchClassifications: ["none"] },
+      context,
+    ).map((job) => job.id)).toEqual(["job_none"]);
+    expect(filterPublishedJobs(
+      [noDesignation, unavailable],
+      { researchClassifications: ["unavailable"] },
+      context,
+    ).map((job) => job.id)).toEqual(["job_unavailable"]);
   });
 
   it("sorts filtered sample records before callers apply pagination", () => {

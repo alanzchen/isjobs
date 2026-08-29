@@ -37,6 +37,7 @@ import {
   getPublicSeasonBySlug,
   listPublicJobsPageForSeason,
   listPublicSeasonModeratorNames,
+  listPublicUniversitySlugsByIds,
 } from "@/lib/public-data";
 import { getPublicSeasonArchiveNote } from "@/lib/seasons";
 
@@ -100,25 +101,28 @@ export async function SeasonPageContent({
     notFound();
   }
   const jobIds = jobs.map((job) => job.id);
-  const [trackedApplications, editAccess] = currentUser
-    ? await Promise.all([
-        listTrackedPublicApplicationsForUser(
-          currentUser.id,
-          jobIds,
-        ),
-        listPublicJobEditAccessForUser(
-          currentUser.id,
-          jobIds,
-        ),
-      ])
-    : [[], []];
+  const [universitySlugsById, [trackedApplications, editAccess]] = await Promise.all([
+    listPublicUniversitySlugsByIds(
+      jobs.flatMap((job) => job.universityId ? [job.universityId] : []),
+    ),
+    currentUser
+      ? Promise.all([
+          listTrackedPublicApplicationsForUser(currentUser.id, jobIds),
+          listPublicJobEditAccessForUser(currentUser.id, jobIds),
+        ])
+      : Promise.all([Promise.resolve([]), Promise.resolve([])]),
+  ]);
   const basePath = `/seasons/${season.slug}`;
   const sortLinks = buildJobSortLinks(filters, sort, basePath);
   const sortDescription = describeJobSort(sort);
   const firstResult = jobs.length > 0 ? (page - 1) * publicJobsPageSize + 1 : 0;
   const lastResult = firstResult + jobs.length - 1;
   const hasActiveFilters = Boolean(
-    filters.q || filters.types.length || filters.regions.length || filters.tenureTracks.length,
+    filters.q ||
+      filters.types.length ||
+      filters.regions.length ||
+      filters.tenureTracks.length ||
+      filters.researchClassifications.length,
   );
   const resultCountSummary = jobs.length === 0
     ? hasActiveFilters
@@ -135,7 +139,13 @@ export async function SeasonPageContent({
         action: {
           label: "Clear all filters",
           href: buildJobFilterHref(
-            { q: "", types: [], regions: [], tenureTracks: [] },
+            {
+              q: "",
+              types: [],
+              regions: [],
+              tenureTracks: [],
+              researchClassifications: [],
+            },
             basePath,
             sort,
           ),
@@ -196,6 +206,7 @@ export async function SeasonPageContent({
               types={filters.types}
               regions={filters.regions}
               tenureTracks={filters.tenureTracks}
+              researchClassifications={filters.researchClassifications}
               basePath={basePath}
               sort={sort}
             />
@@ -215,6 +226,7 @@ export async function SeasonPageContent({
               listingPath={basePath}
               sort={sort}
               sortLinks={sortLinks}
+              universitySlugsById={universitySlugsById}
             />
           </JobResultsPendingRegion>
           <JobPagination
@@ -250,6 +262,7 @@ async function PersonalizedJobFilters({
       types={filters.types}
       regions={filters.regions}
       tenureTracks={filters.tenureTracks}
+      researchClassifications={filters.researchClassifications}
       savedFilters={savedFilters}
       canSave={Boolean(currentUser)}
       basePath={basePath}

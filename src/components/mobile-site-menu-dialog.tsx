@@ -3,6 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   BriefcaseBusiness,
+  Building2,
   CalendarDays,
   FilePlus2,
   FileText,
@@ -48,7 +49,7 @@ export function MobileSiteMenuDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-background/75 sm:hidden" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-background/75 md:hidden" />
         <Dialog.Content
           id="mobile-site-menu"
           aria-describedby={undefined}
@@ -56,7 +57,7 @@ export function MobileSiteMenuDialog({
             event.preventDefault();
             closeButtonRef.current?.focus();
           }}
-          className="fixed right-0 top-0 z-50 flex h-dvh w-[min(20rem,calc(100vw-2rem))] flex-col overflow-y-auto border-l bg-background shadow-xl sm:hidden"
+          className="fixed right-0 top-0 z-50 flex h-dvh w-[min(20rem,calc(100vw-2rem))] flex-col overflow-y-auto border-l bg-background shadow-xl md:hidden"
         >
           <Dialog.Title className="sr-only">Site menu</Dialog.Title>
           <div className="flex min-h-14 items-center justify-between gap-3 border-b px-4">
@@ -130,6 +131,13 @@ export function MobileSiteMenuDialog({
               onNavigate={() => onOpenChange(false)}
             >
               {currentJobsLabel}
+            </MobileNavLink>
+            <MobileNavLink
+              href="/universities"
+              icon={Building2}
+              onNavigate={() => onOpenChange(false)}
+            >
+              Universities
             </MobileNavLink>
             <MobileNavLink
               href="/seasons"

@@ -15,6 +15,10 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const types = [...params.getAll("type"), ...splitParameter(params.get("types"))];
     const regions = [...params.getAll("region"), ...splitParameter(params.get("regions"))];
+    const researchClassifications = [
+      ...params.getAll("research"),
+      ...splitParameter(params.get("researchClassifications")),
+    ];
     const limit = params.get("limit");
     const offset = params.get("offset");
     const jobs = await listApiJobs({
@@ -24,6 +28,7 @@ export async function GET(request: Request) {
         : {}),
       ...(types.length ? { types } : {}),
       ...(regions.length ? { regions } : {}),
+      ...(researchClassifications.length ? { researchClassifications } : {}),
       limit: limit ? Number(limit) : 50,
       offset: offset ? Number(offset) : 0,
     });

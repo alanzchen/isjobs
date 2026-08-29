@@ -16,8 +16,18 @@ import type { JobSort, JobSortKey } from "@/lib/job-sort";
 import type { PublicJobRecord } from "@/lib/public-records";
 
 vi.mock("@/components/job-filters", () => ({
-  JobFilters: ({ sort }: { sort?: JobSort }) => (
-    <div data-testid="job-filters" data-sort={JSON.stringify(sort)} />
+  JobFilters: ({
+    sort,
+    researchClassifications,
+  }: {
+    sort?: JobSort;
+    researchClassifications?: NormalizedJobFilters["researchClassifications"];
+  }) => (
+    <div
+      data-testid="job-filters"
+      data-sort={JSON.stringify(sort)}
+      data-research={JSON.stringify(researchClassifications)}
+    />
   ),
 }));
 
@@ -119,6 +129,7 @@ vi.mock("@/lib/public-data", () => ({
     totalCount: 620,
   })),
   listPublicSeasonModeratorNames: vi.fn(async () => []),
+  listPublicUniversitySlugsByIds: vi.fn(async () => ({})),
 }));
 
 const season: SeasonRecord = {
@@ -265,6 +276,7 @@ describe("SeasonPage", () => {
       types: [],
       regions: [],
       tenureTracks: [],
+      researchClassifications: [],
     };
     expect(screen.getByRole("status")).toHaveTextContent(
       "Showing 51–100 of 620 public openings for this season. Sorted by Deadline (soonest first).",
@@ -354,7 +366,10 @@ describe("SeasonPage", () => {
     render(
       await SeasonPageContent({
         params: Promise.resolve({ year: "2026" }),
-        searchParams: Promise.resolve({ tenureTrack: "tenure_track" }),
+        searchParams: Promise.resolve({
+          tenureTrack: "tenure_track",
+          research: ["r1", "r2"],
+        }),
       }),
     );
 
@@ -363,9 +378,19 @@ describe("SeasonPage", () => {
     );
     expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith(
       "2026",
-      { q: "", types: [], regions: [], tenureTracks: ["tenure_track"] },
+      {
+        q: "",
+        types: [],
+        regions: [],
+        tenureTracks: ["tenure_track"],
+        researchClassifications: ["r1", "r2"],
+      },
       { key: "deadline", direction: "asc" },
       1,
+    );
+    expect(screen.getByTestId("job-filters")).toHaveAttribute(
+      "data-research",
+      JSON.stringify(["r1", "r2"]),
     );
   });
 
@@ -429,7 +454,13 @@ describe("SeasonPage", () => {
       }),
     );
 
-    const filters = { q: "", types: [], regions: ["Europe"], tenureTracks: [] };
+    const filters = {
+      q: "",
+      types: [],
+      regions: ["Europe"],
+      tenureTracks: [],
+      researchClassifications: [],
+    };
     const sort = { key: "posted", direction: "asc" };
     expect(publicData.listPublicJobsPageForSeason).toHaveBeenCalledWith(
       "2026",

@@ -1,0 +1,1797 @@
+{
+  "schemaVersion": 1,
+  "editionYear": 2025,
+  "sourceSha256": "3f0554e56128fb986773c8d40e549176e15d87671a831c332f4eb1d2fe0a7885",
+  "mappings": [
+    {
+      "canonicalName": "Adelphi University",
+      "unitId": "188429",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Albany State University",
+      "unitId": "138716",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Alvernia University",
+      "unitId": "210775",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "American University",
+      "unitId": "131159",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Appalachian State University",
+      "unitId": "197869",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Arkansas State University",
+      "unitId": "106458",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Auburn University",
+      "unitId": "100858",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Auburn University at Montgomery",
+      "unitId": "100830",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Augusta University",
+      "unitId": "482149",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Augustana University",
+      "unitId": "219000",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Austin Peay State University",
+      "unitId": "219602",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Babson College",
+      "unitId": "164580",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Ball State University",
+      "unitId": "150136",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Baltimore City Community College",
+      "unitId": "161864",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Bard College",
+      "unitId": "189088",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Baylor University",
+      "unitId": "223232",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Beacon College",
+      "unitId": "384254",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Belmont University",
+      "unitId": "219709",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Bentley University",
+      "unitId": "164739",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Berry College",
+      "unitId": "139144",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Binghamton University",
+      "unitId": "196079",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Boston College",
+      "unitId": "164924",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Boston University",
+      "unitId": "164988",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Bowie State University",
+      "unitId": "162007",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Bradley University",
+      "unitId": "143358",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Broward College",
+      "unitId": "132709",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Bryant University",
+      "unitId": "217165",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Bucknell University",
+      "unitId": "211291",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Butler University",
+      "unitId": "150163",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Cabrillo College",
+      "unitId": "110334",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Caldwell University",
+      "unitId": "183910",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "California Baptist University",
+      "unitId": "110361",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Calvin University",
+      "unitId": "169080",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Carnegie Mellon University",
+      "unitId": "211440",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Carroll University",
+      "unitId": "238458",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Cascadia College",
+      "unitId": "439190",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Case Western Reserve University",
+      "unitId": "201645",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Catawba College",
+      "unitId": "198215",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Central Michigan University",
+      "unitId": "169248",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Central Washington University",
+      "unitId": "234827",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Chadron State College",
+      "unitId": "180948",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Chaminade University of Honolulu",
+      "unitId": "141486",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Chapman University",
+      "unitId": "111948",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Chatham University",
+      "unitId": "211556",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Christian Brothers University",
+      "unitId": "219833",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Christopher Newport University",
+      "unitId": "231712",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Clark University",
+      "unitId": "165334",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Clarkson University",
+      "unitId": "190044",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Clemson University",
+      "unitId": "217882",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Cleveland State University",
+      "unitId": "202134",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Coastal Carolina University",
+      "unitId": "218724",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "College of Charleston",
+      "unitId": "217819",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Colorado Mesa University",
+      "unitId": "127556",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Colorado School of Mines",
+      "unitId": "126775",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Colorado State University Pueblo",
+      "unitId": "128106",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Columbus State University",
+      "unitId": "139366",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Cornell University",
+      "unitId": "190415",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Creighton University",
+      "unitId": "181002",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Dakota State University",
+      "unitId": "219082",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Dallas College",
+      "unitId": "224615",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Dartmouth College",
+      "unitId": "182670",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Delaware State University",
+      "unitId": "130934",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Denison University",
+      "unitId": "202523",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "DePaul University",
+      "unitId": "144740",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "DePauw University",
+      "unitId": "150400",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "DeSales University",
+      "unitId": "210739",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Drake University",
+      "unitId": "153269",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Duke University",
+      "unitId": "198419",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Dutchess Community College",
+      "unitId": "190840",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "East Central University",
+      "unitId": "207041",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "East Tennessee State University",
+      "unitId": "220075",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Eastern Illinois University",
+      "unitId": "144892",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Eastern Kentucky University",
+      "unitId": "156620",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Elmhurst University",
+      "unitId": "144962",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Elon University",
+      "unitId": "198516",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Emory University",
+      "unitId": "139658",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Empire State University",
+      "unitId": "196264",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Emporia State University",
+      "unitId": "155025",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Endicott College",
+      "unitId": "165699",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Fairfield University",
+      "unitId": "129242",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Fairmont State University",
+      "unitId": "237367",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Fayetteville State University",
+      "unitId": "198543",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Florida International University",
+      "unitId": "133951",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Florida Polytechnic University",
+      "unitId": "482936",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Florida State University",
+      "unitId": "134097",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Fort Hays State University",
+      "unitId": "155061",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Fort Lewis College",
+      "unitId": "127185",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Framingham State University",
+      "unitId": "165866",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Furman University",
+      "unitId": "218070",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "George Mason University",
+      "unitId": "232186",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "George Washington University",
+      "unitId": "131469",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Georgetown University",
+      "unitId": "131496",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Georgia College & State University",
+      "unitId": "139861",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Georgia Gwinnett College",
+      "unitId": "447689",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Georgia Southern University",
+      "unitId": "139931",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Georgia State University",
+      "unitId": "139940",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Goldey-Beacom College",
+      "unitId": "130989",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Governors State University",
+      "unitId": "145336",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Grand Rapids Community College",
+      "unitId": "170055",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Grand Valley State University",
+      "unitId": "170082",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Hampton University",
+      "unitId": "232265",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Hartwick College",
+      "unitId": "191533",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Harvard University",
+      "unitId": "166027",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Harvey Mudd College",
+      "unitId": "115409",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Hofstra University",
+      "unitId": "191649",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Houston Christian University",
+      "unitId": "225399",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Howard University",
+      "unitId": "131520",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Illinois Institute of Technology",
+      "unitId": "145725",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Illinois State University",
+      "unitId": "145813",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Indiana State University",
+      "unitId": "151324",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Iona University",
+      "unitId": "191931",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Iowa State University",
+      "unitId": "153603",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Jacksonville State University",
+      "unitId": "101480",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "James Madison University",
+      "unitId": "232423",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Johns Hopkins University",
+      "unitId": "162928",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Johnson County Community College",
+      "unitId": "155210",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Kean University",
+      "unitId": "185262",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Kennesaw State University",
+      "unitId": "486840",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Kentucky State University",
+      "unitId": "157058",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "King University",
+      "unitId": "220516",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "La Roche University",
+      "unitId": "213358",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "La Salle University",
+      "unitId": "213367",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lake Forest College",
+      "unitId": "146481",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lamar University",
+      "unitId": "226091",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lander University",
+      "unitId": "218229",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lasell University",
+      "unitId": "166391",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lawrence Technological University",
+      "unitId": "170675",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Le Moyne College",
+      "unitId": "192323",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lehigh University",
+      "unitId": "213543",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lewis University",
+      "unitId": "146612",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lincoln Memorial University",
+      "unitId": "220631",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Lindsey Wilson College",
+      "unitId": "157216",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Longwood University",
+      "unitId": "232566",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Loras College",
+      "unitId": "153825",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Louisiana Tech University",
+      "unitId": "159647",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Loyola Marymount University",
+      "unitId": "117946",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Loyola University Chicago",
+      "unitId": "146719",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Loyola University New Orleans",
+      "unitId": "159656",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Manhattan University",
+      "unitId": "192703",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Marquette University",
+      "unitId": "239105",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Marymount University",
+      "unitId": "232706",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Massachusetts Institute of Technology",
+      "unitId": "166683",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "McLennan Community College",
+      "unitId": "226578",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Menlo College",
+      "unitId": "118693",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Mercer University",
+      "unitId": "140447",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Meredith College",
+      "unitId": "198950",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Merrimack College",
+      "unitId": "166850",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Methodist University",
+      "unitId": "198969",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Metropolitan State University",
+      "unitId": "174020",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Metropolitan State University of Denver",
+      "unitId": "127565",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Michigan State University",
+      "unitId": "171100",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Michigan Technological University",
+      "unitId": "171128",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Middle Georgia State University",
+      "unitId": "482158",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Middle Tennessee State University",
+      "unitId": "220978",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Middlesex Community College",
+      "unitId": "166887",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Millikin University",
+      "unitId": "147244",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Mississippi State University",
+      "unitId": "176080",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Missouri Baptist University",
+      "unitId": "178244",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Missouri Southern State University",
+      "unitId": "178341",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Missouri University of Science and Technology",
+      "unitId": "178411",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Montana State University",
+      "unitId": "180461",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Montana Technological University",
+      "unitId": "180416",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Montclair State University",
+      "unitId": "185590",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Montreat College",
+      "unitId": "199032",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Morgan State University",
+      "unitId": "163453",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Murray State University",
+      "unitId": "157401",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Navajo Technical University",
+      "unitId": "187596",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "New Jersey City University",
+      "unitId": "185129",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "New Jersey Institute of Technology",
+      "unitId": "185828",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "New York University",
+      "unitId": "193900",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Niagara University",
+      "unitId": "193973",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Nichols College",
+      "unitId": "167260",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "North Carolina Wesleyan University",
+      "unitId": "199209",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "North Central College",
+      "unitId": "147660",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Northeastern State University",
+      "unitId": "207263",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Northeastern University",
+      "unitId": "167358",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Northern Arizona University",
+      "unitId": "105330",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Northern Kentucky University",
+      "unitId": "157447",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Northern Michigan University",
+      "unitId": "171456",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Northwestern University",
+      "unitId": "147767",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Northwood University",
+      "unitId": "171492",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Oakland University",
+      "unitId": "171571",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Oklahoma Baptist University",
+      "unitId": "207403",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Old Dominion University",
+      "unitId": "232982",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Oregon Institute of Technology",
+      "unitId": "209506",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Oregon State University",
+      "unitId": "209542",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Otterbein University",
+      "unitId": "204936",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Ouachita Baptist University",
+      "unitId": "107512",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Pace University",
+      "unitId": "194310",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Palm Beach Atlantic University",
+      "unitId": "136330",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Palm Beach State College",
+      "unitId": "136358",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Park University",
+      "unitId": "178721",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Pellissippi State Community College",
+      "unitId": "221643",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Pennsylvania Western University",
+      "unitId": "498571",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Point University",
+      "unitId": "138868",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Princeton University",
+      "unitId": "186131",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Purdue University Fort Wayne",
+      "unitId": "151102",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Quinnipiac University",
+      "unitId": "130226",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Ramapo College of New Jersey",
+      "unitId": "186201",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Regis University",
+      "unitId": "127918",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Rensselaer Polytechnic Institute",
+      "unitId": "194824",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Rhode Island College",
+      "unitId": "217420",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Rider University",
+      "unitId": "186283",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Robert Morris University",
+      "unitId": "215655",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Rochester Institute of Technology",
+      "unitId": "195003",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Rollins College",
+      "unitId": "136950",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Rowan University",
+      "unitId": "184782",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Rutgers University-New Brunswick",
+      "unitId": "186380",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Sacred Heart University",
+      "unitId": "130253",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Saginaw Valley State University",
+      "unitId": "172051",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Saint Louis University",
+      "unitId": "179159",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Saint Mary's College of California",
+      "unitId": "123554",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Saint Vincent College",
+      "unitId": "215798",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Salisbury University",
+      "unitId": "163851",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Sam Houston State University",
+      "unitId": "227881",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "San Diego State University",
+      "unitId": "122409",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "San Jose State University",
+      "unitId": "122755",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Santa Clara University",
+      "unitId": "122931",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Santa Fe College",
+      "unitId": "137096",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Siena College",
+      "unitId": "195474",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Simmons University",
+      "unitId": "167783",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "South Carolina State University",
+      "unitId": "218733",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Southern Connecticut State University",
+      "unitId": "130493",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Southern Methodist University",
+      "unitId": "228246",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Southern New Hampshire University",
+      "unitId": "183026",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Southern Utah University",
+      "unitId": "230603",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Spartanburg Methodist College",
+      "unitId": "218821",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Stanford University",
+      "unitId": "243744",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "State University of New York at New Paltz",
+      "unitId": "196176",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "State University of New York at Plattsburgh",
+      "unitId": "196246",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Stevens Institute of Technology",
+      "unitId": "186867",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Stevenson University",
+      "unitId": "164173",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Stockton University",
+      "unitId": "186876",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Stonehill College",
+      "unitId": "167996",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Stony Brook University",
+      "unitId": "196097",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Suffolk University",
+      "unitId": "168005",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "SUNY Maritime College",
+      "unitId": "196291",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Syracuse University",
+      "unitId": "196413",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Tacoma Community College",
+      "unitId": "236753",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Talladega College",
+      "unitId": "102298",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Taylor University",
+      "unitId": "152530",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Temple University",
+      "unitId": "216339",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Tennessee State University",
+      "unitId": "221838",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Tennessee Technological University",
+      "unitId": "221847",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Texas A&M University-Texarkana",
+      "unitId": "224545",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Texas Christian University",
+      "unitId": "228875",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Texas State University",
+      "unitId": "228459",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Texas Tech University",
+      "unitId": "229115",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "The University of Alabama",
+      "unitId": "100751",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "The University of Tampa",
+      "unitId": "137847",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "The University of Texas at Austin",
+      "unitId": "228778",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "The University of Texas at San Antonio",
+      "unitId": "229027",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "The University of Texas Rio Grande Valley",
+      "unitId": "227368",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Thomas More University",
+      "unitId": "157809",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Towson University",
+      "unitId": "164076",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Trinity Christian College",
+      "unitId": "149505",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Trinity University",
+      "unitId": "229267",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Troy University",
+      "unitId": "102368",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University at Albany",
+      "unitId": "196060",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University at Buffalo",
+      "unitId": "196088",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Alabama at Birmingham",
+      "unitId": "100663",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Alabama in Huntsville",
+      "unitId": "100706",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Alaska Anchorage",
+      "unitId": "102553",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Arizona",
+      "unitId": "104179",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Arkansas",
+      "unitId": "106397",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Arkansas at Little Rock",
+      "unitId": "106245",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Baltimore",
+      "unitId": "161873",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Bridgeport",
+      "unitId": "128744",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Central Arkansas",
+      "unitId": "106704",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Central Florida",
+      "unitId": "132903",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Central Oklahoma",
+      "unitId": "206941",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Chicago",
+      "unitId": "144050",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Colorado Boulder",
+      "unitId": "126614",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Colorado Colorado Springs",
+      "unitId": "126580",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Connecticut",
+      "unitId": "129020",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Dallas",
+      "unitId": "224323",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Dayton",
+      "unitId": "202480",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Delaware",
+      "unitId": "130943",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Denver",
+      "unitId": "127060",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Florida",
+      "unitId": "134130",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Georgia",
+      "unitId": "139959",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Hartford",
+      "unitId": "129525",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Hawaii at Hilo",
+      "unitId": "141565",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Houston",
+      "unitId": "225511",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Houston-Downtown",
+      "unitId": "225432",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Idaho",
+      "unitId": "142285",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Illinois Chicago",
+      "unitId": "145600",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Illinois Springfield",
+      "unitId": "148654",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Illinois Urbana-Champaign",
+      "unitId": "145637",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Iowa",
+      "unitId": "153658",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Kansas",
+      "unitId": "155317",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Kentucky",
+      "unitId": "157085",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Louisville",
+      "unitId": "157289",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Maryland Global Campus",
+      "unitId": "163204",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Maryland-Baltimore County",
+      "unitId": "163268",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Memphis",
+      "unitId": "220862",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Miami",
+      "unitId": "135726",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Michigan-Flint",
+      "unitId": "171146",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Nebraska at Omaha",
+      "unitId": "181394",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of North Alabama",
+      "unitId": "101879",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of North Carolina at Charlotte",
+      "unitId": "199139",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of North Carolina at Greensboro",
+      "unitId": "199148",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of North Carolina Wilmington",
+      "unitId": "199218",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of North Texas",
+      "unitId": "227216",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of North Texas at Dallas",
+      "unitId": "484905",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Northern Iowa",
+      "unitId": "154095",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Notre Dame",
+      "unitId": "152080",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Oregon",
+      "unitId": "209551",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Pennsylvania",
+      "unitId": "215062",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Puget Sound",
+      "unitId": "236328",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Rhode Island",
+      "unitId": "217484",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Rochester",
+      "unitId": "195030",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of South Carolina Aiken",
+      "unitId": "218645",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of South Dakota",
+      "unitId": "219471",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of South Florida",
+      "unitId": "137351",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Southern California",
+      "unitId": "123961",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Southern Indiana",
+      "unitId": "151306",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Southern Maine",
+      "unitId": "161554",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Southern Mississippi",
+      "unitId": "176372",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of the Incarnate Word",
+      "unitId": "225627",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Tulsa",
+      "unitId": "207971",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Utah",
+      "unitId": "230764",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of West Florida",
+      "unitId": "138354",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of West Georgia",
+      "unitId": "141334",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Wisconsin-La Crosse",
+      "unitId": "240329",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Wisconsin-Madison",
+      "unitId": "240444",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Wisconsin-Parkside",
+      "unitId": "240374",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Wisconsin-River Falls",
+      "unitId": "240471",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Wisconsin-Stevens Point",
+      "unitId": "240480",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Wisconsin-Stout",
+      "unitId": "240417",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Wisconsin-Whitewater",
+      "unitId": "240189",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "University of Wyoming",
+      "unitId": "240727",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Utah State University",
+      "unitId": "230728",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Utah Tech University",
+      "unitId": "230171",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Utah Valley University",
+      "unitId": "230737",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Villanova University",
+      "unitId": "216597",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Virginia Commonwealth University",
+      "unitId": "234030",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Virginia Polytechnic Institute and State University",
+      "unitId": "233921",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Volunteer State Community College",
+      "unitId": "222053",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Wake Forest University",
+      "unitId": "199847",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Washington and Lee University",
+      "unitId": "234207",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Washington College",
+      "unitId": "164216",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Washington State University",
+      "unitId": "236939",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Wayne State University",
+      "unitId": "172644",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Webster University",
+      "unitId": "179894",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "West Virginia University",
+      "unitId": "238032",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Western Carolina University",
+      "unitId": "200004",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Western Kentucky University",
+      "unitId": "157951",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Western Michigan University",
+      "unitId": "172699",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Western Wyoming Community College",
+      "unitId": "240693",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Westfield State University",
+      "unitId": "168263",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Wichita State University",
+      "unitId": "156125",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Winston-Salem State University",
+      "unitId": "199999",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Worcester Polytechnic Institute",
+      "unitId": "168421",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Xavier University",
+      "unitId": "206622",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Yeshiva University",
+      "unitId": "197708",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "York College of Pennsylvania",
+      "unitId": "217059",
+      "reason": "exact_normalized_name_unique"
+    },
+    {
+      "canonicalName": "Youngstown State University",
+      "unitId": "206695",
+      "reason": "exact_normalized_name_unique"
+    }
+  ]
+}

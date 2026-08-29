@@ -6,7 +6,7 @@ Postgres.
 
 ## Features
 
-- Public job search and submissions
+- Public job search, university profiles, and submissions
 - Private application tracking
 - Passkey and username/password authentication
 - Moderation and administration tools
@@ -43,10 +43,12 @@ to it.
 | `npm run check` | Run linting, type checks, tests, the production build, and a high-severity dependency audit |
 | `npm run db:migrate` | Apply pending database migrations |
 | `npm run db:migrations:check` | Validate the migration manifest without connecting to Postgres |
+| `npm run carnegie:prepare -- --workbook PATH --universities PATH` | Review a pinned Carnegie workbook against an exported university list |
 
 ## Interfaces
 
 - `/jobs` — public job database
+- `/universities` — cross-season university directory and classification profiles
 - `/dashboard` — private season trackers and account tools
 - `/docs` — user, contributor, moderator, and integration guide
 - `/developers` — IS Jobs REST API, MCP, authentication, error, and lifecycle guide

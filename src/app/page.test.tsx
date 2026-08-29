@@ -43,6 +43,7 @@ vi.mock("@/lib/public-data", () => ({
   deferPublicDataToRequestWhenDatabaseUnavailable: vi.fn(async () => undefined),
   listPublicHomepageJobs: vi.fn(async () => []),
   listPublicSeasons: vi.fn(async () => [season]),
+  listPublicUniversitySlugsByIds: vi.fn(async () => ({})),
   resolvePublicCurrentSeason: vi.fn(() => season),
 }));
 

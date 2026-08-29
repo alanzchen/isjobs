@@ -160,6 +160,20 @@ describe("REST API browser CORS", () => {
     expect(listApiJobs).toHaveBeenCalledWith({ limit: 50, offset: 0 });
   });
 
+  it("parses repeated and comma-delimited Carnegie research filters", async () => {
+    const response = await getJobs(new Request(
+      "https://isjobs.test/api/v1/jobs?research=r1&research=r2&researchClassifications=none%2Cunavailable",
+      { headers: { origin: allowedOrigin } },
+    ));
+
+    expect(response.status).toBe(200);
+    expect(listApiJobs).toHaveBeenCalledWith({
+      researchClassifications: ["r1", "r2", "none", "unavailable"],
+      limit: 50,
+      offset: 0,
+    });
+  });
+
   it("expires cached public jobs after an API submission", async () => {
     vi.mocked(submitJobForActor).mockResolvedValue({
       id: "job_1",

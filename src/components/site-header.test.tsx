@@ -35,6 +35,7 @@ describe("SiteHeader", () => {
 
     expect(markup).toContain("<details");
     expect(markup).toContain('href="/jobs"');
+    expect(markup).toContain('href="/universities"');
     expect(markup).toContain('href="/seasons"');
     expect(markup).toContain('href="/sign-in"');
   });
@@ -54,10 +55,10 @@ describe("SiteHeader", () => {
     navigationState.pathname = "/";
     const { unmount } = render(<SiteHeader currentSeasonSlug="2025" />);
 
-    expect(screen.getByRole("navigation", { name: "Desktop" })).toHaveClass("hidden", "sm:flex");
+    expect(screen.getByRole("navigation", { name: "Desktop" })).toHaveClass("hidden", "md:flex");
     expect(screen.getByText("Menu", { selector: "summary" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Site menu" })).not.toBeInTheDocument();
-    expect(matchMedia).toHaveBeenCalledWith("(max-width: 639px)");
+    expect(matchMedia).toHaveBeenCalledWith("(max-width: 767px)");
     expect(requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: 1_000 });
 
     const summary = screen.getByText("Menu", { selector: "summary" });
@@ -77,16 +78,20 @@ describe("SiteHeader", () => {
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="Open menu"]');
     expect(trigger).not.toBeNull();
     if (!trigger) throw new Error("Expected the enhanced mobile-menu trigger");
-    expect(trigger).toHaveClass("h-11", "sm:hidden");
+    expect(trigger).toHaveClass("h-11", "md:hidden");
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(trigger).toHaveAttribute("aria-controls", "mobile-site-menu");
-    expect(menu).toHaveClass("sm:hidden");
+    expect(menu).toHaveClass("md:hidden");
     expect(within(menu).getByRole("link", { name: "2025 Jobs" })).toHaveAttribute(
       "href",
       "/seasons/2025",
     );
     expect(within(menu).getByRole("link", { name: "Seasons" })).toHaveAttribute("href", "/seasons");
+    expect(within(menu).getByRole("link", { name: "Universities" })).toHaveAttribute(
+      "href",
+      "/universities",
+    );
     expect(within(menu).getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs");
     expect(within(menu).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
     await waitFor(() => {
@@ -120,6 +125,11 @@ describe("SiteHeader", () => {
     navigationState.pathname = "/";
     render(<SiteHeader currentSeasonSlug="2025" />);
 
+    expect(
+      within(screen.getByRole("navigation", { name: "Desktop" })).getByRole("link", {
+        name: "Universities",
+      }),
+    ).toHaveAttribute("href", "/universities");
     expect(
       within(screen.getByRole("navigation", { name: "Desktop" })).getByRole("link", {
         name: "Seasons",
@@ -317,6 +327,20 @@ describe("SiteHeader", () => {
       "page",
     );
     expect(within(desktopNav).getByRole("link", { name: "2025 Jobs" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("marks Universities active across directory and profile pages", () => {
+    navigationState.pathname = "/universities/example-university";
+    render(<SiteHeader currentSeasonSlug="2025" />);
+
+    const desktopNav = screen.getByRole("navigation", { name: "Desktop" });
+    expect(within(desktopNav).getByRole("link", { name: "Universities" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(desktopNav).getByRole("link", { name: "Seasons" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("marks Docs active on the documentation page", () => {

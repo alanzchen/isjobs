@@ -32,10 +32,12 @@ import JobsPage, { generateMetadata } from "@/app/jobs/page";
 describe("Jobs redirect", () => {
   it("resolves the current-season redirect during metadata generation", async () => {
     await expect(generateMetadata({
-      searchParams: Promise.resolve({ q: "security" }),
+      searchParams: Promise.resolve({ q: "security", research: ["r1", "r2"] }),
     })).rejects.toThrow("NEXT_REDIRECT");
 
-    expect(mocks.redirect).toHaveBeenCalledWith("/seasons/2026?q=security");
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      "/seasons/2026?q=security&research=r1&research=r2",
+    );
   });
 
   it("keeps the page redirect request-scoped", async () => {

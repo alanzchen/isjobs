@@ -8,6 +8,7 @@ import type {
   TenureTrack,
   UserRole,
 } from "@/lib/domain";
+import type { UniversityResearchFilter } from "@/lib/university-records";
 import type {
   AuthenticatorTransportFuture,
   CredentialDeviceType,
@@ -298,6 +299,7 @@ export type SavedJobFilterRecord = {
   types: JobType[];
   regions: Region[];
   tenureTracks: TenureTrack[];
+  researchClassifications: UniversityResearchFilter[];
   createdAt: string;
   updatedAt: string;
 };

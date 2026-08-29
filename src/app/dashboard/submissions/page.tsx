@@ -40,7 +40,13 @@ export const metadata: Metadata = {
 const submissionsPageSize = 50;
 const maximumCollectionPage = 200;
 const submissionsPath = "/dashboard/submissions";
-const emptyJobFilters = { q: "", types: [], regions: [], tenureTracks: [] };
+const emptyJobFilters = {
+  q: "",
+  types: [],
+  regions: [],
+  tenureTracks: [],
+  researchClassifications: [],
+};
 
 export default async function SubmissionsPage({
   searchParams,
