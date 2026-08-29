@@ -22,6 +22,7 @@ export type NormalizedJobFilters = {
   types: JobType[];
   regions: Region[];
   tenureTracks: TenureTrack[];
+  showPastDeadlines?: true;
 };
 
 export function normalizeJobFilters(params: {
@@ -29,12 +30,15 @@ export function normalizeJobFilters(params: {
   type?: SearchParamValue;
   region?: SearchParamValue;
   tenureTrack?: SearchParamValue;
+  showPastDeadlines?: SearchParamValue;
 }): NormalizedJobFilters {
+  const showPastDeadlines = lastParam(params.showPastDeadlines) === "true";
   return {
     q: firstParam(params.q).trim(),
     types: normalizeValues(params.type, jobTypes),
     regions: normalizeValues(params.region, regions),
     tenureTracks: normalizeValues(params.tenureTrack, tenureTracks),
+    ...(showPastDeadlines ? { showPastDeadlines: true as const } : {}),
   };
 }
 
@@ -59,6 +63,9 @@ export function buildJobFilterHref(
   }
   for (const [name, value] of Object.entries(jobSortQuery(sort, defaultSort))) {
     params.set(name, value);
+  }
+  if (sort.key === "deadline" && filters.showPastDeadlines) {
+    params.set("showPastDeadlines", "true");
   }
   const query = params.toString();
   return query ? `${basePath}?${query}` : basePath;
@@ -147,6 +154,10 @@ function normalizeValues<const T extends readonly string[]>(
 
 function firstParam(value: SearchParamValue): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+}
+
+function lastParam(value: SearchParamValue): string {
+  return Array.isArray(value) ? value.at(-1) ?? "" : value ?? "";
 }
 
 function arrayParam(value: SearchParamValue): string[] {

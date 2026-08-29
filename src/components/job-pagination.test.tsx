@@ -12,7 +12,7 @@ const filters: NormalizedJobFilters = {
 };
 
 describe("JobPagination", () => {
-  it("shows the current page and filter-preserving previous and next links", () => {
+  it("shows the current page and keeps the recently-added season default canonical", () => {
     render(
       <JobPagination
         basePath="/seasons/2023"
@@ -54,6 +54,28 @@ describe("JobPagination", () => {
     expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
       "href",
       "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=posted&direction=desc&page=3",
+    );
+  });
+
+  it("preserves the deadline show-past opt-out across pages", () => {
+    render(
+      <JobPagination
+        basePath="/seasons/2023"
+        filters={{ ...filters, showPastDeadlines: true }}
+        sort={{ key: "deadline", direction: "asc" }}
+        currentPage={2}
+        totalCount={150}
+        pageSize={50}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=deadline&direction=asc&showPastDeadlines=true",
+    );
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
+      "href",
+      "/seasons/2023?q=ai&type=Assistant+Professor&region=Europe&tenureTrack=tenure_track&sort=deadline&direction=asc&showPastDeadlines=true&page=3",
     );
   });
 

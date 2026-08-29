@@ -1,5 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import type { AnchorHTMLAttributes, MouseEventHandler, ReactNode } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  Suspense,
+  useEffect,
+  useState,
+  type AnchorHTMLAttributes,
+  type MouseEventHandler,
+  type ReactNode,
+} from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,6 +19,23 @@ const navigation = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
 }));
+
+const pendingNavigation = new Promise<void>(() => undefined);
+
+function NavigationSuspender({
+  registerSuspend,
+}: {
+  registerSuspend: (suspend: () => void) => void;
+}) {
+  const [suspended, setSuspended] = useState(false);
+  useEffect(() => {
+    registerSuspend(() => setSuspended(true));
+  }, [registerSuspend]);
+  if (suspended) {
+    throw pendingNavigation;
+  }
+  return null;
+}
 
 vi.mock("next/navigation", () => ({
   useRouter: () => navigation,
@@ -115,5 +139,40 @@ describe("job-results navigation", () => {
       { scroll: false },
     );
     expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it("disables stale result links while a results transition is pending", async () => {
+    let suspendNavigation: (() => void) | undefined;
+    navigation.push.mockImplementation(() => suspendNavigation?.());
+    render(
+      <JobResultsNavigationProvider>
+        <Suspense fallback={<span>Loading next results…</span>}>
+          <NavigationSuspender registerSuspend={(suspend) => {
+            suspendNavigation = suspend;
+          }} />
+        </Suspense>
+        <JobResultsLink href="/seasons/2026?showPastDeadlines=true">
+          Show past deadlines
+        </JobResultsLink>
+        <JobResultsLink href="/seasons/2026?sort=deadline&direction=desc">
+          Reverse deadline sort
+        </JobResultsLink>
+      </JobResultsNavigationProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "Show past deadlines" }));
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Reverse deadline sort" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("link", { name: "Reverse deadline sort" }));
+    expect(navigation.push).toHaveBeenCalledTimes(1);
+    expect(navigation.push).toHaveBeenCalledWith(
+      "/seasons/2026?showPastDeadlines=true",
+      { scroll: true },
+    );
   });
 });

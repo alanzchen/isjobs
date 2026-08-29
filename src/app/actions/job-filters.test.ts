@@ -51,4 +51,30 @@ describe("saveJobFilterAction", () => {
       "/seasons/2026?q=systems&region=Europe&tenureTrack=tenure_track&sort=posted&direction=asc",
     );
   });
+
+  it("redirects with transient show-past state without storing it in the saved filter", async () => {
+    const formData = new FormData();
+    formData.set("basePath", "/seasons/2026");
+    formData.set("q", "systems");
+    formData.append("region", "Europe");
+    formData.set("sort", "deadline");
+    formData.set("direction", "asc");
+    formData.set("showPastDeadlines", "true");
+    formData.set("name", "European systems jobs");
+
+    await saveJobFilterAction(formData);
+
+    expect(insertSavedJobFilter).toHaveBeenCalledWith({
+      userId: "user_1",
+      name: "European systems jobs",
+      q: "systems",
+      types: [],
+      regions: ["Europe"],
+      tenureTracks: [],
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/seasons/2026");
+    expect(redirect).toHaveBeenCalledWith(
+      "/seasons/2026?q=systems&region=Europe&sort=deadline&direction=asc&showPastDeadlines=true",
+    );
+  });
 });

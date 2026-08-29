@@ -173,6 +173,15 @@ function jobOrderByFragment(sql: SqlExecutor, sort: JobSort) {
   }
 }
 
+function publicDeadlineFilterFragment(
+  sql: SqlExecutor,
+  deadlineCutoff: string | undefined,
+) {
+  return deadlineCutoff
+    ? sql`and (jobs.deadline is null or jobs.deadline >= ${deadlineCutoff}::date)`
+    : sql``;
+}
+
 function oauthAccessTokenName(clientName: string): string {
   return `OAuth: ${clientName}`.slice(0, maximumApiTokenNameLength);
 }
@@ -274,7 +283,12 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
   const regions = filters.regions ?? [];
   const tenureTracks = filters.tenureTracks ?? [];
   const sort = filters.sort ?? publicJobsDefaultSort;
-  const rows = await executeQueryWithDeadline("public.jobs", (sql) => sql`
+  const deadlineCutoff = filters.excludePastDeadlines && sort.key === "deadline"
+    ? new Date().toISOString().slice(0, 10)
+    : undefined;
+  const rows = await executeQueryWithDeadline("public.jobs", (sql) => {
+    const deadlineFilter = publicDeadlineFilterFragment(sql, deadlineCutoff);
+    return sql`
     select
       jobs.id,
       jobs.slug,
@@ -319,10 +333,12 @@ export async function listPublishedJobs(filters: JobFilters = {}): Promise<Publi
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
       and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
+      ${deadlineFilter}
     order by ${jobOrderByFragment(sql, sort)}
     limit ${limit}
     offset ${offset}
-  `);
+  `;
+  });
   return rows.map(mapPublicJob);
 }
 
@@ -361,7 +377,12 @@ export async function listPublishedJobsPageForSeason(
   const regions = filters.regions ?? [];
   const tenureTracks = filters.tenureTracks ?? [];
   const sort = filters.sort ?? publicJobsDefaultSort;
-  const rows = await executeQueryWithDeadline("public.jobs-page", (sql) => sql`
+  const deadlineCutoff = filters.excludePastDeadlines && sort.key === "deadline"
+    ? new Date().toISOString().slice(0, 10)
+    : undefined;
+  const rows = await executeQueryWithDeadline("public.jobs-page", (sql) => {
+    const deadlineFilter = publicDeadlineFilterFragment(sql, deadlineCutoff);
+    return sql`
     select
       jobs.id,
       jobs.slug,
@@ -407,17 +428,21 @@ export async function listPublishedJobsPageForSeason(
       and (${types.length} = 0 or jobs.job_types && ${types}::text[])
       and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
       and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
+      ${deadlineFilter}
     order by ${jobOrderByFragment(sql, sort)}
     limit ${publicJobsPageSize}
     offset ${offset}
-  `);
+  `;
+  });
 
   let totalCount = Number(rows[0]?.total_count ?? 0);
   // A window count has no row to carry the total when a stale or hand-written
   // URL points beyond the last page. Preserve the repository contract in that
   // uncommon case without paying for a second filtered scan on valid pages.
   if (rows.length === 0 && offset > 0) {
-    const countRows = await executeQueryWithDeadline("public.jobs-page-count", (sql) => sql`
+    const countRows = await executeQueryWithDeadline("public.jobs-page-count", (sql) => {
+      const deadlineFilter = publicDeadlineFilterFragment(sql, deadlineCutoff);
+      return sql`
       select count(*)::integer as total_count
       from jobs
       join seasons on seasons.id = jobs.season_id
@@ -440,7 +465,9 @@ export async function listPublishedJobsPageForSeason(
         and (${types.length} = 0 or jobs.job_types && ${types}::text[])
         and (${regions.length} = 0 or coalesce(universities.region, jobs.region) = any(${regions}::text[]))
         and (${tenureTracks.length} = 0 or jobs.tenure_track = any(${tenureTracks}::text[]))
-    `);
+        ${deadlineFilter}
+    `;
+    });
     totalCount = Number(countRows[0]?.total_count ?? 0);
   }
   return {

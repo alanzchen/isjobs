@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildJobsCsv, filterPublishedJobs } from "@/lib/job-records";
 import type { JobRecord } from "@/lib/db/types";
@@ -38,6 +38,10 @@ const jobs: JobRecord[] = [
 ];
 
 describe("public job records", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("filters published jobs to one season before applying search filters", () => {
     expect(filterPublishedJobs(jobs, { seasonSlug: "2026", q: "professor" }).map((job) => job.id)).toEqual([
       "job_2026_na",
@@ -74,6 +78,52 @@ describe("public job records", () => {
     );
 
     expect(sorted.map((job) => job.id)).toEqual(["newer", "older", "unknown"]);
+  });
+
+  it("excludes past dated jobs while retaining today, future, and rolling deadlines", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-26T23:59:59.999Z"));
+
+    const visible = filterPublishedJobs(
+      [
+        makeJob({ id: "past-final", deadline: "2026-08-25" }),
+        makeJob({
+          id: "past-priority",
+          deadline: "2026-08-24",
+          deadlineIsPriority: true,
+        }),
+        makeJob({ id: "today", deadline: "2026-08-26" }),
+        makeJob({ id: "future", deadline: "2026-08-27" }),
+        makeJob({ id: "rolling", deadline: "" }),
+      ],
+      {
+        excludePastDeadlines: true,
+        sort: { key: "deadline", direction: "asc" },
+      },
+    );
+
+    expect(visible.map((job) => job.id)).toEqual(["today", "future", "rolling"]);
+  });
+
+  it("ignores the past-deadline option for non-deadline sorts", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-26T12:00:00.000Z"));
+
+    const visible = filterPublishedJobs(
+      [
+        makeJob({ id: "past", deadline: "2026-08-25" }),
+        makeJob({ id: "today", deadline: "2026-08-26" }),
+        makeJob({ id: "rolling", deadline: "" }),
+      ],
+      {
+        excludePastDeadlines: true,
+        sort: { key: "added", direction: "desc" },
+      },
+    );
+
+    expect(new Set(visible.map((job) => job.id))).toEqual(
+      new Set(["past", "today", "rolling"]),
+    );
   });
 
   it("exports empty valid seasons as a CSV with headers", () => {

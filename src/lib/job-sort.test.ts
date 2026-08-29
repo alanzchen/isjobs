@@ -9,6 +9,7 @@ import {
   normalizeJobSort,
   privateJobsDefaultSort,
   publicJobsDefaultSort,
+  seasonJobsDefaultSort,
   sortJobsByDate,
   type JobSort,
 } from "@/lib/job-sort";
@@ -19,6 +20,11 @@ describe("job sorting", () => {
     expect(normalizeJobSort({ sort: "deadline" })).toEqual(publicJobsDefaultSort);
     expect(normalizeJobSort({ sort: "posted" })).toEqual({ key: "posted", direction: "desc" });
     expect(normalizeJobSort({ sort: "added" })).toEqual(privateJobsDefaultSort);
+    expect(normalizeJobSort({}, seasonJobsDefaultSort)).toEqual(seasonJobsDefaultSort);
+    expect(normalizeJobSort({ sort: "deadline" }, seasonJobsDefaultSort)).toEqual({
+      key: "deadline",
+      direction: "asc",
+    });
   });
 
   it("accepts an explicit direction and safely normalizes malformed parameters", () => {
@@ -32,6 +38,12 @@ describe("job sorting", () => {
     expect(normalizeJobSort({ sort: "unsupported", direction: "sideways" })).toEqual(
       publicJobsDefaultSort,
     );
+    expect(
+      normalizeJobSort(
+        { sort: "unsupported", direction: "sideways" },
+        seasonJobsDefaultSort,
+      ),
+    ).toEqual(seasonJobsDefaultSort);
     expect(normalizeJobSort({}, privateJobsDefaultSort)).toEqual(privateJobsDefaultSort);
     expect(
       normalizeJobSort({ direction: "asc" }, privateJobsDefaultSort),
@@ -52,7 +64,11 @@ describe("job sorting", () => {
   it("compares, describes, and serializes sort state", () => {
     expect(jobSortEquals(publicJobsDefaultSort, { key: "deadline", direction: "asc" })).toBe(true);
     expect(jobSortEquals(publicJobsDefaultSort, privateJobsDefaultSort)).toBe(false);
+    expect(jobSortEquals(seasonJobsDefaultSort, privateJobsDefaultSort)).toBe(true);
     expect(describeJobSort(publicJobsDefaultSort)).toBe("Deadline (soonest first)");
+    expect(describeJobSort(seasonJobsDefaultSort)).toBe(
+      "Added to IS Jobs (newest first)",
+    );
     expect(describeJobSort({ key: "deadline", direction: "desc" })).toBe(
       "Deadline (latest first)",
     );
@@ -63,6 +79,10 @@ describe("job sorting", () => {
       "Added to IS Jobs (oldest first)",
     );
     expect(jobSortQuery(publicJobsDefaultSort, publicJobsDefaultSort)).toEqual({});
+    expect(jobSortQuery(seasonJobsDefaultSort, seasonJobsDefaultSort)).toEqual({});
+    expect(
+      jobSortQuery({ key: "deadline", direction: "asc" }, seasonJobsDefaultSort),
+    ).toEqual({ sort: "deadline", direction: "asc" });
     expect(
       jobSortQuery({ key: "posted", direction: "asc" }, publicJobsDefaultSort),
     ).toEqual({ sort: "posted", direction: "asc" });

@@ -28,7 +28,7 @@ import {
 } from "@/lib/job-filter-utils";
 import {
   jobSortQuery,
-  publicJobsDefaultSort,
+  seasonJobsDefaultSort,
   type JobSort,
 } from "@/lib/job-sort";
 import { cn, titleize } from "@/lib/utils";
@@ -45,7 +45,9 @@ export function JobFilters({
   savedFilters = [],
   canSave = false,
   basePath = "/jobs",
-  sort = publicJobsDefaultSort,
+  sort = seasonJobsDefaultSort,
+  defaultSort = seasonJobsDefaultSort,
+  showPastDeadlines = false,
 }: {
   q?: string;
   types?: NormalizedJobFilters["types"];
@@ -55,6 +57,8 @@ export function JobFilters({
   canSave?: boolean;
   basePath?: string;
   sort?: JobSort;
+  defaultSort?: JobSort;
+  showPastDeadlines?: boolean;
 }) {
   const router = useRouter();
   const navigateJobResults = useJobResultsNavigation();
@@ -64,15 +68,16 @@ export function JobFilters({
     types: types ?? [],
     regions: selectedRegions ?? [],
     tenureTracks: selectedTenureTracks ?? [],
-  }), [q, selectedRegions, selectedTenureTracks, types]);
-  const appliedFilterHref = buildJobFilterHref(appliedFilters, basePath, sort);
+    ...(showPastDeadlines ? { showPastDeadlines: true as const } : {}),
+  }), [q, selectedRegions, selectedTenureTracks, showPastDeadlines, types]);
+  const appliedFilterHref = buildJobFilterHref(appliedFilters, basePath, sort, defaultSort);
   const appliedFiltersRef = useRef(appliedFilters);
   const [draftFilters, setDraftFilters] = useState(appliedFilters);
   const draftFiltersRef = useRef(draftFilters);
   const navigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestedHrefsRef = useRef(new Set<string>());
   const latestRequestedHrefRef = useRef<string | null>(null);
-  const draftFilterHref = buildJobFilterHref(draftFilters, basePath, sort);
+  const draftFilterHref = buildJobFilterHref(draftFilters, basePath, sort, defaultSort);
   const defaultName = generateJobFilterName(draftFilters);
 
   const cancelPendingFilterNavigation = useCallback(() => {
@@ -178,7 +183,7 @@ export function JobFilters({
   }
 
   function navigateToFilters(nextFilters: NormalizedJobFilters) {
-    const href = buildJobFilterHref(nextFilters, basePath, sort);
+    const href = buildJobFilterHref(nextFilters, basePath, sort, defaultSort);
     requestedHrefsRef.current.add(href);
     latestRequestedHrefRef.current = href;
     if (navigateJobResults) {
@@ -232,6 +237,18 @@ export function JobFilters({
     }, selectionDebounceMs);
   }
 
+  function togglePastDeadlines(hidePastDeadlines: boolean) {
+    const currentFilters = { ...draftFiltersRef.current };
+    delete currentFilters.showPastDeadlines;
+    const nextFilters: NormalizedJobFilters = hidePastDeadlines
+      ? currentFilters
+      : { ...currentFilters, showPastDeadlines: true };
+    cancelPendingFilterNavigation();
+    draftFiltersRef.current = nextFilters;
+    setDraftFilters(nextFilters);
+    navigateToFilters(nextFilters);
+  }
+
   function applyCurrentFilters(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     cancelPendingFilterNavigation();
@@ -255,7 +272,12 @@ export function JobFilters({
       </noscript>
       <div
         id="job-filter-controls"
-        className="grid grid-cols-2 gap-2 p-3 lg:grid-cols-[minmax(18rem,1fr)_auto_auto_auto_auto]"
+        className={cn(
+          "grid grid-cols-2 gap-2 p-3",
+          sort.key === "deadline"
+            ? "lg:grid-cols-[minmax(18rem,1fr)_auto_auto_auto_auto_auto]"
+            : "lg:grid-cols-[minmax(18rem,1fr)_auto_auto_auto_auto]",
+        )}
       >
         <form
           id="job-filter-form"
@@ -278,6 +300,20 @@ export function JobFilters({
               className="pl-8"
             />
           </div>
+          {sort.key === "deadline" ? (
+            <label className="col-span-2 flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm lg:col-span-1">
+              <input type="hidden" name="showPastDeadlines" value="true" />
+              <input
+                type="checkbox"
+                name="showPastDeadlines"
+                value="false"
+                checked={!draftFilters.showPastDeadlines}
+                onChange={(event) => togglePastDeadlines(event.currentTarget.checked)}
+                className="h-4 w-4 rounded border-input"
+              />
+              <span>Hide past deadlines</span>
+            </label>
+          ) : null}
           <FilterMenu
             menuName="type"
             title="Type"
@@ -332,7 +368,7 @@ export function JobFilters({
               />
             ))}
           </FilterMenu>
-          <JobSortInputs sort={sort} />
+          <JobSortInputs sort={sort} defaultSort={defaultSort} />
           <noscript>
             <Button type="submit" className="mt-2 w-full">Apply filters</Button>
           </noscript>
@@ -351,7 +387,10 @@ export function JobFilters({
             {draftFilters.tenureTracks.map((tenureTrack) => (
               <input key={tenureTrack} type="hidden" name="tenureTrack" value={tenureTrack} />
             ))}
-            <JobSortInputs sort={sort} />
+            {draftFilters.showPastDeadlines ? (
+              <input type="hidden" name="showPastDeadlines" value="true" />
+            ) : null}
+            <JobSortInputs sort={sort} defaultSort={defaultSort} />
             <input type="hidden" name="name" value={defaultName} />
             <Button type="submit" className="w-full">Save filter</Button>
           </form>
@@ -368,10 +407,21 @@ export function JobFilters({
       </div>
 
       <div className="flex border-t px-3 py-2">
-        <ActivePreview filters={draftFilters} basePath={basePath} sort={sort} />
+        <ActivePreview
+          filters={draftFilters}
+          basePath={basePath}
+          sort={sort}
+          defaultSort={defaultSort}
+        />
       </div>
 
-      <SavedFilters filters={savedFilters} basePath={basePath} sort={sort} />
+      <SavedFilters
+        filters={savedFilters}
+        basePath={basePath}
+        sort={sort}
+        defaultSort={defaultSort}
+        showPastDeadlines={draftFilters.showPastDeadlines}
+      />
     </section>
   );
 }
@@ -469,10 +519,14 @@ function SavedFilters({
   filters,
   basePath,
   sort,
+  defaultSort,
+  showPastDeadlines,
 }: {
   filters: SavedJobFilterRecord[];
   basePath: string;
   sort: JobSort;
+  defaultSort: JobSort;
+  showPastDeadlines?: true;
 }) {
   if (filters.length === 0) {
     return null;
@@ -489,9 +543,11 @@ function SavedFilters({
                 types: filter.types,
                 regions: filter.regions,
                 tenureTracks: filter.tenureTracks,
+                ...(showPastDeadlines ? { showPastDeadlines } : {}),
               },
               basePath,
               sort,
+              defaultSort,
             )}
             prefetch={false}
             className="min-w-0 truncate px-3 py-1.5 text-sm hover:bg-accent"
@@ -521,16 +577,18 @@ function ActivePreview({
   filters,
   basePath,
   sort,
+  defaultSort,
 }: {
   filters: NormalizedJobFilters;
   basePath: string;
   sort: JobSort;
+  defaultSort: JobSort;
 }) {
   const chips = [
     ...(filters.q.trim() ? [{
       key: "search",
       label: `Search: ${filters.q.trim()}`,
-      href: buildJobFilterHref({ ...filters, q: "" }, basePath, sort),
+      href: buildJobFilterHref({ ...filters, q: "" }, basePath, sort, defaultSort),
     }] : []),
     ...filters.types.map((type) => ({
       key: `type:${type}`,
@@ -539,6 +597,7 @@ function ActivePreview({
         { ...filters, types: filters.types.filter((candidate) => candidate !== type) },
         basePath,
         sort,
+        defaultSort,
       ),
     })),
     ...filters.regions.map((region) => ({
@@ -548,6 +607,7 @@ function ActivePreview({
         { ...filters, regions: filters.regions.filter((candidate) => candidate !== region) },
         basePath,
         sort,
+        defaultSort,
       ),
     })),
     ...filters.tenureTracks.map((tenureTrack) => ({
@@ -560,12 +620,19 @@ function ActivePreview({
         },
         basePath,
         sort,
+        defaultSort,
       ),
     })),
   ];
 
   if (chips.length === 0) {
-    return <span className="text-sm text-muted-foreground">All public jobs</span>;
+    return (
+      <span className="text-sm text-muted-foreground">
+        {sort.key === "deadline" && !filters.showPastDeadlines
+          ? "No additional filters"
+          : "All public jobs"}
+      </span>
+    );
   }
 
   return (
@@ -585,9 +652,16 @@ function ActivePreview({
       <Button asChild variant="ghost" size="sm" className="h-7 px-2">
         <JobResultsLink
           href={buildJobFilterHref(
-            { q: "", types: [], regions: [], tenureTracks: [] },
+            {
+              q: "",
+              types: [],
+              regions: [],
+              tenureTracks: [],
+              ...(filters.showPastDeadlines ? { showPastDeadlines: true as const } : {}),
+            },
             basePath,
             sort,
+            defaultSort,
           )}
           prefetch={false}
         >
@@ -598,8 +672,8 @@ function ActivePreview({
   );
 }
 
-function JobSortInputs({ sort }: { sort: JobSort }) {
-  return Object.entries(jobSortQuery(sort, publicJobsDefaultSort)).map(([name, value]) => (
+function JobSortInputs({ sort, defaultSort }: { sort: JobSort; defaultSort: JobSort }) {
+  return Object.entries(jobSortQuery(sort, defaultSort)).map(([name, value]) => (
     <input key={name} type="hidden" name={name} value={value} />
   ));
 }
