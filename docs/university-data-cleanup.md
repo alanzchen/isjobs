@@ -22,7 +22,9 @@ The UT Dallas mapping uses IPEDS UNITID 228787 from the checksum-verified
 already identified in `scripts/data/carnegie-2025-source.json`: research code
 `R1`, institutional code `6` (Mixed Undergraduate/Graduate-Doctorate Large).
 Existing classification and source conflicts cause the transaction to fail.
-The reviewed mapping manifest also includes this name for future preparations.
+The classification is added explicitly by this migration. The current preparation
+CLI requires exact Carnegie names in its reviewed manifest, so the name variant
+is not added there; subsequent preparation should use the stored IPEDS identifier.
 
 ## Review and recovery
 

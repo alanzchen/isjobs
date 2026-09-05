@@ -1599,11 +1599,6 @@
       "reason": "exact_normalized_name_unique"
     },
     {
-      "canonicalName": "University of Texas at Dallas",
-      "unitId": "228787",
-      "reason": "reviewed_official_name_variant"
-    },
-    {
       "canonicalName": "University of the Incarnate Word",
       "unitId": "225627",
       "reason": "exact_normalized_name_unique"
