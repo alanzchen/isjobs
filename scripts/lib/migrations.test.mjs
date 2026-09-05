@@ -240,7 +240,7 @@ describe("migration manifest", () => {
     expect(sql).toContain("revoke all privileges on sequences from %I");
     expect(sql).toContain("revoke execute on functions from %I");
     expect(sql).not.toMatch(/force row level security/i);
-    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0029"');
+    expect(migrationRunner).toContain('migrationCompatibilityFrontier = "0030"');
   });
 
   it("assigns every private application to a season with linked-job consistency", async () => {
@@ -424,7 +424,7 @@ describe("migration manifest", () => {
     );
     expect(sql).toContain("'jobs:suggest'");
     expect(migrationRunner).toContain(
-      'migrationCompatibilityFrontier = "0029"',
+      'migrationCompatibilityFrontier = "0030"',
     );
   });
 
