@@ -37,13 +37,11 @@ vi.mock("@/lib/services/job-suggestions", () => ({
   submitJobEditSuggestion: mocks.submitJobEditSuggestion,
 }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
-vi.mock("@/lib/vercel-cache", () => ({ invalidateVercelCdnTag: vi.fn() }));
 
 import { OPTIONS, POST } from "@/app/api/v1/jobs/[slug]/suggestions/route";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { ApiError } from "@/lib/api-errors";
 import { submitJobEditSuggestion } from "@/lib/services/job-suggestions";
-import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { revalidateTag } from "next/cache";
 
 const context = {
@@ -133,7 +131,6 @@ describe("POST /api/v1/jobs/{slug}/suggestions", () => {
       input,
     );
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("does not let jobs:edit substitute for jobs:suggest", async () => {
@@ -315,7 +312,6 @@ describe("POST /api/v1/jobs/{slug}/suggestions", () => {
       error: { code, message: `Synthetic ${code} error.` },
     });
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("keeps private suggestion payloads out of unexpected-error logs", async () => {

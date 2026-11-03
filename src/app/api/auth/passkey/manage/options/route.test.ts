@@ -89,7 +89,7 @@ function request(headers: Record<string, string | undefined> = {}): Request {
     Object.entries({
       "content-type": "application/json",
       origin: "http://localhost:3000",
-      "x-forwarded-for": "203.0.113.10",
+      "cf-connecting-ip": "203.0.113.10",
       ...headers,
     }).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );

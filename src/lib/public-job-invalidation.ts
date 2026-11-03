@@ -1,7 +1,6 @@
 import { revalidatePath, updateTag } from "next/cache";
 
 import { publicJobCacheTags } from "@/lib/public-cache-tags";
-import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
 export async function invalidatePublicJobViews({
   slug,
@@ -14,7 +13,7 @@ export async function invalidatePublicJobViews({
   for (const cacheTag of cacheTags) {
     updateTag(cacheTag);
   }
-  await Promise.all(cacheTags.map((cacheTag) => invalidateVercelCdnTag(cacheTag)));
+
   revalidatePath("/");
   revalidatePath("/jobs");
   if (slug) revalidatePath(`/jobs/${slug}`);

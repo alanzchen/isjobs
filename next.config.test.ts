@@ -31,12 +31,6 @@ describe("Next configuration", () => {
     expect(await loadContentSecurityPolicy("production")).not.toContain("'unsafe-eval'");
   });
 
-  it("uses the replacement App Router scroll handler", async () => {
-    const nextConfig = await loadNextConfig("development");
-
-    expect(nextConfig.experimental?.appNewScrollHandler).toBe(true);
-  });
-
   it("disables Cache Components to avoid partial prerender resume failures", async () => {
     const nextConfig = await loadNextConfig("production");
 

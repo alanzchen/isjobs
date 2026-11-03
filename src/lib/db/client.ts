@@ -1,5 +1,7 @@
-import { attachDatabasePool, waitUntil } from "@vercel/functions";
+import { after } from "next/server";
 import postgres from "postgres";
+
+import { databaseConnectionString, databaseRequestContext } from "@/lib/cloudflare";
 
 type PostgresOptionsWithPipeline = postgres.Options<
   Record<string, postgres.PostgresType>
@@ -8,18 +10,8 @@ type PostgresOptionsWithPipeline = postgres.Options<
   max_pipeline: number;
 };
 
-type DatabaseClientState = {
-  sql: postgres.Sql;
-  activeReads: number;
-  idleSince?: number;
-  notifyPoolReleased?: () => void;
-  resolveReadsDrained?: () => void;
-  retirement?: Promise<void>;
-  retired: boolean;
-};
-
-let readClientState: DatabaseClientState | undefined;
-let directSql: postgres.Sql | undefined;
+// Weak keys allow request-local reuse without retaining sockets across requests.
+const requestClients = new WeakMap<object, postgres.Sql>();
 
 export const databaseQueryDeadlineMs = 12_000;
 const databaseReadPoolSize = 2;
@@ -29,7 +21,6 @@ const databaseTransactionMaxPipeline = 1;
 const databaseClientIdleTimeoutSeconds = 5;
 const databaseReadConnectTimeoutSeconds = 5;
 const databaseDirectConnectTimeoutSeconds = 10;
-const databaseReadMaxIdleMs = databaseClientIdleTimeoutSeconds * 1_000;
 const databaseReadMaxAttempts = 2;
 
 export class DatabaseQueryTimeoutError extends Error {
@@ -57,7 +48,6 @@ export async function executeQueryWithDeadline<TResult>(
 ): Promise<TResult> {
   const startedAt = Date.now();
   let deadlineExpired = false;
-  let primaryReadState: DatabaseClientState | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timeout = setTimeout(() => {
@@ -68,13 +58,6 @@ export async function executeQueryWithDeadline<TResult>(
         elapsedMs: Date.now() - startedAt,
         source: "application",
       });
-      if (primaryReadState) {
-        // This generation is exclusively read-only. Detach it synchronously so
-        // later requests cannot queue behind a frozen socket. Its connection is
-        // closed only after reads already assigned to it settle, so one expired
-        // caller cannot destroy unrelated concurrent reads.
-        void retireReadClient(primaryReadState);
-      }
       reject(new DatabaseQueryTimeoutError(operation, timeoutMs));
     }, timeoutMs);
   });
@@ -84,18 +67,11 @@ export async function executeQueryWithDeadline<TResult>(
     timeoutMs,
     startedAt,
     () => deadlineExpired,
-    (state) => {
-      primaryReadState = state;
-    },
   );
   const outcome = Promise.race([read, deadline]);
-  // Next may run stale cache revalidation after the response has been sent.
-  // Register the database work explicitly so Fluid Compute does not suspend
-  // the function while connection and deadline timers are still in flight.
-  waitUntil(outcome.then(
-    () => undefined,
-    () => undefined,
-  ));
+  // Track the actual operation (including socket cleanup), even if the
+  // caller's deadline expires first. OpenNext wires after() to waitUntil.
+  after(read.then(() => undefined, () => undefined));
 
   try {
     return await outcome;
@@ -107,7 +83,7 @@ export async function executeQueryWithDeadline<TResult>(
 }
 
 export function hasDatabaseUrl(): boolean {
-  return Boolean(process.env.DATABASE_URL);
+  return Boolean(databaseConnectionString());
 }
 
 export function shouldUseSampleData(): boolean {
@@ -121,19 +97,27 @@ export function shouldUseSampleData(): boolean {
 }
 
 export function getSql(): postgres.Sql {
-  if (!directSql) {
-    directSql = createDatabaseClient(
-      databaseDirectPoolSize,
-      databaseTransactionMaxPipeline,
-      databaseDirectConnectTimeoutSeconds,
-    );
-  }
-  return directSql;
+  // Reuse within this request to stay within Workers' open-connection limit.
+  // Hyperdrive provides pooling across requests outside the Worker.
+  const context = databaseRequestContext();
+  const existing = context ? requestClients.get(context) : undefined;
+  if (existing) return existing;
+  const sql = createDatabaseClient(
+    databaseDirectPoolSize,
+    databaseTransactionMaxPipeline,
+    databaseDirectConnectTimeoutSeconds,
+  );
+  if (context) requestClients.set(context, sql);
+  after(async () => {
+    if (context && requestClients.get(context) === sql) requestClients.delete(context);
+    await closeDatabaseClient(sql);
+  });
+  return sql;
 }
 
 /**
  * Run one transaction on a new max-one client. The connection is never reused
- * across a Vercel freeze/thaw boundary, and it is closed only after Postgres.js
+ * across requests, and it is closed only after Postgres.js
  * has resolved the transaction (including rollback on failure).
  */
 export async function withFreshTransaction<TResult>(
@@ -195,12 +179,12 @@ function createDatabaseClient(
   maxPipeline: number,
   connectTimeoutSeconds: number,
 ): postgres.Sql {
-  if (!process.env.DATABASE_URL) {
+  const connectionString = databaseConnectionString();
+  if (!connectionString) {
     throw new Error("DATABASE_URL is required for database mutations");
   }
   const options: PostgresOptionsWithPipeline = {
-    // Keep persistent pools bounded so concurrent Vercel instances cooperate
-    // with Supabase's transaction pooler.
+    // Bound connections per operation; Hyperdrive handles shared pooling.
     max,
     prepare: false,
     idle_timeout: databaseClientIdleTimeoutSeconds,
@@ -215,51 +199,7 @@ function createDatabaseClient(
     // transactions use SET LOCAL semantics above; other callers still require
     // a role- or database-level timeout.
   };
-  return postgres(process.env.DATABASE_URL, options);
-}
-
-function getOrCreateReadClientState(): DatabaseClientState {
-  const existingState = readClientState;
-  if (
-    existingState
-    && existingState.activeReads === 0
-    && existingState.idleSince !== undefined
-    && Date.now() - existingState.idleSince >= databaseReadMaxIdleMs
-  ) {
-    // Fluid Compute can suspend an instance while JavaScript timers are
-    // paused. Check wall-clock idle time after resume so a socket that should
-    // have expired is never the first one reused by the next request.
-    void retireReadClient(existingState);
-  }
-
-  if (!readClientState) {
-    const state: DatabaseClientState = {
-      sql: createDatabaseClient(
-        databaseReadPoolSize,
-        databaseReadMaxPipeline,
-        databaseReadConnectTimeoutSeconds,
-      ),
-      activeReads: 0,
-      retired: false,
-    };
-    readClientState = state;
-    attachReadClientLifecycle(state);
-  }
-  return readClientState;
-}
-
-function attachReadClientLifecycle(state: DatabaseClientState): void {
-  attachDatabasePool({
-    options: {
-      idleTimeoutMillis: databaseReadMaxIdleMs,
-    },
-    on: (
-      _event: "release",
-      listener: (...args: unknown[]) => void,
-    ) => {
-      state.notifyPoolReleased = () => listener();
-    },
-  });
+  return postgres(connectionString, options);
 }
 
 async function executeReadQuery<TResult>(
@@ -268,16 +208,16 @@ async function executeReadQuery<TResult>(
   timeoutMs: number,
   startedAt: number,
   isDeadlineExpired: () => boolean,
-  onPrimaryReadStart: (state: DatabaseClientState) => void,
 ): Promise<TResult> {
   for (let attempt = 1; attempt <= databaseReadMaxAttempts; attempt += 1) {
-    const state = getOrCreateReadClientState();
-    state.activeReads += 1;
-    state.idleSince = undefined;
-    onPrimaryReadStart(state);
+    const sql = createDatabaseClient(
+      databaseReadPoolSize,
+      databaseReadMaxPipeline,
+      databaseReadConnectTimeoutSeconds,
+    );
 
     try {
-      return await Promise.resolve(queryFactory(state.sql));
+      return await Promise.resolve(queryFactory(sql));
     } catch (error) {
       if (hasSqlState(error, "57014")) {
         reportQueryTimeout({
@@ -294,7 +234,6 @@ async function executeReadQuery<TResult>(
         throw error;
       }
 
-      void retireReadClient(state);
       const canRetry = attempt < databaseReadMaxAttempts
         && !isDeadlineExpired();
       if (!canRetry) {
@@ -307,9 +246,7 @@ async function executeReadQuery<TResult>(
         reason: errorCode(error) ?? "connection_error",
       });
     } finally {
-      // Keep the generation busy until the underlying query actually settles,
-      // even when the application deadline has already returned to the caller.
-      releaseReadClient(state);
+      await closeDatabaseClient(sql);
     }
   }
 
@@ -337,50 +274,11 @@ function isConnectionError(error: unknown): boolean {
   );
 }
 
-function releaseReadClient(state: DatabaseClientState): void {
-  state.activeReads = Math.max(0, state.activeReads - 1);
-  if (state.activeReads !== 0) {
-    return;
-  }
-
-  state.idleSince = Date.now();
-  if (!state.retired) {
-    // Keep the Fluid Compute instance alive until Postgres.js has had enough
-    // active time to close idle sockets. Its own timer otherwise pauses while
-    // the instance is suspended, leaving a phantom connection on resume.
-    state.notifyPoolReleased?.();
-  }
-
-  const resolveReadsDrained = state.resolveReadsDrained;
-  state.resolveReadsDrained = undefined;
-  resolveReadsDrained?.();
-}
-
-async function retireReadClient(state: DatabaseClientState): Promise<void> {
-  if (!state.retired) {
-    state.retired = true;
-    if (readClientState === state) {
-      readClientState = undefined;
-    }
-    state.retirement = closeReadClientWhenDrained(state);
-  }
-
-  await state.retirement;
-}
-
-async function closeReadClientWhenDrained(
-  state: DatabaseClientState,
-): Promise<void> {
-  if (state.activeReads > 0) {
-    await new Promise<void>((resolve) => {
-      state.resolveReadsDrained = resolve;
-    });
-  }
-
+async function closeDatabaseClient(sql: postgres.Sql): Promise<void> {
   try {
-    await state.sql.end({ timeout: 0 });
+    await sql.end({ timeout: 0 });
   } catch (error) {
-    console.error("Unable to recycle database client", {
+    console.error("Unable to close database client", {
       reason: errorCode(error) ?? "connection_error",
     });
   }

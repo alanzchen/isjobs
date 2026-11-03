@@ -22,3 +22,9 @@ artifacts/
 .worktrees
 tmp
 .vercel
+
+.open-next/
+.wrangler/
+.dev.vars*
+cloudflare-env.d.ts
+wrangler.production.jsonc

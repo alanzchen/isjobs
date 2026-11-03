@@ -17,6 +17,7 @@ describe("negotiated Markdown representation", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(response.headers.get("vary")).toBe("Accept");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
     expect(response.headers.get("content-location")).toBe("/");
     expect(body).toMatch(/^# IS Jobs/m);
     expect(body.length).toBeGreaterThan(500);

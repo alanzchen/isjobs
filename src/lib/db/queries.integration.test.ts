@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import postgres from "postgres";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getSql } from "@/lib/db/client";
 import {
   consumeWebAuthnChallenge,
   createSession,
@@ -46,6 +46,13 @@ import {
 import type { PublicUser } from "@/lib/db/types";
 import type { JobSort } from "@/lib/job-sort";
 import type { JobSubmissionResult } from "@/lib/workflows";
+
+// Exercise the database implementation while emulating Next's post-response cleanup.
+const requestTasks = vi.hoisted(() => [] as Array<Promise<unknown> | (() => Promise<unknown>)>);
+vi.mock("next/server", () => ({ after: (task: (typeof requestTasks)[number]) => requestTasks.push(task) }));
+afterEach(async () => {
+  await Promise.all(requestTasks.splice(0).map((task) => typeof task === "function" ? task() : task));
+});
 
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
 const integrationDescribe = runIntegration ? describe : describe.skip;
@@ -161,11 +168,11 @@ const admin: PublicUser = {
 };
 
 integrationDescribe("database authorization and transaction integration", () => {
-  let sql: ReturnType<typeof getSql>;
+  let sql: postgres.Sql;
 
   beforeAll(async () => {
     assertDisposableTestDatabase();
-    sql = getSql();
+    sql = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
     await sql.begin(async (transaction) => {
       await transaction`
         insert into users (id, name, role)

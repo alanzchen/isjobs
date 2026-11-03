@@ -7,7 +7,7 @@ import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 
 const maximumJsonBytes = 128 * 1024;
 
-export const publicReadCacheControl = "public, s-maxage=300, stale-while-revalidate=3600";
+export const publicReadCacheControl = "public, max-age=0, must-revalidate";
 export const defaultPrivateListLimit = 100;
 export const maximumPrivateListLimit = 200;
 export const maximumPrivateListOffset = 10_000;
@@ -128,9 +128,8 @@ export function publicCacheHeaders(cacheTags: readonly string[]): Headers {
   return headers;
 }
 
-function applyPublicCacheHeaders(headers: Headers, cacheTags: readonly string[]): void {
+function applyPublicCacheHeaders(headers: Headers, _cacheTags: readonly string[]): void {
+  // Tags belong to the Next data cache; do not add an independent CDN cache.
+  void _cacheTags;
   headers.set("cache-control", publicReadCacheControl);
-  if (cacheTags.length > 0) {
-    headers.set("vercel-cache-tag", cacheTags.join(","));
-  }
 }

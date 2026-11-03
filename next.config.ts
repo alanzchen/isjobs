@@ -26,9 +26,6 @@ const nextConfig: NextConfig = {
   // Revisit after https://github.com/vercel/next.js/issues/95214 ships in a stable release.
   cacheComponents: false,
   poweredByHeader: false,
-  experimental: {
-    appNewScrollHandler: true,
-  },
   async headers() {
     return [
       {

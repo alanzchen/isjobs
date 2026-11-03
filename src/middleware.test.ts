@@ -1,13 +1,13 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
-import { proxy } from "@/proxy";
+import { middleware } from "@/middleware";
 
-describe("page content negotiation proxy", () => {
+describe("page content negotiation middleware", () => {
   it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS"])(
     "passes %s requests through without representation negotiation",
     (method) => {
-      const response = proxy(new NextRequest("https://isjobs.test/jobs/new", {
+      const response = middleware(new NextRequest("https://isjobs.test/jobs/new", {
         method,
         headers: {
           accept: "text/x-component",
@@ -23,7 +23,7 @@ describe("page content negotiation proxy", () => {
   );
 
   it("rewrites a Markdown-preferred canonical page and varies on Accept", () => {
-    const response = proxy(new NextRequest("https://isjobs.test/about", {
+    const response = middleware(new NextRequest("https://isjobs.test/about", {
       headers: { accept: "text/markdown, text/html;q=0.8" },
     }));
 
@@ -36,7 +36,7 @@ describe("page content negotiation proxy", () => {
   });
 
   it("serves explicit Markdown sibling URLs without requiring an Accept header", () => {
-    const response = proxy(new NextRequest("https://isjobs.test/index.md"));
+    const response = middleware(new NextRequest("https://isjobs.test/index.md"));
 
     expect(response.headers.get("x-middleware-rewrite")).toBe(
       "https://isjobs.test/.well-known/markdown",
@@ -44,7 +44,7 @@ describe("page content negotiation proxy", () => {
   });
 
   it("continues to negotiate HEAD requests", () => {
-    const response = proxy(new NextRequest("https://isjobs.test/about", {
+    const response = middleware(new NextRequest("https://isjobs.test/about", {
       method: "HEAD",
       headers: { accept: "text/markdown" },
     }));
@@ -56,7 +56,7 @@ describe("page content negotiation proxy", () => {
   });
 
   it("returns 406 when a client rejects both available representations", async () => {
-    const response = proxy(new NextRequest("https://isjobs.test/", {
+    const response = middleware(new NextRequest("https://isjobs.test/", {
       headers: { accept: "application/pdf" },
     }));
 
@@ -67,7 +67,7 @@ describe("page content negotiation proxy", () => {
   });
 
   it("leaves API and machine-readable routes outside page negotiation", () => {
-    const response = proxy(new NextRequest("https://isjobs.test/api/v1/jobs", {
+    const response = middleware(new NextRequest("https://isjobs.test/api/v1/jobs", {
       headers: { accept: "text/markdown" },
     }));
 

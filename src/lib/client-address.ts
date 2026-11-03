@@ -5,9 +5,9 @@ type HeaderReader = {
 };
 
 export function clientAddressFromHeaders(headers: HeaderReader): string {
-  const forwardedAddress = headers.get("x-forwarded-for")?.trim() ?? "";
+  const forwardedAddress = headers.get("cf-connecting-ip")?.trim() ?? "";
 
-  // Vercel overwrites X-Forwarded-For with the public client IP before invoking the app.
+  // Cloudflare supplies CF-Connecting-IP before invoking the Worker.
   // Reject chains and alternate headers instead of trusting values outside that contract.
   return isIP(forwardedAddress) ? forwardedAddress : "unknown";
 }

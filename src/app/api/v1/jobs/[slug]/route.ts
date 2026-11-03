@@ -10,7 +10,6 @@ import {
   unpublishJobForActor,
   updateJobForActor,
 } from "@/lib/services/jobs";
-import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
@@ -72,5 +71,4 @@ async function invalidatePublicJobCacheTags(slugs: readonly string[]): Promise<v
   for (const cacheTag of cacheTags) {
     revalidateTag(cacheTag, { expire: 0 });
   }
-  await Promise.all(cacheTags.map((cacheTag) => invalidateVercelCdnTag(cacheTag)));
 }

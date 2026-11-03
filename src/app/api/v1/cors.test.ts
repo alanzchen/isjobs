@@ -154,9 +154,9 @@ describe("REST API browser CORS", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe(allowedOrigin);
     expect(response.headers.get("vary")).toContain("Origin");
     expect(response.headers.get("cache-control")).toBe(
-      "public, s-maxage=300, stale-while-revalidate=3600",
+      "public, max-age=0, must-revalidate",
     );
-    expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs");
+    expect(response.headers.get("vercel-cache-tag")).toBeNull();
     expect(listApiJobs).toHaveBeenCalledWith({ limit: 50, offset: 0 });
   });
 

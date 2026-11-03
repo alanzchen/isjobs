@@ -874,7 +874,7 @@ export default function DocsPage() {
                   <h3 className="font-semibold">No guarantee of perfect security</h3>
                   <p className="mt-1 text-sm leading-6 text-muted-foreground">
                     A breach is unlikely, but it is possible. IS Jobs or the services it depends
-                    on—including Supabase for the database, Vercel for hosting, GitHub for source
+                    on—including Supabase for the database, Cloudflare for hosting, GitHub for source
                     code and development infrastructure, and open-source packages—could be
                     compromised. Supply-chain attacks and rapidly evolving threats, including
                     AI-enabled attacks, add further uncertainty.

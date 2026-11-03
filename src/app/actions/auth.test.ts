@@ -55,7 +55,7 @@ describe("username and password auth actions", () => {
     vi.clearAllMocks();
     vi.mocked(headers).mockResolvedValue({
       get: vi.fn((name: string) =>
-        name === "x-forwarded-for" ? "203.0.113.10" : null,
+        name === "cf-connecting-ip" ? "203.0.113.10" : null,
       ),
     } as never);
     vi.mocked(registerPasswordAccount).mockResolvedValue({} as never);

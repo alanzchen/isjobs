@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import postgres from "postgres";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { ApiPrincipal } from "@/lib/api-auth";
-import { getSql } from "@/lib/db/client";
 import {
   insertApiToken,
   moderateJob,
@@ -15,6 +15,13 @@ import {
   reviewJobEditSuggestion,
   submitJobEditSuggestion,
 } from "@/lib/services/job-suggestions";
+
+// Exercise the database implementation while emulating Next's post-response cleanup.
+const requestTasks = vi.hoisted(() => [] as Array<Promise<unknown> | (() => Promise<unknown>)>);
+vi.mock("next/server", () => ({ after: (task: (typeof requestTasks)[number]) => requestTasks.push(task) }));
+afterEach(async () => {
+  await Promise.all(requestTasks.splice(0).map((task) => typeof task === "function" ? task() : task));
+});
 
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
 const integrationDescribe = runIntegration ? describe : describe.skip;
@@ -137,13 +144,13 @@ const seasonModerator: PublicUser = {
 };
 
 integrationDescribe("AI job edit suggestion persistence", () => {
-  let sql: ReturnType<typeof getSql>;
+  let sql: postgres.Sql;
   let suggestionPrincipal: ApiPrincipal;
   let quotaPrincipal: ApiPrincipal;
 
   beforeAll(async () => {
     assertDisposableTestDatabase();
-    sql = getSql();
+    sql = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
     await sql.begin(async (transaction) => {
       await transaction`
         insert into users (id, name, role)

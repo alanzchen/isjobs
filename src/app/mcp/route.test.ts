@@ -117,7 +117,6 @@ vi.mock("@/lib/services/tracker", () => ({
   updateTrackerApplication: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
-vi.mock("@/lib/vercel-cache", () => ({ invalidateVercelCdnTag: vi.fn() }));
 
 import { authenticateApiRequest } from "@/lib/api-auth";
 import { apiErrorResponse } from "@/lib/api-errors";
@@ -133,7 +132,6 @@ import {
   deleteTrackerApplication,
   listTrackerApplications,
 } from "@/lib/services/tracker";
-import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { revalidateTag } from "next/cache";
 
 describe("/mcp Streamable HTTP route", () => {
@@ -384,7 +382,6 @@ describe("/mcp Streamable HTTP route", () => {
     });
     expect(updateJobForActor).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("returns a jobs:suggest challenge before invoking suggest_job_edits", async () => {
@@ -422,7 +419,6 @@ describe("/mcp Streamable HTTP route", () => {
     });
     expect(submitJobEditSuggestion).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("returns a tracker:read MCP challenge before invoking list_tracker", async () => {
@@ -533,7 +529,6 @@ describe("/mcp Streamable HTTP route", () => {
       },
     );
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("routes update_job and invalidates public job caches after success", async () => {
@@ -570,8 +565,6 @@ describe("/mcp Streamable HTTP route", () => {
     );
     expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
     expect(revalidateTag).toHaveBeenCalledWith(`public-job:${slug}`, { expire: 0 });
-    expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
-    expect(invalidateVercelCdnTag).toHaveBeenCalledWith(`public-job:${slug}`);
   });
 
   it("returns a jobs:edit challenge before invoking unpublish_job", async () => {
@@ -599,7 +592,6 @@ describe("/mcp Streamable HTTP route", () => {
     });
     expect(unpublishJobForActor).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("routes unpublish_job and invalidates public job caches after success", async () => {
@@ -632,8 +624,6 @@ describe("/mcp Streamable HTTP route", () => {
     expect(unpublishJobForActor).toHaveBeenCalledWith(mocks.principal.user, slug);
     expect(revalidateTag).toHaveBeenCalledWith("public-jobs", { expire: 0 });
     expect(revalidateTag).toHaveBeenCalledWith(`public-job:${slug}`, { expire: 0 });
-    expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
-    expect(invalidateVercelCdnTag).toHaveBeenCalledWith(`public-job:${slug}`);
   });
 
   it("rejects a foreign Origin before authentication", async () => {

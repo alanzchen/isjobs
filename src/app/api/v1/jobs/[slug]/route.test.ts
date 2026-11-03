@@ -35,14 +35,12 @@ vi.mock("@/lib/services/jobs", () => ({
   unpublishJobForActor: mocks.unpublishJobForActor,
   updateJobForActor: mocks.updateJobForActor,
 }));
-vi.mock("@/lib/vercel-cache", () => ({ invalidateVercelCdnTag: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 
 import { DELETE, GET, OPTIONS, PATCH } from "@/app/api/v1/jobs/[slug]/route";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { ApiError } from "@/lib/api-errors";
 import { unpublishJobForActor, updateJobForActor } from "@/lib/services/jobs";
-import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 import { revalidateTag } from "next/cache";
 
 const context = {
@@ -104,11 +102,9 @@ describe("/api/v1/jobs/{slug}", () => {
       "https://browser-client.example",
     );
     expect(response.headers.get("cache-control")).toBe(
-      "public, s-maxage=300, stale-while-revalidate=3600",
+      "public, max-age=0, must-revalidate",
     );
-    expect(response.headers.get("vercel-cache-tag")).toBe(
-      "public-job:assistant-professor-job-1",
-    );
+    expect(response.headers.get("vercel-cache-tag")).toBeNull();
     await expect(response.json()).resolves.toEqual({
       job: expect.objectContaining({
         id: "job_1",
@@ -189,10 +185,6 @@ describe("/api/v1/jobs/{slug}", () => {
       "public-job:assistant-professor-job-1",
       { expire: 0 },
     );
-    expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
-    expect(invalidateVercelCdnTag).toHaveBeenCalledWith(
-      "public-job:assistant-professor-job-1",
-    );
   });
 
   it("returns a scope-specific bearer challenge before job edit work", async () => {
@@ -218,7 +210,6 @@ describe("/api/v1/jobs/{slug}", () => {
     expect(response.headers.get("www-authenticate")).toContain('error="insufficient_scope"');
     expect(updateJobForActor).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("unpublishes a job with bearer scope and expires public caches", async () => {
@@ -249,10 +240,6 @@ describe("/api/v1/jobs/{slug}", () => {
       "public-job:assistant-professor-job-1",
       { expire: 0 },
     );
-    expect(invalidateVercelCdnTag).toHaveBeenCalledWith("public-jobs");
-    expect(invalidateVercelCdnTag).toHaveBeenCalledWith(
-      "public-job:assistant-professor-job-1",
-    );
   });
 
   it("requires jobs:edit before unpublishing", async () => {
@@ -275,7 +262,6 @@ describe("/api/v1/jobs/{slug}", () => {
     expect(response.headers.get("www-authenticate")).toContain('scope="jobs:edit"');
     expect(unpublishJobForActor).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("does not expire caches when unpublishing fails", async () => {
@@ -298,7 +284,6 @@ describe("/api/v1/jobs/{slug}", () => {
       },
     });
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("requires a valid bearer token before checking edit scope", async () => {
@@ -345,7 +330,6 @@ describe("/api/v1/jobs/{slug}", () => {
       },
     });
     expect(revalidateTag).not.toHaveBeenCalled();
-    expect(invalidateVercelCdnTag).not.toHaveBeenCalled();
   });
 
   it("rejects a foreign edit Origin before authentication or service work", async () => {

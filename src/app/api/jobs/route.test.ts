@@ -34,9 +34,9 @@ describe("GET /api/jobs", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe(
-      "public, s-maxage=300, stale-while-revalidate=3600",
+      "public, max-age=0, must-revalidate",
     );
-    expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs,public-seasons");
+    expect(response.headers.get("vercel-cache-tag")).toBeNull();
     expect(await response.json()).toMatchObject({ count: 0, jobs: [] });
     expect(queries.getCurrentSeason).toHaveBeenCalledTimes(1);
     expect(queries.listPublishedJobs).toHaveBeenCalledWith({ seasonSlug: "2026" });

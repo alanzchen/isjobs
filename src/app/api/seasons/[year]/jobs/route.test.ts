@@ -59,9 +59,9 @@ describe("GET /api/seasons/[year]/jobs", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe(
-      "public, s-maxage=300, stale-while-revalidate=3600",
+      "public, max-age=0, must-revalidate",
     );
-    expect(response.headers.get("vercel-cache-tag")).toBe("public-jobs,public-seasons");
+    expect(response.headers.get("vercel-cache-tag")).toBeNull();
     const body = await response.json();
     expect(body.count).toBe(620);
     expect(body.jobs).toHaveLength(620);

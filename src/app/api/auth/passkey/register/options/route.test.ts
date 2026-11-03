@@ -11,10 +11,10 @@ describe("passkey registration options route", () => {
     vi.mocked(beginPasskeyRegistration).mockResolvedValue({ challenge: "challenge" } as never);
   });
 
-  it("validates input and uses the Vercel-forwarded client address", async () => {
+  it("validates input and uses the Cloudflare-supplied client address", async () => {
     const response = await POST(
       request({ name: "  Maya Chen  ", returnTo: "//evil.test" }, {
-        "x-forwarded-for": "203.0.113.10",
+        "cf-connecting-ip": "203.0.113.10",
       }),
     );
 
