@@ -28,3 +28,4 @@ tmp
 .dev.vars*
 cloudflare-env.d.ts
 wrangler.production.jsonc
+wrangler.router.production.jsonc

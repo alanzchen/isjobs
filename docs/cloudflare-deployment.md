@@ -2,9 +2,9 @@
 
 IS Jobs uses the OpenNext Cloudflare adapter, retaining Supabase Postgres as the
 application database. A small Worker forwards dynamic requests to a SQLite-backed
-Durable Object that runs Next.js. This uses the Durable Object's default 30-second
-CPU budget while keeping the router within the Workers Free CPU allowance. D1
-stores only Next.js cache-tag metadata. No application schema migration is
+Durable Object in a separate runtime Worker that runs Next.js. This uses the
+object's default 30-second CPU budget while keeping the router within the Workers
+Free CPU allowance. D1 stores only Next.js cache-tag metadata. No application schema migration is
 required for this hosting change.
 
 ## Build and local preview
@@ -36,6 +36,18 @@ The checked-in `wrangler.jsonc` contains public example resource names and a
 placeholder D1 ID. Copy it to ignored `wrangler.production.jsonc` and enter the
 resource IDs returned by Cloudflare there. Do not commit account IDs, database
 IDs, connection strings, or credentials.
+
+Production uses a second, small Worker configured by `wrangler.router.jsonc`.
+Copy it to ignored `wrangler.router.production.jsonc` and configure its account
+and production routes there. Its external Durable Object binding must reference
+the runtime Worker's name. Keep the runtime configuration's production routes
+empty; the router owns those routes. Both Workers use the same built assets.
+Local `preview` continues to use the single runtime Worker.
+
+After initially deploying both Workers, point the private runtime configuration's
+`WORKER_SELF_REFERENCE` service binding at `isjobs-router` and redeploy the runtime.
+This also sends cache revalidation through the small router. Keep the checked-in
+local configuration's self-reference unchanged for single-Worker previews.
 
 After authenticating with `npx wrangler login` (use `--device --browser=false` in
 a remote workspace), create the cache resources once:
@@ -104,6 +116,7 @@ Build and review before deploying:
 npm run check
 npm run build:worker -- --config wrangler.production.jsonc
 npm run deploy -- --config wrangler.production.jsonc
+npx wrangler deploy --config wrangler.router.production.jsonc
 ```
 
 Deployment requires an authenticated account, configured resources, runtime
@@ -140,7 +153,8 @@ it. Vercel-specific analytics and cache-control APIs have been removed.
 
 Password hashing retains its existing scrypt parameters. Dynamic rendering and
 password hashing run inside `AppRuntime`, which has a default 30-second CPU budget
-on the Free plan. The outer Worker only forwards requests. Each application
+on the Free plan. The separate router Worker only forwards requests, avoiding
+the application bundle's cold-start cost at the edge. Each application
 request receives a distinct execution context so database sockets remain scoped
 to that request, even though the Durable Object instance is reused. Static assets
 are served by Workers Assets. Verify password sign-in on the deployed runtime
