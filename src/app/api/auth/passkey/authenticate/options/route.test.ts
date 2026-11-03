@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/auth/passkey/authenticate/options/route";
 import { beginPasskeyAuthentication } from "@/lib/passkey-auth";
 
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ ctx: {} }) }));
 vi.mock("@/lib/passkey-auth", () => ({ beginPasskeyAuthentication: vi.fn() }));
 
 describe("passkey authentication options route", () => {

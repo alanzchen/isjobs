@@ -4,6 +4,7 @@ import { POST } from "@/app/api/auth/passkey/manage/options/route";
 import { getCurrentUser } from "@/lib/auth";
 import { beginPasskeyManagementAuthentication } from "@/lib/passkey-auth";
 
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ ctx: {} }) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/passkey-auth", () => ({
   beginPasskeyManagementAuthentication: vi.fn(),

@@ -25,6 +25,14 @@ Worker. `preview` populates local cache bindings and starts workerd. Rebuild the
 Worker after source changes. Keep local runtime secrets in ignored `.dev.vars`;
 Next.js `.env.local` alone does not configure Wrangler runtime bindings.
 
+OpenNext 1.20.15 requires Next.js `>=15.5.28 <16 || >=16.4.1`; the previous
+16.2.x version is outside that range. The migration therefore uses Next.js and
+its matching ESLint config at 16.4.4. This version also removes the experimental
+scroll-handler flag and generates the root-parameter import in `next-env.d.ts`.
+Keep those generated types aligned with the installed framework. The `glob`
+override patches [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)
+in the adapter's dependency tree.
+
 For a production-mode preview, use HTTPS and set `NEXT_PUBLIC_APP_URL` and
 `WEBAUTHN_ORIGIN` to the preview origin, with `WEBAUTHN_RP_ID=localhost`. Use only
 a disposable loopback Postgres database for browser authentication tests. Do not
@@ -104,9 +112,14 @@ and keep its generated password in private deployment configuration.
 Alternatively, set `DATABASE_URL` as a Worker secret using
 `npx wrangler secret put DATABASE_URL --config wrangler.production.jsonc`.
 The code prefers Hyperdrive when bound and falls back to `DATABASE_URL` for
-local development and builds. Direct clients are reused only within the same Worker execution context;
-connections are never shared across Worker requests. Direct-query clients close
-through `next/after`, and read clients close after the operation settles.
+local development and builds. Worker requests reuse a bounded read pool and a
+separate single-connection mutation pool within their execution context;
+connections are never shared across Worker requests. The application runtime
+closes these pools after the response stream and registered background work
+settle, including failed or cancelled responses. Database reads use the
+Cloudflare context's `waitUntil` directly, so cached loaders do not depend on a
+Next `after()` scope. Node development/build processes reuse bounded pools with
+an idle timeout; scripts and tests can call `closeNodeDatabasePools()` when done.
 
 ## Verification and deployment
 
@@ -130,9 +143,13 @@ available until the Worker passes checks. Before changing DNS, verify:
 - Job publication/edit/unpublication immediately refreshes public data.
 - Health checks, query deadlines, and concurrent requests to the same Worker.
 
-Use Cloudflare's trusted `CF-Connecting-IP` for rate-limit identity; arbitrary
-forwarded headers are ignored. Do not put an untrusted proxy in front of the
-Worker that can supply this header. Preserve HTTPS and the existing canonical
+Rate-limit identity uses `CF-Connecting-IP` only inside a Cloudflare request
+context. On the Vercel rollback host (`VERCEL=1` with no Cloudflare context), it
+uses Vercel's [`X-Vercel-Forwarded-For`](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for).
+Malformed addresses, forwarding chains, and headers from the other host are
+ignored. An unidentified host, including plain `next dev`, uses a shared
+`unknown` bucket rather than trusting client-supplied proxy headers. Do not put
+an untrusted proxy in front of either host. Preserve HTTPS and the existing canonical
 hostname when switching DNS. Vercel remains a rollback destination until cutover
 has been verified; do not disable it as part of resource setup.
 
@@ -161,8 +178,17 @@ are served by Workers Assets. Verify password sign-in on the deployed runtime
 before cutover.
 
 The application uses one named Durable Object. Its requests can overlap while
-waiting for I/O, but CPU work runs on one thread. This suits a modest-traffic site;
-monitor latency and overload errors as traffic grows. The Free plan currently
+waiting for I/O, but CPU work runs on one thread in one location. Distant users
+pay that location's network latency; concurrent requests share isolate memory,
+and an object reset can fail all requests in flight. This is a deliberate
+trade-off for modest traffic on the Free plan. Monitor latency, memory, and
+overload errors as traffic grows. The six simultaneous outgoing connection limit
+is per request, not one shared limit across all requests to the object.
+
+Adding object names can distribute load and failures, but each active object
+incurs its own duration usage. Per-colo or unbounded sharding could exhaust the
+Free allowance sooner; measure traffic before introducing a bounded shard pool.
+The Free plan currently
 includes 100,000 Durable Object requests and 13,000 GB-seconds per day, shared with
 other Durable Objects in the account. Worker, Hyperdrive, R2, and D1 quotas also
 apply. Exhausting a Free quota can cause errors until the quota resets. See

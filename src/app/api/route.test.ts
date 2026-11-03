@@ -12,6 +12,7 @@ describe("GET /api", () => {
     const response = GET(new Request("https://isjobs.test/api"));
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("link")).toContain("rel=\"service-desc\"");
     await expect(response.json()).resolves.toEqual({

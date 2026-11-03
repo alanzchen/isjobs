@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import postgres from "postgres";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { closeNodeDatabasePools } from "@/lib/db/client";
 
 import {
   consumeWebAuthnChallenge,
@@ -47,12 +49,8 @@ import type { PublicUser } from "@/lib/db/types";
 import type { JobSort } from "@/lib/job-sort";
 import type { JobSubmissionResult } from "@/lib/workflows";
 
-// Exercise the database implementation while emulating Next's post-response cleanup.
-const requestTasks = vi.hoisted(() => [] as Array<Promise<unknown> | (() => Promise<unknown>)>);
-vi.mock("next/server", () => ({ after: (task: (typeof requestTasks)[number]) => requestTasks.push(task) }));
-afterEach(async () => {
-  await Promise.all(requestTasks.splice(0).map((task) => typeof task === "function" ? task() : task));
-});
+// Node pools need no mocked Next request scope and close at suite shutdown.
+afterAll(closeNodeDatabasePools);
 
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
 const integrationDescribe = runIntegration ? describe : describe.skip;

@@ -1,7 +1,18 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
-import { ApplicationRuntime, routeToApplication, type RequestLifetime } from "./runtime";
+import { ApplicationRuntime, routeToApplication, type ApplicationRequestContext, type RequestLifetime } from "./runtime";
+
+function lifetime() {
+  const tasks: Promise<unknown>[] = [];
+  return {
+    waitUntil: vi.fn((task: Promise<unknown>) => {
+      tasks.push(task);
+      void task.catch(() => undefined);
+    }),
+    async settled() { await Promise.allSettled(tasks); },
+  };
+}
 
 describe("Cloudflare application runtime", () => {
   it("forwards the original request and streamed response without rewriting credentials", async () => {
@@ -52,5 +63,116 @@ describe("Cloudflare application runtime", () => {
     const env = { ISJOBS_RUNTIME: { getByName: vi.fn().mockReturnValue({ fetch }) } };
     await expect(routeToApplication(new Request("https://example.test/api/jobs", { method: "POST" }), env)).rejects.toBe(failure);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps request resources until streaming and late background work both finish", async () => {
+    const state = lifetime();
+    const env = { ISJOBS_RUNTIME: { getByName: vi.fn() } };
+    const cleanup = vi.fn().mockResolvedValue(undefined);
+    let context!: ApplicationRequestContext;
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    let releaseFirst!: () => void;
+    let releaseLate!: () => void;
+    const first = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const late = new Promise<void>((resolve) => { releaseLate = resolve; });
+    const source = new ReadableStream<Uint8Array>({ start(stream) { controller = stream; } });
+    const runtime = new ApplicationRuntime(state, env, {
+      async fetch(_request, _env, ctx) {
+        context = ctx;
+        ctx.onRequestCleanup(cleanup);
+        ctx.waitUntil(first.then(() => { ctx.waitUntil(late); }));
+        const headers = new Headers();
+        headers.append("set-cookie", "first=synthetic; HttpOnly; Secure");
+        headers.append("set-cookie", "second=synthetic; HttpOnly; Secure");
+        return new Response(source, { status: 201, statusText: "Created", headers });
+      },
+    });
+    const response = await runtime.fetch(new Request("https://example.test/stream"));
+    expect(response.status).toBe(201);
+    expect(response.statusText).toBe("Created");
+    expect(response.headers.getSetCookie()).toEqual([
+      "first=synthetic; HttpOnly; Secure", "second=synthetic; HttpOnly; Secure",
+    ]);
+    controller.enqueue(new TextEncoder().encode("streamed"));
+    expect(cleanup).not.toHaveBeenCalled();
+    controller.close();
+    expect(await response.text()).toBe("streamed");
+    expect(cleanup).not.toHaveBeenCalled();
+    releaseFirst();
+    await first;
+    await Promise.resolve();
+    expect(cleanup).not.toHaveBeenCalled();
+    // Work registered by an after-response task can still acquire resources.
+    const lateCleanup = vi.fn().mockResolvedValue(undefined);
+    context.onRequestCleanup(lateCleanup);
+    releaseLate();
+    await state.settled();
+    expect(cleanup).toHaveBeenCalledOnce();
+    expect(lateCleanup).toHaveBeenCalledOnce();
+    expect(() => context.onRequestCleanup(cleanup)).toThrow(/already started/);
+  });
+
+  it.each([false, true])("propagates cancellation and still cleans up (cancel rejects: %s)", async (rejectCancel) => {
+    const state = lifetime();
+    const env = { ISJOBS_RUNTIME: { getByName: vi.fn() } };
+    const cleanup = vi.fn().mockResolvedValue(undefined);
+    const cancelFailure = new Error("source cancellation failed");
+    const cancel = vi.fn(async () => { if (rejectCancel) throw cancelFailure; });
+    const runtime = new ApplicationRuntime(state, env, {
+      async fetch(_request, _env, ctx) {
+        ctx.onRequestCleanup(cleanup);
+        return new Response(new ReadableStream({ cancel }));
+      },
+    });
+    const response = await runtime.fetch(new Request("https://example.test/stream"));
+    const reason = new Error("client disconnected");
+    const canceled = response.body!.cancel(reason);
+    if (rejectCancel) await expect(canceled).rejects.toBe(cancelFailure);
+    else await canceled;
+    await state.settled();
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(reason);
+    expect(cleanup).toHaveBeenCalledOnce();
+  });
+
+  it.each(["handler", "stream"])("cleans up after a %s failure without hiding the original error", async (source) => {
+    const state = lifetime();
+    const env = { ISJOBS_RUNTIME: { getByName: vi.fn() } };
+    const cleanup = vi.fn().mockResolvedValue(undefined);
+    const failure = new Error("application failed");
+    const runtime = new ApplicationRuntime(state, env, {
+      async fetch(_request, _env, ctx) {
+        ctx.onRequestCleanup(cleanup);
+        if (source === "handler") throw failure;
+        return new Response(new ReadableStream({ start(controller) { controller.error(failure); } }));
+      },
+    });
+    const response = runtime.fetch(new Request("https://example.test/error"));
+    if (source === "handler") await expect(response).rejects.toBe(failure);
+    else await expect((await response).text()).rejects.toBe(failure);
+    await state.settled();
+    expect(cleanup).toHaveBeenCalledOnce();
+  });
+
+  it("runs every cleanup for an empty response even when one callback throws synchronously", async () => {
+    const state = lifetime();
+    const env = { ISJOBS_RUNTIME: { getByName: vi.fn() } };
+    let release!: () => void;
+    const cleanup = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));
+    const original = new Response(null, { status: 204 });
+    const runtime = new ApplicationRuntime(state, env, {
+      async fetch(_request, _env, ctx) {
+        ctx.onRequestCleanup(() => { throw new Error("cleanup failed"); });
+        ctx.onRequestCleanup(cleanup);
+        return original;
+      },
+    });
+    expect(await runtime.fetch(new Request("https://example.test/empty"))).toBe(original);
+    expect(cleanup).toHaveBeenCalledOnce();
+    let done = false;
+    const completed = state.settled().then(() => { done = true; });
+    await Promise.resolve();
+    expect(done).toBe(false);
+    release();
+    await completed;
   });
 });

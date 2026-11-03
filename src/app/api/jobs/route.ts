@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 
 import { publicCacheHeaders } from "@/lib/api-request";
 import { getCurrentSeason, listPublishedJobs } from "@/lib/db/queries";
-import { publicJobsCacheTag, publicSeasonsCacheTag } from "@/lib/public-cache-tags";
 import { toPublicSeasonRecord } from "@/lib/public-records";
 
 export async function GET() {
@@ -14,6 +13,6 @@ export async function GET() {
       jobs,
       count: jobs.length,
     },
-    { headers: publicCacheHeaders([publicJobsCacheTag, publicSeasonsCacheTag]) },
+    { headers: publicCacheHeaders() },
   );
 }

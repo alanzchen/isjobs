@@ -1,7 +1,10 @@
-import { after } from "next/server";
 import postgres from "postgres";
 
-import { databaseConnectionString, databaseRequestContext } from "@/lib/cloudflare";
+import {
+  databaseConnectionString,
+  databaseRequestContext,
+  type DatabaseRequestContext,
+} from "@/lib/cloudflare";
 
 type PostgresOptionsWithPipeline = postgres.Options<
   Record<string, postgres.PostgresType>
@@ -10,8 +13,22 @@ type PostgresOptionsWithPipeline = postgres.Options<
   max_pipeline: number;
 };
 
-// Weak keys allow request-local reuse without retaining sockets across requests.
-const requestClients = new WeakMap<object, postgres.Sql>();
+type ReadPool = {
+  sql: postgres.Sql;
+  active: number;
+  retired: boolean;
+  closing?: Promise<void>;
+};
+type ClientPools = {
+  direct?: postgres.Sql;
+  read?: ReadPool;
+  retired: Set<ReadPool>;
+};
+
+// Worker sockets belong to one request. Node can safely share bounded pools
+// across requests; idle_timeout releases unused sockets during dev/builds.
+const requestClients = new WeakMap<DatabaseRequestContext, ClientPools>();
+const nodeClients = new Map<string, ClientPools>();
 
 export const databaseQueryDeadlineMs = 12_000;
 const databaseReadPoolSize = 2;
@@ -69,9 +86,10 @@ export async function executeQueryWithDeadline<TResult>(
     () => deadlineExpired,
   );
   const outcome = Promise.race([read, deadline]);
-  // Track the actual operation (including socket cleanup), even if the
-  // caller's deadline expires first. OpenNext wires after() to waitUntil.
-  after(read.then(() => undefined, () => undefined));
+  // Keep the actual operation alive even if the caller's deadline expires.
+  // Unlike next/after, this works in cached loaders and background refreshes.
+  // In Node the socket itself keeps pending work alive, without a Next scope.
+  databaseRequestContext()?.waitUntil(read.then(() => undefined, () => undefined));
 
   try {
     return await outcome;
@@ -99,20 +117,80 @@ export function shouldUseSampleData(): boolean {
 export function getSql(): postgres.Sql {
   // Reuse within this request to stay within Workers' open-connection limit.
   // Hyperdrive provides pooling across requests outside the Worker.
-  const context = databaseRequestContext();
-  const existing = context ? requestClients.get(context) : undefined;
-  if (existing) return existing;
-  const sql = createDatabaseClient(
+  const pools = getClientPools();
+  return pools.direct ??= createDatabaseClient(
     databaseDirectPoolSize,
     databaseTransactionMaxPipeline,
     databaseDirectConnectTimeoutSeconds,
   );
-  if (context) requestClients.set(context, sql);
-  after(async () => {
-    if (context && requestClients.get(context) === sql) requestClients.delete(context);
-    await closeDatabaseClient(sql);
-  });
-  return sql;
+}
+
+/** Close shared Node pools when a script/test server shuts down. */
+export async function closeNodeDatabasePools(): Promise<void> {
+  const pools = [...nodeClients.values()];
+  nodeClients.clear();
+  await Promise.all(pools.map(closeClientPools));
+}
+
+function getClientPools(): ClientPools {
+  const context = databaseRequestContext();
+  const connectionString = databaseConnectionString();
+  if (!connectionString) throw new Error("DATABASE_URL is required for database operations");
+  const existing = context ? requestClients.get(context) : nodeClients.get(connectionString);
+  if (existing) return existing;
+  const pools: ClientPools = { retired: new Set() };
+  if (context) {
+    if (!context.onRequestCleanup) {
+      throw new Error("Cloudflare database access requires the application request cleanup context");
+    }
+    context.onRequestCleanup(async () => {
+      requestClients.delete(context);
+      await closeClientPools(pools);
+    });
+    requestClients.set(context, pools);
+  } else {
+    nodeClients.set(connectionString, pools);
+  }
+  return pools;
+}
+
+async function closeClientPools(pools: ClientPools): Promise<void> {
+  await Promise.all([
+    ...(pools.direct ? [closeDatabaseClient(pools.direct)] : []),
+    ...[...(pools.read ? [pools.read] : []), ...pools.retired].map(closeReadPool),
+  ]);
+}
+
+function acquireReadPool(pools: ClientPools): ReadPool {
+  const pool = pools.read ??= {
+    sql: createDatabaseClient(
+      databaseReadPoolSize,
+      databaseReadMaxPipeline,
+      databaseReadConnectTimeoutSeconds,
+    ),
+    active: 0,
+    retired: false,
+  };
+  pool.active += 1;
+  return pool;
+}
+
+function retireReadPool(pools: ClientPools, pool: ReadPool): void {
+  if (pools.read === pool) pools.read = undefined;
+  pool.retired = true;
+  pools.retired.add(pool);
+}
+
+async function releaseReadPool(pools: ClientPools, pool: ReadPool): Promise<void> {
+  pool.active -= 1;
+  if (pool.retired && pool.active === 0) {
+    await closeReadPool(pool);
+    pools.retired.delete(pool);
+  }
+}
+
+function closeReadPool(pool: ReadPool): Promise<void> {
+  return pool.closing ??= closeDatabaseClient(pool.sql);
 }
 
 /**
@@ -184,7 +262,7 @@ function createDatabaseClient(
     throw new Error("DATABASE_URL is required for database mutations");
   }
   const options: PostgresOptionsWithPipeline = {
-    // Bound connections per operation; Hyperdrive handles shared pooling.
+    // Bound connections per pool; Hyperdrive handles pooling across requests.
     max,
     prepare: false,
     idle_timeout: databaseClientIdleTimeoutSeconds,
@@ -209,15 +287,12 @@ async function executeReadQuery<TResult>(
   startedAt: number,
   isDeadlineExpired: () => boolean,
 ): Promise<TResult> {
+  const pools = getClientPools();
   for (let attempt = 1; attempt <= databaseReadMaxAttempts; attempt += 1) {
-    const sql = createDatabaseClient(
-      databaseReadPoolSize,
-      databaseReadMaxPipeline,
-      databaseReadConnectTimeoutSeconds,
-    );
+    const pool = acquireReadPool(pools);
 
     try {
-      return await Promise.resolve(queryFactory(sql));
+      return await Promise.resolve(queryFactory(pool.sql));
     } catch (error) {
       if (hasSqlState(error, "57014")) {
         reportQueryTimeout({
@@ -234,6 +309,10 @@ async function executeReadQuery<TResult>(
         throw error;
       }
 
+      // A replacement pool is safe for retries/new reads. Other reads already
+      // using this pool must settle before its sockets are closed.
+      retireReadPool(pools, pool);
+
       const canRetry = attempt < databaseReadMaxAttempts
         && !isDeadlineExpired();
       if (!canRetry) {
@@ -246,7 +325,7 @@ async function executeReadQuery<TResult>(
         reason: errorCode(error) ?? "connection_error",
       });
     } finally {
-      await closeDatabaseClient(sql);
+      await releaseReadPool(pools, pool);
     }
   }
 

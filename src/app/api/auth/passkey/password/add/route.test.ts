@@ -8,6 +8,7 @@ import {
   PasswordAuthError,
 } from "@/lib/password-auth";
 
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ ctx: {} }) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/passkey-auth", () => {
   class MockPasskeyAuthError extends Error {

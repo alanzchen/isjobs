@@ -16,6 +16,7 @@ import {
   resetPasswordCredentialForAccount,
 } from "@/lib/password-auth";
 
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ ctx: {} }) }));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn(), signOut: vi.fn() }));
