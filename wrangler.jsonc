@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "isjobs",
-  "main": ".open-next/worker.js",
+  "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-11-03",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
@@ -9,7 +9,6 @@
     "binding": "ASSETS"
   },
   "observability": { "enabled": true },
-  "limits": { "cpu_ms": 30000 },
   "services": [
     { "binding": "WORKER_SELF_REFERENCE", "service": "isjobs" }
   ],
@@ -18,11 +17,13 @@
   ],
   "durable_objects": {
     "bindings": [
-      { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }
+      { "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" },
+      { "name": "ISJOBS_RUNTIME", "class_name": "AppRuntime" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }
+    { "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] },
+    { "tag": "v2", "new_sqlite_classes": ["AppRuntime"] }
   ],
   "d1_databases": [
     {

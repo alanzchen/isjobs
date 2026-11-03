@@ -1,8 +1,11 @@
 # Cloudflare Workers deployment
 
 IS Jobs uses the OpenNext Cloudflare adapter, retaining Supabase Postgres as the
-application database. D1 stores only Next.js cache-tag metadata. No application
-schema migration is required for this hosting change.
+application database. A small Worker forwards dynamic requests to a SQLite-backed
+Durable Object that runs Next.js. This uses the Durable Object's default 30-second
+CPU budget while keeping the router within the Workers Free CPU allowance. D1
+stores only Next.js cache-tag metadata. No application schema migration is
+required for this hosting change.
 
 ## Build and local preview
 
@@ -43,9 +46,9 @@ npx wrangler d1 create isjobs-next-tags
 ```
 
 Update the private configuration's D1 ID. The OpenNext deploy command creates
-and updates the cache-tag table and populates the R2 incremental cache. Its
-Durable Object migration initializes the revalidation queue. These migrations
-are separate from the application's Postgres migrations.
+and updates the cache-tag table and populates the R2 incremental cache. Durable
+Object migrations initialize the revalidation queue and application runtime.
+These migrations are separate from the application's Postgres migrations.
 
 Configure these non-secret variables in the private configuration's `vars`:
 
@@ -135,7 +138,21 @@ OpenNext does not currently support Next.js Node middleware (`proxy.ts`). Next.j
 may print a deprecation warning; retain this convention while the adapter requires
 it. Vercel-specific analytics and cache-control APIs have been removed.
 
-Password hashing retains its existing scrypt parameters. Use Workers Paid with
-sufficient CPU allowance (the example configuration allows 30 seconds) and verify
-password sign-in on the actual Worker before cutover. Do not reduce password
-hashing costs to fit a smaller plan.
+Password hashing retains its existing scrypt parameters. Dynamic rendering and
+password hashing run inside `AppRuntime`, which has a default 30-second CPU budget
+on the Free plan. The outer Worker only forwards requests. Each application
+request receives a distinct execution context so database sockets remain scoped
+to that request, even though the Durable Object instance is reused. Static assets
+are served by Workers Assets. Verify password sign-in on the deployed runtime
+before cutover.
+
+The application uses one named Durable Object. Its requests can overlap while
+waiting for I/O, but CPU work runs on one thread. This suits a modest-traffic site;
+monitor latency and overload errors as traffic grows. The Free plan currently
+includes 100,000 Durable Object requests and 13,000 GB-seconds per day, shared with
+other Durable Objects in the account. Worker, Hyperdrive, R2, and D1 quotas also
+apply. Exhausting a Free quota can cause errors until the quota resets. See
+[Durable Object limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
+and [pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+for current allowances. A paid plan can increase capacity without changing the
+application's authentication or request isolation.
