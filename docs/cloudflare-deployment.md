@@ -78,6 +78,14 @@ application public-data caching in OpenNext, where mutations invalidate tags.
 Use secret input or the dashboard for database credentials; avoid putting a
 connection string in a command, log, or committed file.
 
+If the previous host cannot export its database credential, provision a dedicated
+server-side login for the Worker. Give it the required application-table DML,
+sequence access, and schema usage, plus `BYPASSRLS` for this application's
+server-enforced authorization model. Keep the deny-all Data API policies intact.
+The runtime login should have no schema creation, role administration, or
+migration-ledger write privileges. Bound its connections and statement duration,
+and keep its generated password in private deployment configuration.
+
 Alternatively, set `DATABASE_URL` as a Worker secret using
 `npx wrangler secret put DATABASE_URL --config wrangler.production.jsonc`.
 The code prefers Hyperdrive when bound and falls back to `DATABASE_URL` for
