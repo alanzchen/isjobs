@@ -153,19 +153,25 @@ manual dispatch restricted to the same branch. Deployments are serialized and
 an active release is never cancelled by a newer push. The job uses the
 `cloudflare-production` GitHub environment and read-only repository permissions.
 
-Configure these Actions secrets at repository or environment scope:
+Configure `CLOUDFLARE_API_TOKEN` at repository or environment scope. Use an Edit
+Cloudflare Workers token restricted to the deployment account and zone, including
+Zone Read, Workers Scripts Read or Edit, D1 Edit, and Workers R2 Storage Edit.
+The workflow's public canonical origin selects exactly one active zone, verifies
+both existing Workers and the canonical route, and reads their settings to recover
+resource IDs and plain variables. It never downloads Worker source or Hyperdrive
+credentials. Compatibility settings and Durable Object migrations remain controlled
+by the checked-in templates. Unknown binding types or ambiguous accounts stop the
+deployment; they are not silently discarded.
 
-- `CLOUDFLARE_API_TOKEN`: an Edit Cloudflare Workers token restricted to the
-  deployment account and zone, including D1 and Workers R2 Storage edit access.
-- `CLOUDFLARE_RUNTIME_CONFIG_JSON`: the complete private runtime JSON config.
-- `CLOUDFLARE_ROUTER_CONFIG_JSON`: the complete private router JSON config.
-
-Use valid JSON for the configuration secrets, without JSONC comments. Keep the
-production database credential in Hyperdrive; it is not a CI secret. The job
-runs checks, migrates only its disposable Postgres service, and builds with the
+Optional `CLOUDFLARE_RUNTIME_CONFIG_JSON` and `CLOUDFLARE_ROUTER_CONFIG_JSON` secrets
+override discovery. Supply both as complete, reviewed JSON configurations without
+JSONC comments. Keep the production database credential in Hyperdrive; it is not a
+CI secret. The job runs checks, migrates and integration-tests only its disposable
+Postgres service, and builds with the
 canonical public/authentication settings. Public-data build caches are removed
 before uploading so empty or synthetic build records cannot reach production.
-The Cloudflare token is available only to the publication step. Private
+The Cloudflare token is available only to configuration discovery and publication,
+never dependency installation, tests, or the build. Private
 configuration files are removed when the job finishes. If publication fails,
 inspect the active versions of both Workers before retrying: the runtime may
 already have changed even if the router step failed.

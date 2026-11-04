@@ -22,8 +22,10 @@ export function validateDeploymentConfigs(runtime, router) {
   requireCondition(!runtime.limits && !router.limits, "Paid-only Worker limits must not be configured");
   requireCondition((runtime.routes ?? []).length === 0, "Only the router may own production routes");
   requireCondition(runtime.assets?.directory === ".open-next/assets" && router.assets?.directory === ".open-next/assets", "Both Workers must use the same built assets");
+  requireCondition(runtime.assets?.binding === "ASSETS" && router.assets?.binding === "ASSETS", "Both Workers must bind their built assets as ASSETS");
   requireCondition(runtime.services?.some((binding) => binding.binding === "WORKER_SELF_REFERENCE" && binding.service === router.name), "Runtime revalidation must use the router");
   requireCondition(runtime.durable_objects?.bindings?.some((binding) => binding.name === "ISJOBS_RUNTIME" && binding.class_name === "AppRuntime"), "Missing application Durable Object binding");
+  requireCondition(runtime.durable_objects?.bindings?.some((binding) => binding.name === "NEXT_CACHE_DO_QUEUE" && binding.class_name === "DOQueueHandler"), "Missing revalidation queue Durable Object binding");
   requireCondition(router.durable_objects?.bindings?.some((binding) => binding.name === "ISJOBS_RUNTIME"
     && binding.class_name === "AppRuntime" && binding.script_name === runtime.name), "Router must reference the application Durable Object");
   requireCondition(runtime.hyperdrive?.some((binding) => binding.binding === "HYPERDRIVE" && /^[a-f0-9]{32}$/i.test(binding.id ?? "")), "Missing production Hyperdrive binding");
@@ -64,7 +66,7 @@ export function assertDisposableBuildDatabase(databaseUrl) {
   try { database = new URL(databaseUrl); } catch { throw new Error("A disposable build database is required"); }
   requireCondition(["postgres:", "postgresql:"].includes(database.protocol)
     && ["localhost", "127.0.0.1", "[::1]"].includes(database.hostname)
-    && /_(?:dev|test)$/.test(decodeURIComponent(database.pathname)), "Build migrations require a disposable loopback database");
+    && /_test$/.test(decodeURIComponent(database.pathname)), "Build migrations and integration checks require a disposable loopback database ending in _test");
 }
 
 export function redactDeploymentOutput(value, configs, env = process.env) {

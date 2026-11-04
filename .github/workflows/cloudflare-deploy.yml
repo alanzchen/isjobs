@@ -50,6 +50,8 @@ jobs:
           npm run db:migrations:check
       - name: Prepare protected deployment configuration
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_CANONICAL_ORIGIN: https://isjobs.xyz
           CLOUDFLARE_RUNTIME_CONFIG_JSON: ${{ secrets.CLOUDFLARE_RUNTIME_CONFIG_JSON }}
           CLOUDFLARE_ROUTER_CONFIG_JSON: ${{ secrets.CLOUDFLARE_ROUTER_CONFIG_JSON }}
         run: node scripts/cloudflare-ci.mjs prepare

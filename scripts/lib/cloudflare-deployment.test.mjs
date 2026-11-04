@@ -25,10 +25,13 @@ function exampleConfigs() {
     name: "isjobs",
     main: "cloudflare/worker.ts",
     account_id: "1".repeat(32),
-    assets: { directory: ".open-next/assets" },
+    assets: { directory: ".open-next/assets", binding: "ASSETS" },
     routes: [],
     services: [{ binding: "WORKER_SELF_REFERENCE", service: "isjobs-router" }],
-    durable_objects: { bindings: [{ name: "ISJOBS_RUNTIME", class_name: "AppRuntime" }] },
+    durable_objects: { bindings: [
+      { name: "ISJOBS_RUNTIME", class_name: "AppRuntime" },
+      { name: "NEXT_CACHE_DO_QUEUE", class_name: "DOQueueHandler" },
+    ] },
     hyperdrive: [{ binding: "HYPERDRIVE", id: "2".repeat(32) }],
     d1_databases: [{ binding: "NEXT_TAG_CACHE_D1", database_id: "11111111-2222-3333-4444-555555555555" }],
     r2_buckets: [{ binding: "NEXT_INC_CACHE_R2_BUCKET", bucket_name: "synthetic-cache" }],
@@ -44,7 +47,7 @@ function exampleConfigs() {
     name: "isjobs-router",
     main: "cloudflare/router.ts",
     account_id: runtime.account_id,
-    assets: { directory: ".open-next/assets" },
+    assets: { directory: ".open-next/assets", binding: "ASSETS" },
     routes: [{ pattern: "jobs.example.test/*", zone_name: "example.test" }],
     durable_objects: { bindings: [{ name: "ISJOBS_RUNTIME", class_name: "AppRuntime", script_name: "isjobs" }] },
   };
@@ -74,6 +77,12 @@ describe("Cloudflare deployment boundaries", () => {
     ["unrelated RP ID", (runtime) => { runtime.vars.WEBAUTHN_RP_ID = "other.example.test"; }],
     ["non-HTTPS canonical URL", (runtime) => { runtime.vars.NEXT_PUBLIC_APP_URL = "http://jobs.example.test"; }],
     ["missing Hyperdrive", (runtime) => { runtime.hyperdrive = []; }],
+    ["missing revalidation queue", (runtime) => { runtime.durable_objects.bindings = runtime.durable_objects.bindings.filter((binding) => binding.name !== "NEXT_CACHE_DO_QUEUE"); }],
+    ["wrong revalidation queue class", (runtime) => { runtime.durable_objects.bindings.find((binding) => binding.name === "NEXT_CACHE_DO_QUEUE").class_name = "UnrelatedQueue"; }],
+    ["missing runtime assets binding", (runtime) => { delete runtime.assets.binding; }],
+    ["missing router assets binding", (_runtime, router) => { delete router.assets.binding; }],
+    ["wrong runtime assets binding", (runtime) => { runtime.assets.binding = "OTHER_ASSETS"; }],
+    ["wrong router assets binding", (_runtime, router) => { router.assets.binding = "OTHER_ASSETS"; }],
     ["placeholder cache database", (runtime) => { runtime.d1_databases[0].database_id = "00000000-0000-0000-0000-000000000000"; }],
     ["runtime public routes", (runtime) => { runtime.routes = [{ pattern: "jobs.example.test/*" }]; }],
     ["wrong router target", (_runtime, router) => { router.durable_objects.bindings[0].script_name = "unrelated-worker"; }],
@@ -86,7 +95,7 @@ describe("Cloudflare deployment boundaries", () => {
 
   it("allows build migrations only against a disposable loopback Postgres database", () => {
     expect(() => assertDisposableBuildDatabase("postgres://synthetic:synthetic@127.0.0.1:5432/jobs_test")).not.toThrow();
-    for (const value of ["postgres://synthetic@database.example.test/jobs_test", "postgres://synthetic@localhost/production", "https://localhost/jobs_test", undefined]) {
+    for (const value of ["postgres://synthetic@database.example.test/jobs_test", "postgres://synthetic@localhost/jobs_dev", "postgres://synthetic@localhost/production", "https://localhost/jobs_test", undefined]) {
       expect(() => assertDisposableBuildDatabase(value)).toThrow();
     }
   });
