@@ -128,9 +128,47 @@ Build and review before deploying:
 ```bash
 npm run check
 npm run build:worker -- --config wrangler.production.jsonc
-npm run deploy -- --config wrangler.production.jsonc
-npx wrangler deploy --config wrangler.router.production.jsonc
+node scripts/deploy-cloudflare.mjs
 ```
+
+The deployment script validates both private configurations, removes cached
+public records from the build database, initializes only D1 cache-tag metadata,
+uploads the remaining R2 cache entries, publishes the runtime followed by the
+router, and checks the live site. It does not run Postgres migrations or seed
+production data. It supports Wrangler login locally and an API token in CI.
+
+During the two-Worker rollout, an older router may not have an asset referenced
+by fresh HTML. Its `/_next/static/` miss reaches the application object, which
+can serve that asset from the runtime's matching Assets binding. This covers the
+rollout interval; it does not provide version affinity for already-open tabs or
+old Server Actions. Before a manual release, record both Workers' current active
+version IDs. For a compatible code-only rollback, restore the router first and
+then the runtime using those exact versions. R2, D1, and Durable Object data are
+not rolled back with code; do not roll back across incompatible object migrations.
+
+### Automatic deployment from main
+
+`.github/workflows/cloudflare-deploy.yml` runs on every push to `main`, with a
+manual dispatch restricted to the same branch. Deployments are serialized and
+an active release is never cancelled by a newer push. The job uses the
+`cloudflare-production` GitHub environment and read-only repository permissions.
+
+Configure these Actions secrets at repository or environment scope:
+
+- `CLOUDFLARE_API_TOKEN`: an Edit Cloudflare Workers token restricted to the
+  deployment account and zone, including D1 and Workers R2 Storage edit access.
+- `CLOUDFLARE_RUNTIME_CONFIG_JSON`: the complete private runtime JSON config.
+- `CLOUDFLARE_ROUTER_CONFIG_JSON`: the complete private router JSON config.
+
+Use valid JSON for the configuration secrets, without JSONC comments. Keep the
+production database credential in Hyperdrive; it is not a CI secret. The job
+runs checks, migrates only its disposable Postgres service, and builds with the
+canonical public/authentication settings. Public-data build caches are removed
+before uploading so empty or synthetic build records cannot reach production.
+The Cloudflare token is available only to the publication step. Private
+configuration files are removed when the job finishes. If publication fails,
+inspect the active versions of both Workers before retrying: the runtime may
+already have changed even if the router step failed.
 
 Deployment requires an authenticated account, configured resources, runtime
 variables/secrets, and an explicit deployment request. Keep the current host

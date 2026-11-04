@@ -1,0 +1,66 @@
+name: Deploy Cloudflare production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: cloudflare-production
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: isjobs_ci
+          POSTGRES_PASSWORD: isjobs_ci
+          POSTGRES_DB: isjobs_ci_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U isjobs_ci -d isjobs_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check code and dependency safety
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+          npm audit --audit-level=high
+          npm run db:migrations:check
+      - name: Prepare protected deployment configuration
+        env:
+          CLOUDFLARE_RUNTIME_CONFIG_JSON: ${{ secrets.CLOUDFLARE_RUNTIME_CONFIG_JSON }}
+          CLOUDFLARE_ROUTER_CONFIG_JSON: ${{ secrets.CLOUDFLARE_ROUTER_CONFIG_JSON }}
+        run: node scripts/cloudflare-ci.mjs prepare
+      - name: Build against a disposable database
+        env:
+          DATABASE_URL: postgres://isjobs_ci:isjobs_ci@127.0.0.1:5432/isjobs_ci_test
+        run: node scripts/cloudflare-ci.mjs build
+      - name: Publish both Workers and verify production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/deploy-cloudflare.mjs
+      - name: Remove private configuration
+        if: always()
+        run: rm -f wrangler.production.jsonc wrangler.router.production.jsonc

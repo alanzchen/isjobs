@@ -65,6 +65,78 @@ describe("Cloudflare application runtime", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("serves a new hashed asset when an older router forwards an asset miss", async () => {
+    const state = lifetime();
+    const application = { fetch: vi.fn() };
+    const assets = {
+      fetch: vi.fn().mockResolvedValue(new Response("new-chunk", {
+        headers: { "content-type": "application/javascript", "cache-control": "public, max-age=31536000, immutable" },
+      })),
+    };
+    const namespace = { getByName: vi.fn() };
+    const runtime = new ApplicationRuntime(state, { ISJOBS_RUNTIME: namespace, ASSETS: assets }, application);
+    namespace.getByName.mockReturnValue({ fetch: (request: Request) => runtime.fetch(request) });
+    const request = new Request("https://example.test/_next/static/chunks/new-hash.js");
+    const response = await routeToApplication(request, { ISJOBS_RUNTIME: namespace });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/javascript");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(await response.text()).toBe("new-chunk");
+    expect(assets.fetch).toHaveBeenCalledExactlyOnceWith(request);
+    expect(application.fetch).not.toHaveBeenCalled();
+    await state.settled();
+  });
+
+  it.each([["HEAD", 200], ["GET", 304]])("preserves a bodyless %s asset response (%s)", async (method, status) => {
+    const state = lifetime();
+    const asset = new Response(null, { status, headers: { etag: '"synthetic-asset"' } });
+    const env = { ISJOBS_RUNTIME: { getByName: vi.fn() }, ASSETS: { fetch: vi.fn().mockResolvedValue(asset) } };
+    const application = { fetch: vi.fn() };
+    const runtime = new ApplicationRuntime(state, env, application);
+    const response = await runtime.fetch(new Request("https://example.test/_next/static/chunks/new-hash.js", { method }));
+    expect(response).toBe(asset);
+    expect(response.body).toBeNull();
+    expect(response.headers.get("etag")).toBe('"synthetic-asset"');
+    expect(application.fetch).not.toHaveBeenCalled();
+    await state.settled();
+  });
+
+  it("cancels a missing asset response and preserves Next's normal 404 handling", async () => {
+    const state = lifetime();
+    const cancel = vi.fn();
+    const env = {
+      ISJOBS_RUNTIME: { getByName: vi.fn() },
+      ASSETS: { fetch: vi.fn().mockResolvedValue(new Response(new ReadableStream({ cancel }), { status: 404 })) },
+    };
+    const application = { fetch: vi.fn(async () => {
+      expect(cancel).toHaveBeenCalledOnce();
+      return new Response("application-not-found", { status: 404 });
+    }) };
+    const runtime = new ApplicationRuntime(state, env, application);
+    const request = new Request("https://example.test/_next/static/missing.js");
+    const response = await runtime.fetch(request);
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("application-not-found");
+    expect(application.fetch).toHaveBeenCalledOnce();
+    expect(application.fetch.mock.calls[0]).toEqual([request, env, expect.any(Object)]);
+    await state.settled();
+  });
+
+  it.each([
+    ["GET", "/api/private"],
+    ["POST", "/_next/static/chunks/new-hash.js"],
+    ["GET", "/_next/static-other/new-hash.js"],
+  ])("keeps %s %s on the application path", async (method, path) => {
+    const state = lifetime();
+    const env = { ISJOBS_RUNTIME: { getByName: vi.fn() }, ASSETS: { fetch: vi.fn() } };
+    const application = { fetch: vi.fn().mockResolvedValue(new Response("application")) };
+    const runtime = new ApplicationRuntime(state, env, application);
+    expect(await (await runtime.fetch(new Request(`https://example.test${path}`, { method }))).text()).toBe("application");
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+    expect(application.fetch).toHaveBeenCalledOnce();
+    await state.settled();
+  });
+
   it("keeps request resources until streaming and late background work both finish", async () => {
     const state = lifetime();
     const env = { ISJOBS_RUNTIME: { getByName: vi.fn() } };

@@ -4,6 +4,7 @@ type Fetcher = {
 
 export type RuntimeEnvironment = {
   ISJOBS_RUNTIME: { getByName(name: string): Fetcher };
+  ASSETS?: Fetcher;
 };
 
 export type RequestLifetime = {
@@ -64,7 +65,7 @@ export class ApplicationRuntime {
     };
 
     try {
-      const response = await this.application.fetch(request, this.env, context);
+      const response = await this.fetchResponse(request, context);
       if (!response.body) {
         finish();
         return response;
@@ -100,5 +101,21 @@ export class ApplicationRuntime {
       finish();
       throw error;
     }
+  }
+
+  private async fetchResponse(request: Request, context: ApplicationRequestContext): Promise<Response> {
+    // The runtime deploys before the router. During that gap, fresh HTML can
+    // reference a hashed asset absent from the router's older asset manifest.
+    // Its miss reaches this object, whose ASSETS binding matches the new app.
+    if (
+      this.env.ASSETS
+      && (request.method === "GET" || request.method === "HEAD")
+      && new URL(request.url).pathname.startsWith("/_next/static/")
+    ) {
+      const asset = await this.env.ASSETS.fetch(request);
+      if (asset.status !== 404) return asset;
+      await asset.body?.cancel();
+    }
+    return this.application.fetch(request, this.env, context);
   }
 }
