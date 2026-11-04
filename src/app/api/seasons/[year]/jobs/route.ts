@@ -6,7 +6,6 @@ import {
   listPublishedJobsForSeason,
   maximumPublicJobLimit,
 } from "@/lib/db/queries";
-import { publicJobsCacheTag, publicSeasonsCacheTag } from "@/lib/public-cache-tags";
 import { toPublicSeasonRecord } from "@/lib/public-records";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ year: string }> }) {
@@ -23,6 +22,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ yea
       jobs,
       count: jobs.length,
     },
-    { headers: publicCacheHeaders([publicJobsCacheTag, publicSeasonsCacheTag]) },
+    { headers: publicCacheHeaders() },
   );
 }

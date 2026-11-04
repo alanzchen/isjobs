@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { closeNodeDatabasePools } from "@/lib/db/client";
+
 import type { ApiPrincipal } from "@/lib/api-auth";
-import { getSql } from "@/lib/db/client";
 import {
   insertApiToken,
   moderateJob,
@@ -15,6 +17,9 @@ import {
   reviewJobEditSuggestion,
   submitJobEditSuggestion,
 } from "@/lib/services/job-suggestions";
+
+// Node pools need no mocked Next request scope and close at suite shutdown.
+afterAll(closeNodeDatabasePools);
 
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
 const integrationDescribe = runIntegration ? describe : describe.skip;
@@ -137,13 +142,13 @@ const seasonModerator: PublicUser = {
 };
 
 integrationDescribe("AI job edit suggestion persistence", () => {
-  let sql: ReturnType<typeof getSql>;
+  let sql: postgres.Sql;
   let suggestionPrincipal: ApiPrincipal;
   let quotaPrincipal: ApiPrincipal;
 
   beforeAll(async () => {
     assertDisposableTestDatabase();
-    sql = getSql();
+    sql = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
     await sql.begin(async (transaction) => {
       await transaction`
         insert into users (id, name, role)
@@ -491,7 +496,7 @@ integrationDescribe("AI job edit suggestion persistence", () => {
         delete from seasons
         where id in (${grantedSeasonId}, ${outsideSeasonId})
       `;
-    });
+    }).finally(() => sql.end());
   });
 
   it("persists least-privilege token provenance and makes external IDs idempotent", async () => {

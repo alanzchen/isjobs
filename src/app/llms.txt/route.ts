@@ -1,9 +1,10 @@
 import { llmsText } from "@/lib/agent-content";
+import { publicReadCacheControl } from "@/lib/api-request";
 
 export function GET(): Response {
   return new Response(llmsText, {
     headers: {
-      "cache-control": "public, s-maxage=300, stale-while-revalidate=3600",
+      "cache-control": publicReadCacheControl,
       "content-type": "text/markdown; charset=utf-8",
     },
   });

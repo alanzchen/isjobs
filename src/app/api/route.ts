@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
+import { publicReadCacheControl } from "@/lib/api-request";
 import { getAppUrl } from "@/lib/app-url";
 
 export function GET(request: Request): Response {
@@ -25,7 +26,7 @@ export function GET(request: Request): Response {
       },
       {
         headers: {
-          "cache-control": "public, s-maxage=300, stale-while-revalidate=3600",
+          "cache-control": publicReadCacheControl,
         },
       },
     ),

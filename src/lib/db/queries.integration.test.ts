@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { getSql } from "@/lib/db/client";
+import { closeNodeDatabasePools } from "@/lib/db/client";
+
 import {
   consumeWebAuthnChallenge,
   createSession,
@@ -46,6 +48,9 @@ import {
 import type { PublicUser } from "@/lib/db/types";
 import type { JobSort } from "@/lib/job-sort";
 import type { JobSubmissionResult } from "@/lib/workflows";
+
+// Node pools need no mocked Next request scope and close at suite shutdown.
+afterAll(closeNodeDatabasePools);
 
 const runIntegration = process.env.RUN_DB_INTEGRATION === "1";
 const integrationDescribe = runIntegration ? describe : describe.skip;
@@ -161,11 +166,11 @@ const admin: PublicUser = {
 };
 
 integrationDescribe("database authorization and transaction integration", () => {
-  let sql: ReturnType<typeof getSql>;
+  let sql: postgres.Sql;
 
   beforeAll(async () => {
     assertDisposableTestDatabase();
-    sql = getSql();
+    sql = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
     await sql.begin(async (transaction) => {
       await transaction`
         insert into users (id, name, role)

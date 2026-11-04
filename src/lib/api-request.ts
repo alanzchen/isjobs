@@ -3,11 +3,10 @@ import { NextResponse } from "next/server";
 import { ApiError } from "@/lib/api-errors";
 import { getAppUrl } from "@/lib/app-url";
 import { uuidSchema } from "@/lib/domain";
-import { publicJobsCacheTag } from "@/lib/public-cache-tags";
 
 const maximumJsonBytes = 128 * 1024;
 
-export const publicReadCacheControl = "public, s-maxage=300, stale-while-revalidate=3600";
+export const publicReadCacheControl = "public, max-age=0, must-revalidate";
 export const defaultPrivateListLimit = 100;
 export const maximumPrivateListLimit = 200;
 export const maximumPrivateListOffset = 10_000;
@@ -115,22 +114,19 @@ export function apiJson(data: unknown, init: ResponseInit = {}): NextResponse {
 export function publicApiJson(
   data: unknown,
   init: ResponseInit = {},
-  cacheTags: readonly string[] = [publicJobsCacheTag],
 ): NextResponse {
   const headers = new Headers(init.headers);
-  applyPublicCacheHeaders(headers, cacheTags);
+  applyPublicCacheHeaders(headers);
   return apiJson(data, { ...init, headers });
 }
 
-export function publicCacheHeaders(cacheTags: readonly string[]): Headers {
+export function publicCacheHeaders(): Headers {
   const headers = new Headers();
-  applyPublicCacheHeaders(headers, cacheTags);
+  applyPublicCacheHeaders(headers);
   return headers;
 }
 
-function applyPublicCacheHeaders(headers: Headers, cacheTags: readonly string[]): void {
+function applyPublicCacheHeaders(headers: Headers): void {
+  // Tags belong to the Next data cache; do not add an independent CDN cache.
   headers.set("cache-control", publicReadCacheControl);
-  if (cacheTags.length > 0) {
-    headers.set("vercel-cache-tag", cacheTags.join(","));
-  }
 }

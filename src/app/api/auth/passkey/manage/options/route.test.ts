@@ -4,6 +4,7 @@ import { POST } from "@/app/api/auth/passkey/manage/options/route";
 import { getCurrentUser } from "@/lib/auth";
 import { beginPasskeyManagementAuthentication } from "@/lib/passkey-auth";
 
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ ctx: {} }) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/passkey-auth", () => ({
   beginPasskeyManagementAuthentication: vi.fn(),
@@ -89,7 +90,7 @@ function request(headers: Record<string, string | undefined> = {}): Request {
     Object.entries({
       "content-type": "application/json",
       origin: "http://localhost:3000",
-      "x-forwarded-for": "203.0.113.10",
+      "cf-connecting-ip": "203.0.113.10",
       ...headers,
     }).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );

@@ -17,31 +17,33 @@
     "screenshots": "node --env-file=.env.local scripts/capture-screenshots.mjs",
     "verify:ux": "node scripts/verify-public-ux.mjs",
     "test": "vitest run",
-    "test:integration:db": "RUN_DB_INTEGRATION=1 vitest run --no-file-parallelism src/lib/db/queries.integration.test.ts src/lib/db/rls.integration.test.ts",
+    "test:integration:db": "RUN_DB_INTEGRATION=1 vitest run --no-file-parallelism src/lib/db/queries.integration.test.ts src/lib/db/rls.integration.test.ts src/lib/db/job-suggestions.integration.test.ts",
     "test:passkey:browser": "node scripts/passkey-smoke.mjs",
     "test:watch": "vitest",
     "history:snapshot": "node scripts/snapshot-airtable-history.mjs",
     "history:import": "node scripts/import-airtable-history.mjs",
     "carnegie:prepare": "node scripts/prepare-carnegie-2025.mjs",
     "typecheck": "tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm audit --audit-level=high"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm audit --audit-level=high",
+    "build:worker": "opennextjs-cloudflare build",
+    "preview": "opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare deploy",
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
     "@dnd-kit/dom": "^0.4.0",
     "@dnd-kit/react": "^0.4.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "@opennextjs/cloudflare": "^1.20.15",
     "@radix-ui/react-dialog": "^1.1.19",
     "@radix-ui/react-label": "^2.1.8",
     "@radix-ui/react-slot": "^1.2.4",
     "@simplewebauthn/browser": "^13.3.0",
     "@simplewebauthn/server": "^13.3.2",
-    "@vercel/analytics": "^2.0.1",
-    "@vercel/functions": "3.7.5",
-    "@vercel/speed-insights": "^2.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.554.0",
-    "next": "16.2.11",
+    "next": "16.4.4",
     "next-themes": "^0.4.6",
     "postgres": "^3.4.7",
     "react": "^19.2.1",
@@ -57,16 +59,18 @@
     "@types/react-dom": "^19.2.3",
     "autoprefixer": "^10.4.22",
     "eslint": "^9.39.1",
-    "eslint-config-next": "16.2.11",
+    "eslint-config-next": "16.4.4",
     "jsdom": "^27.2.0",
     "playwright-core": "^1.59.1",
     "postcss": "^8.5.13",
     "read-excel-file": "9.3.10",
     "tailwindcss": "^3.4.18",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.14"
+    "vitest": "^4.0.14",
+    "wrangler": "^4.156.2"
   },
   "overrides": {
-    "postcss": "^8.5.13"
+    "postcss": "^8.5.13",
+    "glob": "^14.0.3"
   }
 }

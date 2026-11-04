@@ -8,6 +8,7 @@ describe("GET /llms.txt", () => {
     const body = await response.text();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
     expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(body).toMatch(/^# IS Jobs\n\n> /);
     expect(body).toContain("## When to use IS Jobs");

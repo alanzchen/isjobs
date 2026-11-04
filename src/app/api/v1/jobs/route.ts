@@ -6,7 +6,6 @@ import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors
 import { apiJson, publicApiJson, readJsonBody } from "@/lib/api-request";
 import { publicJobCacheTags } from "@/lib/public-cache-tags";
 import { listApiJobs, submitJobForActor } from "@/lib/services/jobs";
-import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
 export async function GET(request: Request) {
   const originFailure = validateApiOrigin(request);
@@ -49,7 +48,7 @@ export async function POST(request: Request) {
     for (const cacheTag of cacheTags) {
       revalidateTag(cacheTag, { expire: 0 });
     }
-    await Promise.all(cacheTags.map((cacheTag) => invalidateVercelCdnTag(cacheTag)));
+
     return withApiCors(request, apiJson({ job }, { status: 201 }));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));

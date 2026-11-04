@@ -11,7 +11,10 @@ public academic jobs database, private application tracking, moderation,
 passkey and password authentication, REST/OpenAPI endpoints, OAuth, and an MCP
 server.
 
-Production uses Vercel for the application and Supabase for Postgres. Coolify is
+The application targets Cloudflare Workers through OpenNext and uses Supabase
+Postgres. See `docs/cloudflare-deployment.md`; keep deployment IDs and credentials
+in ignored local configuration. The previous Vercel host remains the rollback
+destination until cutover is verified. Coolify is
 retired from this project: do not add Coolify configuration, Traefik-specific
 assumptions, or Coolify deployment instructions. Infrastructure changes are
 maintainer-managed unless a task explicitly includes them.

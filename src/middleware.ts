@@ -5,7 +5,6 @@ import { appendVary, preferredPageType } from "@/lib/content-negotiation";
 const ignoredPrefixes = [
   "/.well-known/",
   "/_next/",
-  "/_vercel/",
   "/admin",
   "/api",
   "/dashboard",
@@ -23,7 +22,7 @@ const ignoredPaths = new Set([
   "/sitemap.xml",
 ]);
 
-export function proxy(request: NextRequest): NextResponse | Response {
+export function middleware(request: NextRequest): NextResponse | Response {
   // Representation negotiation only applies when retrieving a page. Next.js
   // Server Actions POST to the current page with `Accept: text/x-component`;
   // negotiating those requests as HTML/Markdown would reject the action before

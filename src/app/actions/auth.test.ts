@@ -16,6 +16,7 @@ import {
   resetPasswordCredentialForAccount,
 } from "@/lib/password-auth";
 
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ ctx: {} }) }));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn(), signOut: vi.fn() }));
@@ -55,7 +56,7 @@ describe("username and password auth actions", () => {
     vi.clearAllMocks();
     vi.mocked(headers).mockResolvedValue({
       get: vi.fn((name: string) =>
-        name === "x-forwarded-for" ? "203.0.113.10" : null,
+        name === "cf-connecting-ip" ? "203.0.113.10" : null,
       ),
     } as never);
     vi.mocked(registerPasswordAccount).mockResolvedValue({} as never);

@@ -86,7 +86,7 @@ export const privacyPageContent: InformationPageContent = {
       title: "Operation, vendors, and administrative access",
       paragraphs: [
         "IS Jobs is currently owned and operated solely by Zenan Chen. Community season maintainers and moderators can manage authorized public job records, but the application does not give them access to account information or private trackers. As the database administrator, the owner remains technically capable of accessing stored database contents even though there is no administrative interface for casually browsing an individual tracker.",
-        "The service relies on Supabase for its database, Vercel for application hosting and performance analytics, GitHub for public source code and development infrastructure, and open-source software packages. Those systems may process technical request information needed to operate, secure, and measure the service.",
+        "The service relies on Supabase for its database, Cloudflare for application hosting and operational diagnostics, GitHub for public source code and development infrastructure, and open-source software packages. Those systems may process technical request information needed to operate, secure, and measure the service.",
       ],
     },
     {

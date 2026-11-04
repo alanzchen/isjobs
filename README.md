@@ -31,7 +31,11 @@ The available settings are documented in [`.env.example`](.env.example); set loc
 authentication, submissions, moderation, and application tracking require a migrated Postgres
 database.
 
-Production requires a reachable `DATABASE_URL`, an HTTPS `NEXT_PUBLIC_APP_URL`, and the WebAuthn
+The application targets Cloudflare Workers through OpenNext with Supabase Postgres. See
+[Cloudflare deployment](docs/cloudflare-deployment.md) for build, cache, Hyperdrive,
+authentication, and cutover instructions.
+
+Production requires a Hyperdrive binding or `DATABASE_URL`, an HTTPS `NEXT_PUBLIC_APP_URL`, and the WebAuthn
 settings listed in `.env.example`. Keep `WEBAUTHN_RP_ID` stable because existing passkeys are bound
 to it.
 
@@ -40,6 +44,9 @@ to it.
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start the development server |
+| `npm run build:worker` | Build Next.js and the OpenNext Cloudflare Worker |
+| `npm run preview` | Preview the built Worker locally with Wrangler |
+| `npm run deploy` | Deploy the built Worker using the selected Wrangler configuration |
 | `npm run check` | Run linting, type checks, tests, the production build, and a high-severity dependency audit |
 | `npm run db:migrate` | Apply pending database migrations |
 | `npm run db:migrations:check` | Validate the migration manifest without connecting to Postgres |

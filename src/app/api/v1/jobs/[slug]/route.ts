@@ -4,13 +4,12 @@ import { apiErrorResponse } from "@/lib/api-errors";
 import { assertApiScope, authenticateApiRequest } from "@/lib/api-auth";
 import { apiCorsPreflight, validateApiOrigin, withApiCors } from "@/lib/api-cors";
 import { apiJson, publicApiJson, readJsonBody } from "@/lib/api-request";
-import { publicJobCacheTag, publicJobCacheTags } from "@/lib/public-cache-tags";
+import { publicJobCacheTags } from "@/lib/public-cache-tags";
 import {
   getApiJobBySlug,
   unpublishJobForActor,
   updateJobForActor,
 } from "@/lib/services/jobs";
-import { invalidateVercelCdnTag } from "@/lib/vercel-cache";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
@@ -20,7 +19,7 @@ export async function GET(request: Request, context: RouteContext) {
   try {
     const { slug } = await context.params;
     const job = await getApiJobBySlug(slug);
-    return withApiCors(request, publicApiJson({ job }, {}, [publicJobCacheTag(slug)]));
+    return withApiCors(request, publicApiJson({ job }));
   } catch (error) {
     return withApiCors(request, apiErrorResponse(error));
   }
@@ -72,5 +71,4 @@ async function invalidatePublicJobCacheTags(slugs: readonly string[]): Promise<v
   for (const cacheTag of cacheTags) {
     revalidateTag(cacheTag, { expire: 0 });
   }
-  await Promise.all(cacheTags.map((cacheTag) => invalidateVercelCdnTag(cacheTag)));
 }
