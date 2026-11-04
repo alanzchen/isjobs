@@ -1,6 +1,9 @@
+import type { ApplicationStatusChangeResult } from "@/lib/domain";
+
 export type ApplicationStatusActionState = {
   status: "idle" | "error" | "success";
   message: string;
+  result?: ApplicationStatusChangeResult;
 };
 
 export const initialApplicationStatusActionState: ApplicationStatusActionState = {

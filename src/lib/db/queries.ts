@@ -7,6 +7,7 @@ import {
   correctApplicationStatus,
   detectDuplicateJob,
   trackerTitlePreferences,
+  type ApplicationStatusChangeResult,
   type ApiScope,
   type ApplicationStatus,
   type JobEditInput,
@@ -4021,8 +4022,8 @@ export async function updateApplicationStatus({
   userId: string;
   requestedStatus: ApplicationStatus;
   note: string;
-}): Promise<void> {
-  await changeApplicationStatus({
+}): Promise<ApplicationStatusChangeResult> {
+  return changeApplicationStatus({
     applicationId,
     userId,
     requestedStatus,
@@ -4063,9 +4064,9 @@ async function changeApplicationStatus({
   requestedStatus: ApplicationStatus;
   note: string;
   auditAction: string;
-}): Promise<void> {
+}): Promise<ApplicationStatusChangeResult> {
   const sql = getSql();
-  await sql.begin(async (transaction) => {
+  return sql.begin(async (transaction) => {
     const applicationRows = await transaction`
       select applications.*, seasons.slug as season_slug
       from applications
@@ -4081,7 +4082,13 @@ async function changeApplicationStatus({
     const application = mapApplication(applicationRows[0]);
     const status = correctApplicationStatus(application.status, requestedStatus);
     if (status === application.status && !note.trim()) {
-      return;
+      return {
+        changed: false,
+        previousStatus: application.status,
+        status,
+        noteRecorded: false,
+        notesReplaced: false,
+      };
     }
 
     const updatedRows = await transaction`
@@ -4107,6 +4114,14 @@ async function changeApplicationStatus({
       from: application.status,
       to: status,
     });
+    const noteRecorded = Boolean(note.trim());
+    return {
+      changed: true,
+      previousStatus: application.status,
+      status,
+      noteRecorded,
+      notesReplaced: noteRecorded,
+    };
   });
 }
 

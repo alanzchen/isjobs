@@ -1950,6 +1950,27 @@ describe("db queries", () => {
     expect(db.calls[3].query).toContain("insert into audit_log");
   });
 
+  it("reports an application status no-op from the locked database row", async () => {
+    db.rowQueue = [[makeApplicationRow({ status: "saved" })]];
+    const { updateApplicationStatus } = await import("@/lib/db/queries");
+
+    await expect(updateApplicationStatus({
+      applicationId: "app_1",
+      userId: "user_1",
+      requestedStatus: "saved",
+      note: "",
+    })).resolves.toEqual({
+      changed: false,
+      previousStatus: "saved",
+      status: "saved",
+      noteRecorded: false,
+      notesReplaced: false,
+    });
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0].query).toContain("for update of applications");
+  });
+
   it("writes no history after a concurrent application status change", async () => {
     db.rowQueue = [[makeApplicationRow({ status: "applied" })], []];
     const { moveApplicationStatus } = await import("@/lib/db/queries");

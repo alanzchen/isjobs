@@ -312,7 +312,14 @@ describe("updateApplicationStatusAction", () => {
   });
 
   it("returns success and revalidates the application", async () => {
-    vi.mocked(updateApplicationStatus).mockResolvedValue();
+    const updateResult = {
+      changed: true,
+      previousStatus: "applied" as const,
+      status: "interview" as const,
+      noteRecorded: true,
+      notesReplaced: true,
+    };
+    vi.mocked(updateApplicationStatus).mockResolvedValue(updateResult);
     const applicationId = "550e8400-e29b-41d4-a716-446655440000";
 
     const result = await updateApplicationStatusAction(
@@ -320,8 +327,40 @@ describe("updateApplicationStatusAction", () => {
       makeStatusFormData({ applicationId, status: "interview", note: "Prepared notes" }),
     );
 
-    expect(result).toEqual({ status: "success", message: "Application updated." });
+    expect(result).toEqual({
+      status: "success",
+      message: "Application updated.",
+      result: updateResult,
+    });
     expect(revalidatePath).toHaveBeenCalledWith(`/dashboard/tracker/${applicationId}`);
+  });
+
+  it("returns an authoritative no-op result after checking the current session", async () => {
+    const updateResult = {
+      changed: false,
+      previousStatus: "saved" as const,
+      status: "saved" as const,
+      noteRecorded: false,
+      notesReplaced: false,
+    };
+    vi.mocked(updateApplicationStatus).mockResolvedValue(updateResult);
+
+    const result = await updateApplicationStatusAction(
+      initialState,
+      makeStatusFormData({
+        applicationId: "550e8400-e29b-41d4-a716-446655440000",
+        status: "saved",
+        note: "",
+      }),
+    );
+
+    expect(requireUser).toHaveBeenCalledOnce();
+    expect(result).toEqual({
+      status: "success",
+      message: "The application already has this status.",
+      result: updateResult,
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
 

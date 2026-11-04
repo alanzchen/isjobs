@@ -32,6 +32,9 @@ vi.mock("@/components/collection-pagination", () => ({
     return <div data-testid="timeline-pagination" />;
   },
 }));
+vi.mock("@/components/tracker-application-site-tools", () => ({
+  TrackerApplicationSiteTools: () => null,
+}));
 
 const application: ApplicationRecord = {
   id: "app_1",

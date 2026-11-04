@@ -29,7 +29,7 @@ const siteOrigin = "https://isjobs.xyz";
 
 export const llmsText = `# IS Jobs
 
-> IS Jobs is a community-maintained database of academic Information Systems openings, with a public REST API, an OpenAPI 3.1 contract, an authenticated MCP server, and optional private application tracking.
+> IS Jobs is a community-maintained database of academic Information Systems openings, with a public REST API, an OpenAPI 3.1 contract, an authenticated MCP server, page-bound WebMCP site tools, and optional private application tracking.
 
 Use IS Jobs when an agent needs to find current or historical academic Information Systems jobs, compare structured public listings, follow an employer's original posting, submit a missing opening, propose an evidence-backed correction for human review, or manage a user's private tracker with explicit authorization. Public job reads require no account. Prefer the versioned REST API for deterministic HTTP access and MCP for interactive assistants that need scoped tools. Employer postings remain authoritative.
 
@@ -38,6 +38,7 @@ Use IS Jobs when an agent needs to find current or historical academic Informati
 - [Search published Information Systems jobs](${siteOrigin}/api/v1/jobs): Use for structured, unauthenticated job discovery with query, season, type, region, Carnegie research designation, limit, and offset filters.
 - [Read the IS Jobs OpenAPI contract](${siteOrigin}/openapi.json): Use to generate clients or inspect exact request, response, authentication, and error schemas.
 - [Connect to the IS Jobs MCP server](${siteOrigin}/mcp): Use when an AI assistant needs described tools, OAuth consent, evidence-backed corrections, submissions, or an authorized private tracker.
+- [Open the current IS Jobs season](${siteOrigin}/jobs): In a compatible browser, use page-bound WebMCP tools to read or filter the visible results and, with a signed-in session, save a visible job to the private tracker.
 - [Read the IS Jobs developer guide](${siteOrigin}/developers): Use for interface selection, self-service authentication, error recovery, and version lifecycle guidance.
 
 ## Public site
@@ -117,7 +118,7 @@ Use the [developer guide](${siteOrigin}/developers), [OpenAPI contract](${siteOr
 Read [privacy information](${siteOrigin}/privacy), [project ownership and purpose](${siteOrigin}/about), and [contact routes](${siteOrigin}/contact) before storing sensitive information or reporting an issue.
 `;
 
-export const developersMarkdown = `# IS Jobs API, MCP & developer guide
+export const developersMarkdown = `# IS Jobs API, MCP, WebMCP & developer guide
 
 > Machine interfaces and integration guidance for the IS Jobs academic Information Systems jobs database.
 
@@ -127,6 +128,7 @@ export const developersMarkdown = `# IS Jobs API, MCP & developer guide
 - [Public jobs endpoint](${siteOrigin}/api/v1/jobs): Search published jobs without authentication.
 - [OpenAPI 3.1 contract](${siteOrigin}/openapi.json): Exact REST operations, schemas, OAuth scopes, and errors.
 - [MCP server](${siteOrigin}/mcp): Streamable HTTP tools with OAuth authorization.
+- [WebMCP site tools](${siteOrigin}/developers#site-tools): Contextual tools registered by open season and signed-in tracker-detail pages.
 
 ## Authentication
 
