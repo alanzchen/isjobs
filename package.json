@@ -17,7 +17,7 @@
     "screenshots": "node --env-file=.env.local scripts/capture-screenshots.mjs",
     "verify:ux": "node scripts/verify-public-ux.mjs",
     "test": "vitest run",
-    "test:integration:db": "RUN_DB_INTEGRATION=1 vitest run --no-file-parallelism src/lib/db/queries.integration.test.ts src/lib/db/rls.integration.test.ts src/lib/db/job-suggestions.integration.test.ts",
+    "test:integration:db": "RUN_DB_INTEGRATION=1 vitest run --no-file-parallelism src/lib/db/queries.integration.test.ts src/lib/db/rls.integration.test.ts src/lib/db/job-suggestions.integration.test.ts src/lib/db/tracker-intent.integration.test.ts",
     "test:passkey:browser": "node scripts/passkey-smoke.mjs",
     "test:watch": "vitest",
     "history:snapshot": "node scripts/snapshot-airtable-history.mjs",

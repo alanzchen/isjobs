@@ -37,6 +37,8 @@ export type TrackPublicJobFromListingResult = {
 const applicationStatusUpdateSchema = z.object({
   applicationId: uuidSchema,
   status: z.enum(applicationStatuses),
+  observedStatus: z.enum(applicationStatuses),
+  expectedUpdatedAt: z.string().datetime({ offset: true }),
   note: z.string().trim().max(5000),
 });
 
@@ -66,6 +68,8 @@ export async function updateApplicationStatusAction(
   const parsed = applicationStatusUpdateSchema.safeParse({
     applicationId: String(formData.get("applicationId") ?? ""),
     status: String(formData.get("status") ?? ""),
+    observedStatus: String(formData.get("observedStatus") ?? ""),
+    expectedUpdatedAt: String(formData.get("expectedUpdatedAt") ?? ""),
     note: String(formData.get("note") ?? ""),
   });
   if (!parsed.success) {
@@ -80,7 +84,10 @@ export async function updateApplicationStatusAction(
     await updateApplicationStatus({
       applicationId: parsed.data.applicationId,
       userId: user.id,
-      requestedStatus: parsed.data.status,
+      ...(parsed.data.status !== parsed.data.observedStatus
+        ? { requestedStatus: parsed.data.status }
+        : {}),
+      expectedUpdatedAt: parsed.data.expectedUpdatedAt,
       note: parsed.data.note,
     });
   } catch (error) {
