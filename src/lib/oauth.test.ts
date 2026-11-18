@@ -32,6 +32,8 @@ import {
   approveAuthorizationRequest,
   exchangeOAuthToken,
   OAuthError,
+  readOAuthFormRequest,
+  readOAuthJsonRequest,
   registerOAuthClient,
   validateAuthorizationRequest,
 } from "@/lib/oauth";
@@ -169,6 +171,131 @@ describe("OAuth authorization server", () => {
     ).resolves.toMatchObject({ clientName: "Loopback client" });
   });
 });
+
+describe.each([
+  ["form", "application/x-www-form-urlencoded", readOAuthFormRequest],
+  ["JSON", "application/json", readOAuthJsonRequest],
+] as const)("OAuth %s request body", (_name, contentType, readBody) => {
+  it.each([
+    ["missing", undefined],
+    ["understated", "1"],
+  ])("cancels an oversized chunked body with %s Content-Length", async (_label, contentLength) => {
+    const source = oauthStreamRequest(
+      contentType,
+      Array.from({ length: 8 }, () => new Uint8Array(32 * 1024).fill(32)),
+      typeof contentLength === "string" ? { "content-length": contentLength } : {},
+    );
+
+    await expect(readBody(source.request)).rejects.toMatchObject({
+      name: "OAuthError",
+      code: "invalid_request",
+      status: 413,
+    });
+    expect(source.cancel).toHaveBeenCalledOnce();
+    expect(source.chunksRead()).toBe(3);
+  });
+});
+
+describe("OAuth request body parsing", () => {
+  it("decodes a JSON value whose UTF-8 bytes span streamed chunks", async () => {
+    const source = utf8OAuthRequest("application/json", '{"client_name":"Example🙂界"}');
+
+    await expect(readOAuthJsonRequest(source.request)).resolves.toEqual({ client_name: "Example🙂界" });
+    expect(source.cancel).not.toHaveBeenCalled();
+  });
+
+  it("decodes a form value whose UTF-8 bytes span streamed chunks", async () => {
+    const source = utf8OAuthRequest("application/x-www-form-urlencoded", "client_name=Example🙂界");
+
+    const form = await readOAuthFormRequest(source.request);
+    expect(form.get("client_name")).toBe("Example🙂界");
+    expect(source.cancel).not.toHaveBeenCalled();
+  });
+
+  it("preserves the invalid_client_metadata response for malformed JSON", async () => {
+    const request = new Request("https://example.test/oauth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{",
+    });
+
+    await expect(readOAuthJsonRequest(request)).rejects.toMatchObject({
+      name: "OAuthError",
+      code: "invalid_client_metadata",
+      status: 400,
+      message: "The request body must contain valid JSON.",
+    });
+  });
+
+  it("preserves the JSON error contract when its request stream fails", async () => {
+    const failure = new Error("synthetic read failure");
+
+    await expect(readOAuthJsonRequest(failingOAuthRequest("application/json", failure))).rejects.toMatchObject({
+      name: "OAuthError",
+      code: "invalid_client_metadata",
+      status: 400,
+    });
+  });
+
+  it("propagates the original form request stream failure", async () => {
+    const failure = new Error("synthetic read failure");
+
+    await expect(readOAuthFormRequest(failingOAuthRequest("application/x-www-form-urlencoded", failure)))
+      .rejects.toBe(failure);
+  });
+});
+
+function oauthStreamRequest(
+  contentType: string,
+  chunks: Uint8Array[],
+  headers: Record<string, string> = {},
+) {
+  let chunksRead = 0;
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const chunk = chunks[chunksRead];
+      if (chunk) {
+        chunksRead += 1;
+        controller.enqueue(chunk);
+      } else {
+        controller.close();
+      }
+    },
+    cancel,
+  }, { highWaterMark: 0 });
+  return {
+    request: new Request("https://example.test/oauth/body", {
+      method: "POST",
+      headers: { "content-type": contentType, ...headers },
+      body,
+      duplex: "half",
+    } as RequestInit),
+    chunksRead: () => chunksRead,
+    cancel,
+  };
+}
+
+function utf8OAuthRequest(contentType: string, text: string) {
+  const bytes = new TextEncoder().encode(text);
+  const emojiStart = bytes.indexOf(0xf0);
+  return oauthStreamRequest(contentType, [
+    bytes.slice(0, emojiStart + 1),
+    bytes.slice(emojiStart + 1, emojiStart + 3),
+    bytes.slice(emojiStart + 3),
+  ]);
+}
+
+function failingOAuthRequest(contentType: string, failure: Error): Request {
+  return new Request("https://example.test/oauth/body", {
+    method: "POST",
+    headers: { "content-type": contentType },
+    body: new ReadableStream<Uint8Array>({
+      pull(controller) { controller.error(failure); },
+    }, { highWaterMark: 0 }),
+    duplex: "half",
+  } as RequestInit);
+}
 
 function authorizationInput(): Record<string, string> {
   return {
