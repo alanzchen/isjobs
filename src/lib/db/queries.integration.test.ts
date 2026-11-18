@@ -37,6 +37,9 @@ import {
   moderateJob,
   moveApplicationStatus,
   rotateOAuthRefreshToken,
+  revokeApiToken,
+  revokeApiTokenByHash,
+  revokeOAuthRefreshTokenByHash,
   replacePasswordCredentialForUser,
   revokePasskeyCredentialForUser,
   setUserSuspensionByAdmin,
@@ -1726,7 +1729,166 @@ integrationDescribe("database authorization and transaction integration", () => 
     expect(family).toMatchObject({ active_refresh_tokens: 0, refresh_tokens: 2 });
     expect(access.active_access_tokens).toBe(0);
   });
+
+  for (const revokeKind of ["owner", "access", "refresh", "replay"] as const) {
+    for (const firstOperation of ["rotation", "revocation"] as const) {
+      it(`serializes concurrent OAuth ${revokeKind} revocation with ${firstOperation} first`, async () => {
+        const caseId = randomUUID().replaceAll("-", "");
+        const clientId = `isj_client_${caseId}`;
+        const familyId = randomUUID();
+        const hash = (kind: string, generation: number) => digest(`${caseId}:${kind}:${generation}`);
+        const futureHour = new Date(Date.now() + 60 * 60 * 1000);
+        const futureMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        const rotationInput = (generation: number) => ({
+          currentTokenHash: hash("refresh", generation),
+          clientId,
+          accessTokenHash: hash("access", generation + 1),
+          accessTokenPrefix: "isj_oauth_review",
+          accessExpiresAt: futureHour,
+          refreshTokenHash: hash("refresh", generation + 1),
+          refreshExpiresAt: futureMonth,
+        });
+        await insertOAuthClient({
+          clientId,
+          clientName: "Concurrent OAuth integration client",
+          redirectUris: ["https://client.example.test/callback"],
+        });
+        await insertOAuthAuthorizationCode({
+          codeHash: hash("code", 0),
+          clientId,
+          userId: actorId,
+          redirectUri: "https://client.example.test/callback",
+          codeChallenge: "c".repeat(43),
+          scopes: ["tracker:read"],
+          resource: "https://isjobs.example.test/mcp",
+          expiresAt: futureHour,
+        });
+        await exchangeOAuthAuthorizationCode({
+          codeHash: hash("code", 0),
+          clientId,
+          clientName: "Concurrent OAuth integration client",
+          redirectUri: "https://client.example.test/callback",
+          codeChallenge: "c".repeat(43),
+          accessTokenHash: hash("access", 0),
+          accessTokenPrefix: "isj_oauth_review",
+          accessExpiresAt: futureHour,
+          refreshTokenHash: hash("refresh", 0),
+          refreshFamilyId: familyId,
+          refreshExpiresAt: futureMonth,
+        });
+        await rotateOAuthRefreshToken(rotationInput(0));
+        const [firstAccess] = await sql`select id from api_tokens where token_hash = ${hash("access", 0)}`;
+        const revoke = () => {
+          switch (revokeKind) {
+            case "owner": return revokeApiToken(String(firstAccess.id), actorId);
+            case "access": return revokeApiTokenByHash(hash("access", 0), clientId);
+            case "refresh": return revokeOAuthRefreshTokenByHash(hash("refresh", 0), clientId);
+            case "replay": return rotateOAuthRefreshToken(rotationInput(0));
+          }
+        };
+
+        // A test-only trigger pauses the first real mutation inside its
+        // transaction. Observe actual lock waits before allowing it to finish;
+        // no sleeps or application hooks determine the interleaving.
+        const triggerName = `oauth_pause_${caseId}`;
+        const advisoryKey = Number.parseInt(caseId.slice(0, 12), 16);
+        const table = firstOperation === "rotation" ? "api_tokens" : "oauth_refresh_tokens";
+        const operation = firstOperation === "rotation" ? "insert" : "update";
+        const pausedHash = firstOperation === "rotation" ? hash("access", 2) : hash("refresh", 0);
+        await sql.unsafe(`
+          create function ${triggerName}() returns trigger language plpgsql as $test$
+          begin
+            perform pg_advisory_xact_lock(${advisoryKey}::bigint);
+            return new;
+          end
+          $test$;
+          create trigger ${triggerName} before ${operation} on ${table}
+          for each row when (new.token_hash = '${pausedHash}')
+          execute function ${triggerName}();
+        `);
+        const barrier = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
+        const locked = deferred<number>();
+        const released = deferred<void>();
+        let first: Promise<unknown> | undefined;
+        let second: Promise<unknown> | undefined;
+        const holding = barrier.begin(async (transaction) => {
+          await transaction`select pg_advisory_xact_lock(${advisoryKey}::bigint)`;
+          const [backend] = await transaction`select pg_backend_pid() as pid`;
+          locked.resolve(Number(backend.pid));
+          await released.promise;
+        });
+        try {
+          const barrierPid = await locked.promise;
+          first = firstOperation === "rotation" ? rotateOAuthRefreshToken(rotationInput(1)) : revoke();
+          void first.catch(() => undefined);
+          const firstPid = await waitForBlockedBackend(sql, barrierPid);
+          // Node's normal max-one pool serializes callers before they reach
+          // Postgres. A distinct application_name selects a separate real pool
+          // to model concurrent Worker requests, whose pools are request-local.
+          const originalUrl = process.env.DATABASE_URL!;
+          const concurrentUrl = new URL(originalUrl);
+          concurrentUrl.searchParams.set("application_name", `oauth_concurrent_${caseId}`);
+          process.env.DATABASE_URL = concurrentUrl.toString();
+          try {
+            second = firstOperation === "rotation" ? revoke() : rotateOAuthRefreshToken(rotationInput(1));
+          } finally {
+            process.env.DATABASE_URL = originalUrl;
+          }
+          void second.catch(() => undefined);
+          await waitForBlockedBackend(sql, firstPid);
+          released.resolve();
+          await holding;
+          const results = await Promise.all([first, second]);
+          expect(results[firstOperation === "rotation" ? 1 : 0]).toBe(
+            revokeKind === "replay" ? undefined : true,
+          );
+          if (firstOperation === "revocation") {
+            expect(results[1]).toBeUndefined();
+          }
+
+          // A successor issued by the overlapping rotation must not survive
+          // revocation or restore access after the operation reports success.
+          await expect(rotateOAuthRefreshToken(rotationInput(2))).resolves.toBeUndefined();
+          const [counts] = await sql`
+            select
+              (select count(*)::integer from oauth_refresh_tokens
+               where family_id = ${familyId} and revoked_at is null) as refresh,
+              (select count(*)::integer from api_tokens
+               where oauth_refresh_family_id = ${familyId} and revoked_at is null) as access
+          `;
+          expect(counts).toMatchObject({ refresh: 0, access: 0 });
+        } finally {
+          released.resolve();
+          await Promise.allSettled([holding, first, second]);
+          await barrier.end();
+          await sql.unsafe(`drop trigger ${triggerName} on ${table}; drop function ${triggerName}();`);
+          await sql`delete from oauth_clients where client_id = ${clientId}`;
+        }
+      });
+    }
+  }
 });
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((complete) => { resolve = complete; });
+  return { promise, resolve };
+}
+
+async function waitForBlockedBackend(sql: postgres.Sql, blockerPid: number): Promise<number> {
+  let blockedPid = 0;
+  await expect.poll(async () => {
+    const [backend] = await sql`
+      select pid
+      from pg_stat_activity
+      where datname = current_database()
+        and ${blockerPid}::integer = any(pg_blocking_pids(pid))
+    `;
+    blockedPid = Number(backend?.pid ?? 0);
+    return blockedPid;
+  }, { timeout: 3000, interval: 10 }).toBeGreaterThan(0);
+  return blockedPid;
+}
 
 function makeJobSubmission(overrides: Partial<JobSubmissionResult>): JobSubmissionResult {
   return {
