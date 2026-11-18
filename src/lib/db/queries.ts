@@ -3911,7 +3911,7 @@ export async function updateApplicationForUser({
             when ${patch.notes !== undefined} then ${patch.notes ?? ""}
             else notes
           end,
-          updated_at = now()
+          updated_at = ${nextApplicationUpdatedAtSql(transaction)}
         where id = ${applicationId}
           and user_id = ${userId}
         returning *
@@ -4103,7 +4103,10 @@ async function changeApplicationStatus({
 
     const updatedRows = await transaction`
       update applications
-      set status = ${status}, notes = coalesce(nullif(${note}, ''), notes), updated_at = now()
+      set
+        status = ${status},
+        notes = coalesce(nullif(${note}, ''), notes),
+        updated_at = ${nextApplicationUpdatedAtSql(transaction)}
       where id = ${applicationId}
         and user_id = ${userId}
         and status = ${application.status}
@@ -4131,6 +4134,13 @@ async function changeApplicationStatus({
       status === application.status ? {} : { from: application.status, to: status },
     );
   });
+}
+
+function nextApplicationUpdatedAtSql(sql: SqlExecutor) {
+  // updatedAt crosses the JS/JSON boundary at millisecond precision. Every
+  // serialized application edit must advance that visible version, even if
+  // two writes share a transaction timestamp or the clock moves backwards.
+  return sql`greatest(now(), applications.updated_at + interval '1 millisecond')`;
 }
 
 export async function addApplicationEvent(

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeNodeDatabasePools } from "@/lib/db/client";
 import {
   moveApplicationStatus,
+  updateApplicationForUser,
   updateApplicationStatus,
 } from "@/lib/db/queries";
 
@@ -18,6 +19,7 @@ integrationDescribe("tracker update intent", () => {
   const applicationIds: string[] = [];
 
   beforeAll(async () => {
+    assertDisposableTestDatabase();
     sql = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
     await sql`insert into users (id, name) values (${userId}, 'Synthetic tracker update user')`;
     // Reuse an existing migrated season, or create a synthetic one when the
@@ -32,6 +34,7 @@ integrationDescribe("tracker update intent", () => {
   });
 
   afterAll(async () => {
+    if (!sql) return;
     await sql`delete from audit_log where entity_id = any(${applicationIds}::uuid[])`;
     await sql`delete from users where id = ${userId}`;
     await sql`delete from seasons where id = ${seasonId}`;
@@ -159,6 +162,91 @@ integrationDescribe("tracker update intent", () => {
     expect(events.count).toBe(1);
   });
 
+  it("rejects a stale correction when the preceding move shares its visible millisecond", async () => {
+    const application = await createApplication();
+    const observer = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
+    let move: Promise<void> | undefined;
+    let observedVersion = "";
+    try {
+      await sql.begin(async (transaction) => {
+        await transaction`select id from applications where id = ${application.id} for update`;
+        move = moveApplicationStatus({ applicationId: application.id, userId, requestedStatus: "offer" });
+        // The blocked move's now() is fixed at transaction start. Set the
+        // observed row to exactly that millisecond before releasing its lock:
+        // plain updated_at=now() would preserve the stale form's JSON token.
+        let transactionStartedAt: Date | undefined;
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          const [blocked] = await observer`
+            select xact_start from pg_stat_activity
+            where datname = current_database()
+              and wait_event_type = 'Lock'
+              and query like '%for update of applications%'
+          `;
+          if (blocked) {
+            transactionStartedAt = blocked.xact_start;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        if (!transactionStartedAt) throw new Error("Tracker move never reached its row lock");
+        observedVersion = transactionStartedAt.toISOString();
+        await transaction`
+          update applications set updated_at = ${observedVersion}::timestamptz
+          where id = ${application.id}
+        `;
+      });
+      await move;
+
+      await expect(updateApplicationStatus({
+        applicationId: application.id,
+        userId,
+        expectedUpdatedAt: observedVersion,
+        requestedStatus: "applied",
+        note: "The same-millisecond stale correction must fail",
+      })).rejects.toThrow("Application changed before this update completed");
+      const [current] = await sql`select status from applications where id = ${application.id}`;
+      expect(current.status).toBe("offer");
+    } finally {
+      await move;
+      await observer.end();
+    }
+  });
+
+  it("advances the visible version across rapid REST, board, and note edits", async () => {
+    const application = await createApplication();
+    // A future, sub-millisecond database timestamp deterministically models
+    // multiple writes whose wall-clock times cannot advance the visible token.
+    await sql`
+      update applications set updated_at = '2099-01-01T00:00:00.000100Z'
+      where id = ${application.id}
+    `;
+    const snapshot = "2099-01-01T00:00:00.000Z";
+
+    const patched = await updateApplicationForUser({
+      applicationId: application.id,
+      userId,
+      patch: { status: "interview" },
+    });
+    expect(patched?.updatedAt).toBe("2099-01-01T00:00:00.001Z");
+    await moveApplicationStatus({ applicationId: application.id, userId, requestedStatus: "offer" });
+    await updateApplicationStatus({
+      applicationId: application.id,
+      userId,
+      expectedUpdatedAt: snapshot,
+      note: "An independent note from the original snapshot",
+    });
+    const [current] = await sql`select updated_at from applications where id = ${application.id}`;
+    expect(current.updated_at.toISOString()).toBe("2099-01-01T00:00:00.003Z");
+
+    await expect(updateApplicationStatus({
+      applicationId: application.id,
+      userId,
+      expectedUpdatedAt: snapshot,
+      requestedStatus: "applied",
+      note: "Must reject the original snapshot after rapid updates",
+    })).rejects.toThrow("Application changed before this update completed");
+  });
+
   it("keeps note-only commands owner-scoped", async () => {
     const application = await createApplication();
     await expect(updateApplicationStatus({
@@ -171,5 +259,29 @@ integrationDescribe("tracker update intent", () => {
       select count(*)::integer as count from application_events where application_id = ${application.id}
     `;
     expect(events.count).toBe(0);
+  });
+});
+
+
+function assertDisposableTestDatabase(rawUrl = process.env.DATABASE_URL): void {
+  if (!rawUrl) {
+    throw new Error("DATABASE_URL is required for database integration tests");
+  }
+  const url = new URL(rawUrl);
+  const databaseName = decodeURIComponent(url.pathname.slice(1));
+  const loopback = new Set(["127.0.0.1", "::1", "localhost"]);
+  if (!loopback.has(url.hostname) || !databaseName.endsWith("_test")) {
+    throw new Error("Database integration tests require a loopback database ending in _test");
+  }
+}
+
+describe("tracker integration database safety", () => {
+  it.each([
+    "postgres://synthetic:synthetic@database.example.test/isjobs_test",
+    "postgres://synthetic:synthetic@127.0.0.1/isjobs_production",
+  ])("rejects an unsafe database before opening connections: %s", (databaseUrl) => {
+    expect(() => assertDisposableTestDatabase(databaseUrl)).toThrow(
+      "Database integration tests require a loopback database ending in _test",
+    );
   });
 });
