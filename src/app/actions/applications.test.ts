@@ -290,7 +290,76 @@ describe("updateApplicationStatusAction", () => {
       status: "error",
       message: "Application changed before this update completed",
     });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
+
+  it("appends a note without requesting the status from an unchanged dropdown", async () => {
+    vi.mocked(updateApplicationStatus).mockResolvedValue();
+    const applicationId = "550e8400-e29b-41d4-a716-446655440000";
+    const expectedUpdatedAt = "2026-05-07T00:00:00.000Z";
+
+    const result = await updateApplicationStatusAction(
+      initialState,
+      makeStatusFormData({
+        applicationId,
+        status: "applied",
+        observedStatus: "applied",
+        expectedUpdatedAt,
+        note: "Followed up with the hiring committee",
+      }),
+    );
+
+    expect(result.status).toBe("success");
+    expect(updateApplicationStatus).toHaveBeenCalledWith({
+      applicationId,
+      userId: "user_1",
+      expectedUpdatedAt,
+      note: "Followed up with the hiring committee",
+    });
+  });
+
+  it("preserves an intentional backward correction with its observed version", async () => {
+    vi.mocked(updateApplicationStatus).mockResolvedValue();
+    const applicationId = "550e8400-e29b-41d4-a716-446655440000";
+    const expectedUpdatedAt = "2026-05-07T00:00:00.000Z";
+
+    await updateApplicationStatusAction(
+      initialState,
+      makeStatusFormData({
+        applicationId,
+        status: "applied",
+        observedStatus: "offer",
+        expectedUpdatedAt,
+        note: "Correcting the earlier update",
+      }),
+    );
+
+    expect(updateApplicationStatus).toHaveBeenCalledWith({
+      applicationId,
+      userId: "user_1",
+      requestedStatus: "applied",
+      expectedUpdatedAt,
+      note: "Correcting the earlier update",
+    });
+  });
+
+  it.each(["observedStatus", "expectedUpdatedAt"])(
+    "rejects an update missing %s instead of guessing its intent",
+    async (field) => {
+      const formData = makeStatusFormData({
+        applicationId: "550e8400-e29b-41d4-a716-446655440000",
+        status: "applied",
+        note: "Follow-up note",
+      });
+      formData.delete(field);
+
+      const result = await updateApplicationStatusAction(initialState, formData);
+
+      expect(result.status).toBe("error");
+      expect(updateApplicationStatus).not.toHaveBeenCalled();
+      expect(revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 
   it("hides unexpected update details behind a correlation reference", async () => {
     vi.mocked(updateApplicationStatus).mockRejectedValue(new Error("database host detail"));
@@ -329,10 +398,14 @@ function makeStatusFormData(values: {
   applicationId: string;
   status: string;
   note: string;
+  observedStatus?: string;
+  expectedUpdatedAt?: string;
 }) {
   const formData = new FormData();
   formData.set("applicationId", values.applicationId);
   formData.set("status", values.status);
   formData.set("note", values.note);
+  formData.set("observedStatus", values.observedStatus ?? "applied");
+  formData.set("expectedUpdatedAt", values.expectedUpdatedAt ?? "2026-05-07T00:00:00.000Z");
   return formData;
 }

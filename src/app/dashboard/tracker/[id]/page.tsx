@@ -113,7 +113,11 @@ export default async function TrackerDetailPage({
         </dl>
       </section>
 
-      <ApplicationStatusForm applicationId={application.id} initialStatus={application.status} />
+      <ApplicationStatusForm
+        applicationId={application.id}
+        initialStatus={application.status}
+        initialUpdatedAt={application.updatedAt}
+      />
 
       <section className="rounded-md border bg-card p-4 sm:p-5">
         <div className="max-w-4xl">
