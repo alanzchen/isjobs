@@ -11,7 +11,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/react";
 import { AlertCircle } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 
 import type { MoveApplicationStatusResult } from "@/app/actions/applications";
@@ -36,6 +36,12 @@ type MoveApplicationStatus = (
 ) => Promise<MoveApplicationStatusResult>;
 
 const TRACKER_CARD_DND_TYPE = "tracker-card";
+const noPendingStatuses: ReadonlyMap<string, ApplicationStatus> = new Map();
+
+type PendingStatusChange = {
+  applicationId: string;
+  status: ApplicationStatus | null;
+};
 
 export function TrackerBoard({
   applications: serverApplications,
@@ -50,9 +56,16 @@ export function TrackerBoard({
   seasonSlug: string;
   titlePreference: TrackerTitlePreference;
 }) {
-  const [pendingStatuses, setPendingStatuses] = useState<Map<string, ApplicationStatus>>(
-    () => new Map(),
+  const [pendingStatuses, changePendingStatus] = useOptimistic(
+    noPendingStatuses,
+    (current, { applicationId, status }: PendingStatusChange) => {
+      const next = new Map(current);
+      if (status) next.set(applicationId, status);
+      else next.delete(applicationId);
+      return next;
+    },
   );
+  const [, startMoveTransition] = useTransition();
   const [activeApplicationId, setActiveApplicationId] = useState<string | null>(null);
   const [hoverLaneId, setHoverLaneId] = useState<TrackerLaneId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -138,30 +151,31 @@ export function TrackerBoard({
     }
   }
 
-  async function commitMove(applicationId: string, requestedStatus: ApplicationStatus) {
+  function commitMove(applicationId: string, requestedStatus: ApplicationStatus) {
     const application = applications.find((candidate) => candidate.id === applicationId);
     if (!application || application.status === requestedStatus || pendingApplicationIds.has(applicationId)) {
       return;
     }
     flushSync(() => {
       setError(null);
-      setPendingStatuses((current) => new Map(current).set(applicationId, requestedStatus));
     });
-
-    try {
-      const result = await onMoveStatus(applicationId, requestedStatus);
-      if (!result.ok) {
+    startMoveTransition(async () => {
+      changePendingStatus({ applicationId, status: requestedStatus });
+      try {
+        const result = await onMoveStatus(applicationId, requestedStatus);
+        if (result.ok) {
+          // The action result can arrive before its revalidated server props.
+          // React keeps this optimistic intent until the transition commits.
+          return;
+        }
         setError(result.message);
+      } catch {
+        setError("Unable to update application status. Try again.");
       }
-    } catch {
-      setError("Unable to update application status. Try again.");
-    } finally {
-      setPendingStatuses((current) => {
-        const next = new Map(current);
-        next.delete(applicationId);
-        return next;
+      startMoveTransition(() => {
+        changePendingStatus({ applicationId, status: null });
       });
-    }
+    });
   }
 
   function confirmTerminalMove(requestedStatus: ApplicationStatus) {

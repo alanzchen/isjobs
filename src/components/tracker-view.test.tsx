@@ -478,15 +478,44 @@ describe("TrackerView", () => {
     expect(within(submittedLane).queryByText("No cards")).not.toBeInTheDocument();
   });
 
-  it("moves a dropped card immediately and pulses until the status save settles", async () => {
+  it("keeps a successful move pending until revalidated server props commit", async () => {
     let resolveMove: ((result: { ok: true }) => void) | undefined;
-    const onMoveStatus = vi.fn(
-      () =>
-        new Promise<{ ok: true }>((resolve) => {
-          resolveMove = resolve;
-        }),
+    const moveResult = new Promise<{ ok: true }>((resolve) => {
+      resolveMove = resolve;
+    });
+    let finishRevalidation: (() => void) | undefined;
+    let revalidated = false;
+    const revalidation = new Promise<void>((resolve) => {
+      finishRevalidation = () => {
+        revalidated = true;
+        resolve();
+      };
+    });
+
+    function TrackerWithDelayedRevalidation() {
+      const [refreshStarted, setRefreshStarted] = useState(false);
+      if (refreshStarted && !revalidated) throw revalidation;
+      return trackerViewElement({
+        applications: refreshStarted
+          ? applications.map((application) =>
+              application.id === "app_public" ? { ...application, status: "applied" } : application,
+            )
+          : applications,
+        onMoveStatus: async () => {
+          const result = await moveResult;
+          // Next can resolve the action result while its RSC navigation still
+          // suspends. The old route remains visible until that refresh commits.
+          startTransition(() => setRefreshStarted(true));
+          return result;
+        },
+      });
+    }
+
+    render(
+      <Suspense fallback={<div>Refreshing tracker…</div>}>
+        <TrackerWithDelayedRevalidation />
+      </Suspense>,
     );
-    const { rerender } = render(trackerViewElement({ onMoveStatus }));
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     await screen.findByTestId("dnd-kit-provider");
 
@@ -497,7 +526,6 @@ describe("TrackerView", () => {
       );
     });
 
-    expect(onMoveStatus).toHaveBeenCalledWith("app_public", "applied");
     expect(
       within(screen.getByRole("region", { name: "Watch & Prepare" })).queryByTestId(
         "tracker-card-app_public",
@@ -525,18 +553,26 @@ describe("TrackerView", () => {
     ).toBeDisabled();
 
     await act(async () => {
-      rerender(trackerViewElement({
-        applications: applications.map((application) =>
-          application.id === "app_public" ? { ...application, status: "applied" } : application,
-        ),
-        onMoveStatus,
-      }));
       resolveMove?.({ ok: true });
+      await moveResult;
     });
 
+    const pendingCard = within(screen.getByRole("region", { name: "Submitted" }))
+      .getByTestId("tracker-card-app_public");
+    expect(pendingCard).toHaveAttribute("aria-busy", "true");
+    expect(within(pendingCard).getByRole("combobox")).toHaveValue("applied");
+    expect(within(pendingCard).getByRole("combobox")).toBeDisabled();
+    expect(screen.queryByText("Refreshing tracker…")).not.toBeInTheDocument();
+
+    await act(async () => finishRevalidation?.());
+
     await waitFor(() => {
-      expect(movedCard).not.toHaveAttribute("aria-busy");
-      expect(movedCard).not.toHaveClass("animate-tracker-card-pending");
+      const savedCard = within(screen.getByRole("region", { name: "Submitted" }))
+        .getByTestId("tracker-card-app_public");
+      expect(savedCard).not.toHaveAttribute("aria-busy");
+      expect(savedCard).not.toHaveClass("animate-tracker-card-pending");
+      expect(within(savedCard).getByRole("combobox")).toHaveValue("applied");
+      expect(within(savedCard).getByRole("combobox")).not.toBeDisabled();
     });
   });
 
