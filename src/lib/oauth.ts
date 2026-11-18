@@ -14,6 +14,7 @@ import {
 } from "@/lib/db/queries";
 import type { OAuthClientRecord } from "@/lib/db/types";
 import { apiScopes, type ApiScope } from "@/lib/domain";
+import { readRequestBody, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   hashToken,
   makeOpaqueToken,
@@ -403,13 +404,12 @@ function authorizationRedirect(redirectUri: string, values: Record<string, strin
 }
 
 async function readBoundedOAuthBody(request: Request): Promise<string> {
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > maximumOAuthBodyBytes) {
-    throw new OAuthError("invalid_request", "The OAuth request body is too large.", 413);
+  try {
+    return await readRequestBody(request, maximumOAuthBodyBytes);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      throw new OAuthError("invalid_request", "The OAuth request body is too large.", 413);
+    }
+    throw error;
   }
-  const text = await request.text();
-  if (Buffer.byteLength(text, "utf8") > maximumOAuthBodyBytes) {
-    throw new OAuthError("invalid_request", "The OAuth request body is too large.", 413);
-  }
-  return text;
 }

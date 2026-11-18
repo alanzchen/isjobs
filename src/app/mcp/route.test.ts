@@ -179,6 +179,87 @@ describe("/mcp Streamable HTTP route", () => {
     expect(authenticateApiRequest).toHaveBeenCalledOnce();
   });
 
+  it.each([undefined, "1"])("cancels oversized MCP streams with Content-Length %s before transport execution", async (contentLength) => {
+    let chunksRead = 0;
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksRead += 1;
+        controller.enqueue(new Uint8Array(32 * 1024).fill(32));
+      },
+      cancel,
+    }, { highWaterMark: 0 });
+    const headers = mcpRequest({}).headers;
+    if (contentLength !== undefined) headers.set("content-length", contentLength);
+    const request = new Request("https://isjobs.test/mcp", {
+      method: "POST", headers, body, duplex: "half",
+    } as RequestInit);
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "payload_too_large" } });
+    expect(chunksRead).toBe(9);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(listApiJobs).not.toHaveBeenCalled();
+  });
+
+  it("accepts valid MCP JSON with UTF-8 bytes split across chunks", async () => {
+    const text = JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25", capabilities: {},
+        clientInfo: { name: "Synthetic 界 client", version: "1.0.0" },
+      },
+    });
+    const bytes = new TextEncoder().encode(text);
+    const splitAt = new TextEncoder().encode(text.slice(0, text.indexOf("界"))).byteLength + 1;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, splitAt));
+        controller.enqueue(bytes.slice(splitAt));
+        controller.close();
+      },
+    });
+    const request = new Request("https://isjobs.test/mcp", {
+      method: "POST", headers: mcpRequest({}).headers, body, duplex: "half",
+    } as RequestInit);
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ id: 1, result: { serverInfo: { name: "isjobs" } } });
+  });
+
+  it.each(["malformed", "unreadable"])("preserves the SDK JSON-RPC parse error for %s bodies", async (kind) => {
+    const body = kind === "malformed"
+      ? "{"
+      : new ReadableStream<Uint8Array>({ start(controller) { controller.error(new Error("synthetic read failure")); } });
+    const request = new Request("https://isjobs.test/mcp", {
+      method: "POST", headers: mcpRequest({}).headers, body, duplex: "half",
+    } as RequestInit);
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      jsonrpc: "2.0", id: null,
+      error: { code: -32700, message: "Parse error: Invalid JSON" },
+    });
+  });
+
+  it.each([
+    ["accept", "text/plain", 406],
+    ["content-type", "text/plain", 415],
+  ])("keeps SDK %s validation for malformed JSON", async (header, value, status) => {
+    const headers = mcpRequest({}).headers;
+    headers.set(header, value);
+    const response = await POST(new Request("https://isjobs.test/mcp", { method: "POST", headers, body: "{" }));
+
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toMatchObject({ jsonrpc: "2.0", id: null, error: { code: -32000 } });
+  });
+
   it("serves tool discovery and read-scoped tool calls in stateless follow-up requests", async () => {
     const listResponse = await POST(
       mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),

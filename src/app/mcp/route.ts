@@ -11,6 +11,7 @@ import {
   mcpJobSearchMaximumLimit,
 } from "@/lib/mcp/server";
 import { publicJobCacheTags } from "@/lib/public-cache-tags";
+import { readRequestBody, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const maximumMcpBodyBytes = 256 * 1024;
 const maximumLegacyMcpBatchMessages = 10;
@@ -65,10 +66,11 @@ async function handleMcpPost(request: Request): Promise<Response> {
 
   try {
     const principal = await authenticateApiRequest(request);
-    const includesToolsList = await validateMcpRequestLimits(request);
+    const body = await readMcpRequest(request);
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,
       sessionIdGenerator: undefined,
+      maxRequestBodySize: maximumMcpBodyBytes,
     });
     const server = createMcpServer(principal, {
       includeResourceLinks: supportsMcpResourceLinks(request.headers.get("mcp-protocol-version")),
@@ -80,10 +82,15 @@ async function handleMcpPost(request: Request): Promise<Response> {
       },
     });
     await server.connect(transport);
-    const response = await transport.handleRequest(request);
+    // The SDK owns protocol validation and parse-error responses. Valid JSON is
+    // passed through its public parsedBody option, without a tee or second read.
+    const transportRequest = body.invalidJsonText === undefined
+      ? request
+      : new Request(request, { body: body.invalidJsonText });
+    const response = await transport.handleRequest(transportRequest, { parsedBody: body.parsedBody });
     return withCors(
       request,
-      includesToolsList ? await withTopLevelToolSecuritySchemes(response) : response,
+      body.includesToolsList ? await withTopLevelToolSecuritySchemes(response) : response,
     );
   } catch (error) {
     return withCors(request, apiErrorResponse(error, { resource: "mcp" }));
@@ -94,27 +101,27 @@ export function supportsMcpResourceLinks(protocolVersion: string | null): boolea
   return protocolVersion !== null && resourceLinkProtocolVersions.has(protocolVersion);
 }
 
-async function validateMcpRequestLimits(request: Request): Promise<boolean> {
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > maximumMcpBodyBytes) {
-    throw new ApiError(413, "payload_too_large", "The MCP request body is too large.");
-  }
-
+async function readMcpRequest(request: Request): Promise<{
+  parsedBody?: unknown;
+  invalidJsonText?: string;
+  includesToolsList: boolean;
+}> {
   let text: string;
   try {
-    text = await request.clone().text();
-  } catch {
-    return false;
-  }
-  if (Buffer.byteLength(text, "utf8") > maximumMcpBodyBytes) {
-    throw new ApiError(413, "payload_too_large", "The MCP request body is too large.");
+    text = await readRequestBody(request, maximumMcpBodyBytes);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      throw new ApiError(413, "payload_too_large", "The MCP request body is too large.");
+    }
+    // An unreadable body receives the same SDK parse error as invalid JSON.
+    return { invalidJsonText: "", includesToolsList: false };
   }
 
   let payload: unknown;
   try {
     payload = JSON.parse(text) as unknown;
   } catch {
-    return false;
+    return { invalidJsonText: text, includesToolsList: false };
   }
 
   if (Array.isArray(payload)) {
@@ -170,7 +177,7 @@ async function validateMcpRequestLimits(request: Request): Promise<boolean> {
       }
     }
   }
-  return includesToolsList;
+  return { parsedBody: payload, includesToolsList };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
