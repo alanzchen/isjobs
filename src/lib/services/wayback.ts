@@ -8,6 +8,13 @@ const PRIVATE_PATH = /(?:^|\/)(?:auth|account|admin|apply|application|candidate|
 const HIGH_ENTROPY_PATH = /(?:^|\/)(?:[a-f\d]{32,}|[A-Za-z\d_-]{45,})(?:\/|$)/i;
 const TRACKING_QUERY = /^(?:utm_[a-z\d_]+|applySourceOverride|gclid|fbclid|msclkid)$/i;
 
+// Exact HTTPS detail pages reviewed as public employer postings. This only overrides
+// the long-path heuristic, never host approval or any other URL check. No route wildcards.
+const REVIEWED_LONG_POSTING_URLS = new Set([
+  // Middle Tennessee State University, public posting 498729.
+  "https://careers.mtsu.edu/jobs/information-systems-and-analytics-tenure-track-faculty-murfreesboro-tennessee-tennessee-united-states",
+]);
+
 // Some public ATS pages use a query instead of the path as the posting locator.
 // Allow only the documented public host/path/key shape, with a numeric value.
 const PUBLIC_ID_QUERY: Record<string, { path: string; key: string }> = {
@@ -45,7 +52,8 @@ export function publicArchiveUrl(
     || path === "/" || /[%@?&#;=\\\s]/.test(path) || hasControlCharacter(path)
     || (PRIVATE_PATH.test(path)
       && !(hostname === "www.higheredjobs.com" && matchesPublicIdPath(path, "/details.cfm")))
-    || HIGH_ENTROPY_PATH.test(path)
+    || (HIGH_ENTROPY_PATH.test(path)
+      && !REVIEWED_LONG_POSTING_URLS.has(url.origin + url.pathname))
   ) {
     return null;
   }

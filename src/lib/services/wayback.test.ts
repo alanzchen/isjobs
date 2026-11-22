@@ -8,6 +8,9 @@ vi.mock("next/server", () => ({ after: vi.fn() }));
 const employer = "careers.example.edu";
 const posting = `https://${employer}/job/Sample-Assistant-Professor/123456`;
 const allowedHosts = new Set([employer, "www.higheredjobs.com"]);
+const mtsuHost = "careers.mtsu.edu";
+// Exact public employer detail page for posting 498729; the network test below mocks fetch.
+const mtsuPosting = `https://${mtsuHost}/jobs/information-systems-and-analytics-tenure-track-faculty-murfreesboro-tennessee-tennessee-united-states`;
 
 describe("Wayback posting URL", () => {
   it("retains the employer job path but drops known tracking and fragments", () => {
@@ -15,6 +18,29 @@ describe("Wayback posting URL", () => {
       `${posting}/?utm_campaign=synthetic&utm_source=synthetic&applySourceOverride=synthetic#fragment`,
       allowedHosts,
     )).toBe(`${posting}/`);
+  });
+
+  it("accepts the reviewed MTSU posting only when its host is configured", () => {
+    expect(publicArchiveUrl(mtsuPosting, allowedHosts)).toBeNull();
+    expect(publicArchiveUrl(`${mtsuPosting}?utm_source=synthetic#details`, new Set([mtsuHost])))
+      .toBe(mtsuPosting);
+  });
+
+  it.each([
+    mtsuPosting.replace("https:", "http:"),
+    mtsuPosting.replace(mtsuHost, `other.${mtsuHost}`),
+    mtsuPosting.replace(mtsuHost, `member:synthetic@${mtsuHost}`),
+    mtsuPosting.replace("/jobs/", "/apply/"),
+    mtsuPosting.replace("/jobs/", "/jobs/private/"),
+    mtsuPosting.replace("/jobs/information", "/jobs/%69nformation"),
+    `${mtsuPosting}/application`,
+    `${mtsuPosting}?token=synthetic`,
+    `${mtsuPosting}?X-Amz-Signature=synthetic`,
+    `${mtsuPosting}?unknown=synthetic`,
+    `https://${mtsuHost}/jobs/${"x".repeat(60)}`,
+    `https://${mtsuHost}/jobs/${"synthetic-hyphenated-secret-".repeat(3)}pending`,
+  ])("does not expand the reviewed MTSU exception to %s", (source) => {
+    expect(publicArchiveUrl(source, new Set([mtsuHost, `other.${mtsuHost}`]))).toBeNull();
   });
 
   it("only preserves a numeric public posting locator on known paths", () => {
@@ -94,6 +120,22 @@ describe("Wayback snapshot request", () => {
     const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(Object.fromEntries(options.body as URLSearchParams)).toEqual({
       url: posting,
+      if_not_archived_within: "0",
+    });
+  });
+
+  it("submits the exact MTSU employer page once, without enabling other long paths", async () => {
+    vi.stubEnv("WAYBACK_ALLOWED_HOSTS", mtsuHost);
+    fetchMock.mockResolvedValue(Response.json({ job_id: "synthetic-capture" }));
+    scheduleJobSnapshot(`${mtsuPosting}/application`);
+    scheduleJobSnapshot(`${mtsuPosting}?ticket=synthetic`);
+    scheduleJobSnapshot(`${mtsuPosting}?utm_source=synthetic#details`);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await runScheduledRequest();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(Object.fromEntries(options.body as URLSearchParams)).toEqual({
+      url: mtsuPosting,
       if_not_archived_within: "0",
     });
   });

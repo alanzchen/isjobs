@@ -101,7 +101,10 @@ covers the reviewed host entries without enabling unrelated subdomains. Verify t
 before allowing a host; avoid private, mixed-access, or redirect-only hosts. The submission strips
 tracking parameters and fragments, and skips URLs with credentials, unfamiliar query parameters,
 or private-looking addresses. Recognized public posting locators, such as HigherEdJobs' numeric
-`JobCode`, are retained.
+`JobCode`, are retained. Long, opaque-looking paths are skipped unless individually reviewed
+as public employer postings and matched by exact HTTPS origin and detail path. An exception
+does not approve its host or bypass query checks. Other long paths on the same host are
+still skipped.
 
 This requests a single public page asynchronously, not a site crawl. The Internet Archive may
 rate-limit, reuse a capture, or be unable to archive a posting. Requests are best-effort and do not
