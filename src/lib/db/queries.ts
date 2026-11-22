@@ -1566,6 +1566,7 @@ export type UpdateJobResult = {
   previousSeasonSlug: string;
   nextSeasonSlug: string;
   publishedJob?: PublicJobDetailRecord;
+  waybackSourceUrl?: string;
 };
 
 export type UpdateJobByActorArgs = {
@@ -1815,6 +1816,9 @@ export async function updateJobByActorInTransaction(
       previousSeasonSlug: String(target.season_slug ?? ""),
       nextSeasonSlug: nextSeasonRows[0] ? String(nextSeasonRows[0].slug) : "",
       ...(publishedJob ? { publishedJob } : {}),
+      ...(target.status === "published" && changedFields.length > 0
+        ? { waybackSourceUrl: nextInput.url }
+        : {}),
     };
 }
 

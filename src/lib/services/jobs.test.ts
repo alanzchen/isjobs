@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JobRecord } from "@/lib/db/types";
 import type { PublicJobDetailRecord, PublicJobRecord } from "@/lib/public-records";
+import { scheduleJobSnapshot } from "@/lib/services/wayback";
 
 const mocks = vi.hoisted(() => ({
   findUniversityByNameOrAlias: vi.fn(),
@@ -16,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   unpublishJobByActor: vi.fn(),
   updateJobByModerator: vi.fn(),
 }));
+
+vi.mock("@/lib/services/wayback", () => ({ scheduleJobSnapshot: vi.fn() }));
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
@@ -207,6 +210,7 @@ describe("job read service", () => {
       previousSeasonSlug: "2026",
       nextSeasonSlug: "2026",
       publishedJob: updated,
+      waybackSourceUrl: "https://careers.example.edu/job/123",
     });
 
     const result = await updateJobForActor(
@@ -226,12 +230,31 @@ describe("job read service", () => {
         region: "Europe",
       },
     });
+    expect(scheduleJobSnapshot).toHaveBeenCalledExactlyOnceWith("https://careers.example.edu/job/123");
+    expect(result).not.toHaveProperty("waybackSourceUrl");
     expect(result).toMatchObject({
       university: "Canonical University",
       region: "Europe",
       status: "published",
       editHistory: expect.arrayContaining([expect.objectContaining({ kind: "updated" })]),
     });
+  });
+
+  it("does not request a snapshot for a successful no-op edit", async () => {
+    const current = makeJobDetail();
+    mocks.getPublishedJobBySlug.mockResolvedValue(current);
+    mocks.updateJobByModerator.mockResolvedValue({
+      slug: current.slug,
+      status: "published",
+      previousSeasonSlug: "2026",
+      nextSeasonSlug: "2026",
+      publishedJob: current,
+    });
+
+    await expect(updateJobForActor(
+      makeActor("moderator"), current.slug, { deadline: current.deadline },
+    )).resolves.toMatchObject({ status: "published" });
+    expect(scheduleJobSnapshot).not.toHaveBeenCalled();
   });
 
   it("returns a stable forbidden error when the actor cannot edit the job", async () => {

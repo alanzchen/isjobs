@@ -1570,7 +1570,10 @@ describe("db queries", () => {
       jobId: "job_1",
       expectedStatus: "published",
       input: { deadline: "2026-12-01" },
-    })).resolves.toMatchObject({ slug: "assistant-professor-information-systems" });
+    })).resolves.toMatchObject({
+      slug: "assistant-professor-information-systems",
+      waybackSourceUrl: "https://example.edu/jobs/1",
+    });
 
     const targetCall = db.calls[0];
     expect(targetCall.query).toContain("for update of jobs");
@@ -1604,6 +1607,33 @@ describe("db queries", () => {
 
     expect(db.calls.some((call) => call.query.includes("update jobs"))).toBe(false);
     expect(db.calls.some((call) => call.query.includes("insert into audit_log"))).toBe(false);
+  });
+
+  it.each([
+    { status: "published", deadline: "2026-10-01" },
+    { status: "pending", deadline: "2026-12-01" },
+  ])("provides no archive candidate for a $status job edit without a public change", async ({
+    status, deadline,
+  }) => {
+    db.rowQueue = [
+      [makeJobRow({ status })],
+      [{ id: "season_2026" }],
+      [makeUniversityRow()],
+      [],
+      [],
+      [],
+      ...(status === "pending" ? [[], []] : []),
+      [{ slug: "2026" }],
+    ];
+    const { updateJobByModerator } = await import("@/lib/db/queries");
+
+    const result = await updateJobByModerator({
+      actor: makeUser({ role: "moderator" }),
+      jobId: "job_1",
+      input: { deadline },
+    });
+    expect(result).not.toHaveProperty("waybackSourceUrl");
+    expect(db.calls.some((call) => call.query.includes("update jobs"))).toBe(status === "pending");
   });
 
   it("rejects a region that conflicts with the locked canonical university", async () => {

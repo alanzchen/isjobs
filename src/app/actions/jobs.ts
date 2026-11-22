@@ -25,6 +25,7 @@ import type {
   JobSubmissionValues,
 } from "@/lib/job-submission-state";
 import { invalidatePublicJobViews } from "@/lib/public-job-invalidation";
+import { scheduleJobSnapshot } from "@/lib/services/wayback";
 import { createJobSubmission, createPrivateJobApplicationDraft } from "@/lib/workflows";
 
 export async function submitJobAction(
@@ -211,6 +212,7 @@ async function updateJobActionForActor(
       applicationUrl: applicationUrlSameAsOriginal ? parsed.data.url : parsed.data.applicationUrl,
     };
     const result = await updateJobByModerator({ actor, jobId: parsedJobId.data, input: normalizedInput });
+    if (result.waybackSourceUrl) scheduleJobSnapshot(result.waybackSourceUrl);
     await invalidatePublicJobViews({
       slug: result.slug,
       seasonSlugs: [result.previousSeasonSlug, result.nextSeasonSlug],

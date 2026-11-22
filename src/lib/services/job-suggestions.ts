@@ -40,6 +40,7 @@ import {
 } from "@/lib/job-suggestions";
 import { getJobPermalink } from "@/lib/resource-links";
 import { normalizePublicJobPatch } from "@/lib/services/jobs";
+import { scheduleJobSnapshot } from "@/lib/services/wayback";
 
 export async function submitJobEditSuggestion(
   principal: ApiPrincipal,
@@ -398,7 +399,9 @@ export async function reviewJobEditSuggestion(
     throw validationApiError(parsed.error);
   }
   try {
-    return await reviewJobEditSuggestionInDatabase(actor, parsed.data);
+    const { waybackSourceUrl, ...result } = await reviewJobEditSuggestionInDatabase(actor, parsed.data);
+    if (result.changedJob && waybackSourceUrl) scheduleJobSnapshot(waybackSourceUrl);
+    return result;
   } catch (error) {
     if (!(error instanceof JobSuggestionDatabaseError)) {
       throw error;
