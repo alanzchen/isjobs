@@ -86,6 +86,30 @@ it; only accounts with moderator authority can republish an archived listing or 
 between seasons. Moving a listing also requires authority for the destination season. Full request
 and response details are published through `/docs` and `/openapi.json`.
 
+## Wayback snapshots on job updates
+
+A committed change to a published job, including a moderator-applied correction, can request an
+Internet Archive [Save Page Now](https://archivesupport.zendesk.com/hc/en-us/articles/360001513491-Save-Pages-in-the-Wayback-Machine)
+capture of the current employer's **Original posting** URL. It never uses the application link,
+suggestion evidence, or private tracker data. Unchanged, unpublished, and rejected edits do not
+request captures. Job edits do not wait on the archive and still succeed if it is unavailable.
+
+This feature is off unless `WAYBACK_ACCESS_KEY` and `WAYBACK_SECRET_KEY` are present as server-only
+secrets and `WAYBACK_ALLOWED_HOSTS` contains the exact, comma-separated hostnames of reviewed public
+posting sites. For example, `workwithus.warwick.ac.uk,jobs.ac.uk,academicjobsonline.org,www.higheredjobs.com`
+covers the reviewed host entries without enabling unrelated subdomains. Verify the links are public
+before allowing a host; avoid private, mixed-access, or redirect-only hosts. The submission strips
+tracking parameters and fragments, and skips URLs with credentials, unfamiliar query parameters,
+or private-looking addresses. Recognized public posting locators, such as HigherEdJobs' numeric
+`JobCode`, are retained. Long, opaque-looking paths are skipped unless individually reviewed
+as public employer postings and matched by exact HTTPS origin and detail path. An exception
+does not approve its host or bypass query checks. Other long paths on the same host are
+still skipped.
+
+This requests a single public page asynchronously, not a site crawl. The Internet Archive may
+rate-limit, reuse a capture, or be unable to archive a posting. Requests are best-effort and do not
+replace publishing or guarantee a saved snapshot. There is no historical backfill.
+
 ## AI job correction suggestions
 
 Agents can request the least-privilege `jobs:suggest` scope to propose corrections without gaining

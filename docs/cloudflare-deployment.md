@@ -81,6 +81,14 @@ Configure these non-secret variables in the private configuration's `vars`:
 Use the same canonical origin for OAuth issuer/resource metadata and browser
 same-origin checks. Keep `.dev.vars` out of production deployment commands.
 
+### Optional Wayback captures
+
+Set `WAYBACK_ACCESS_KEY` and `WAYBACK_SECRET_KEY` as **Worker secrets** on the application
+(runtime) Worker, not the router or frontend. Configure `WAYBACK_ALLOWED_HOSTS` as a runtime
+variable with exact, reviewed hostnames serving public employer job postings. Omit the host list
+or either key to keep automatic capture requests off. No Postgres migration is required. See
+[the snapshot behavior in the README](../README.md#wayback-snapshots-on-job-updates).
+
 ### Postgres connectivity
 
 The recommended production connection is a `HYPERDRIVE` binding connected to

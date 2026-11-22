@@ -23,6 +23,9 @@ import {
 } from "@/lib/db/queries";
 import type { JobEditActionState } from "@/lib/job-edit-state";
 import { initialJobSubmissionActionState } from "@/lib/job-submission-state";
+import { scheduleJobSnapshot } from "@/lib/services/wayback";
+
+vi.mock("@/lib/services/wayback", () => ({ scheduleJobSnapshot: vi.fn() }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -462,9 +465,11 @@ describe("moderation actions", () => {
       status: "published",
       previousSeasonSlug: "2025",
       nextSeasonSlug: "2026",
+      waybackSourceUrl: "https://careers.example.edu/job/123",
     });
 
     const result = await updateModerationJobAction(initialJobEditState(), validJobEditFormData());
+    expect(scheduleJobSnapshot).toHaveBeenCalledExactlyOnceWith("https://careers.example.edu/job/123");
 
     expect(result).toMatchObject({
       status: "success",

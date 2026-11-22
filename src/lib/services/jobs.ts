@@ -34,6 +34,7 @@ import {
   getSeasonPermalink,
   getSubmissionPermalink,
 } from "@/lib/resource-links";
+import { scheduleJobSnapshot } from "@/lib/services/wayback";
 import { createJobSubmission } from "@/lib/workflows";
 
 type ApiJobStatus = "pending" | "published" | "archived" | "rejected";
@@ -128,6 +129,7 @@ export async function updateJobForActor(
   if (!result.publishedJob) {
     throw new Error("The job update did not return a published record");
   }
+  if (result.waybackSourceUrl) scheduleJobSnapshot(result.waybackSourceUrl);
   return decorateJob(result.publishedJob, "published");
 }
 
