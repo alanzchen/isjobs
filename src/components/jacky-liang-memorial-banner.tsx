@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 
 export function JackyLiangMemorialBanner() {
@@ -10,6 +11,15 @@ export function JackyLiangMemorialBanner() {
   return (
     <aside aria-labelledby="jacky-liang-memorial-title" className="border-b bg-muted/30">
       <div className="mx-auto flex max-w-7xl items-start gap-3 px-4 py-4 text-sm sm:px-6">
+        {/* Portrait shared by Jacky's family on the linked fundraiser. */}
+        <Image
+          src="/memorial/jacky-liang.webp"
+          alt="Portrait of Jacky Liang"
+          width={72}
+          height={72}
+          unoptimized
+          className="size-12 shrink-0 rounded-sm border object-cover sm:size-[72px]"
+        />
         <div className="min-w-0 flex-1 space-y-1.5">
           <h2 id="jacky-liang-memorial-title" className="font-semibold">
             In memory of Jacky Liang

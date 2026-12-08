@@ -8,6 +8,9 @@ describe("JackyLiangMemorialBanner", () => {
     render(<JackyLiangMemorialBanner />);
 
     const banner = screen.getByRole("complementary", { name: "In memory of Jacky Liang" });
+    expect(within(banner).getByRole("img", { name: "Portrait of Jacky Liang" })).toHaveAttribute(
+      "src", "/memorial/jacky-liang.webp",
+    );
     expect(banner).toHaveTextContent(
       "Jacky should have made it home safely. My heart goes out to his family. I stand with them as they grieve and seek justice for Jacky.",
     );

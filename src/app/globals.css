@@ -53,3 +53,10 @@
     font-feature-settings: "tnum" 1, "cv02" 1, "cv03" 1;
   }
 }
+
+/* Filter the root so fixed controls and dialogs keep their viewport positioning. */
+@media (forced-colors: none) {
+  :root[data-memorial-grayscale] {
+    filter: grayscale(1);
+  }
+}
