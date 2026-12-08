@@ -48,10 +48,24 @@ export const metadata: Metadata = {
   },
 };
 
+// Temporary site-wide mourning styling; the memorial banner stays after this date.
+const memorialGrayscaleUntil = "2026-12-10T15:00:00Z";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
+        <Script id="memorial-grayscale" strategy="beforeInteractive">
+          {`(() => {
+            const deadline = Date.parse(${JSON.stringify(memorialGrayscaleUntil)});
+            const sync = () => {
+              const remaining = deadline - Date.now();
+              document.documentElement.toggleAttribute("data-memorial-grayscale", remaining > 0);
+              if (remaining > 0) window.setTimeout(sync, Math.min(remaining, 2147483647));
+            };
+            sync();
+          })();`}
+        </Script>
         <Script
           id="is-jobs-structured-data"
           type="application/ld+json"
