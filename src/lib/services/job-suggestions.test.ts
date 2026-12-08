@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiPrincipal } from "@/lib/api-auth";
+import { scheduleJobSnapshot } from "@/lib/services/wayback";
 import type {
   JobEditSuggestionRecord,
   JobEditSuggestionReviewResult,
@@ -35,6 +36,8 @@ const mocks = vi.hoisted(() => {
     JobSuggestionDatabaseError: MockJobSuggestionDatabaseError,
   };
 });
+
+vi.mock("@/lib/services/wayback", () => ({ scheduleJobSnapshot: vi.fn() }));
 
 vi.mock("@/lib/app-url", () => ({
   getAppUrl: () => "https://isjobs.test",
@@ -909,7 +912,9 @@ describe("job edit suggestion service", () => {
     it("returns the database review result unchanged", async () => {
       const actor = makeActor();
       const result = makeReviewResult();
-      mocks.reviewJobEditSuggestionInDatabase.mockResolvedValue(result);
+      mocks.reviewJobEditSuggestionInDatabase.mockResolvedValue({
+        ...result, waybackSourceUrl: "https://careers.example.edu/job/123",
+      });
       const input = {
         suggestionId,
         decision: "accept" as const,
@@ -919,6 +924,7 @@ describe("job edit suggestion service", () => {
       await expect(
         reviewJobEditSuggestion(actor, input),
       ).resolves.toEqual(result);
+      expect(scheduleJobSnapshot).toHaveBeenCalledExactlyOnceWith("https://careers.example.edu/job/123");
       expect(mocks.reviewJobEditSuggestionInDatabase).toHaveBeenCalledWith(
         actor,
         input,

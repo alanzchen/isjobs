@@ -542,7 +542,7 @@ async function listPendingJobEditSuggestionSources(
 export async function reviewJobEditSuggestionInDatabase(
   actor: PublicUser,
   input: JobEditSuggestionReviewInput,
-): Promise<JobEditSuggestionReviewResult> {
+): Promise<JobEditSuggestionReviewResult & { waybackSourceUrl?: string }> {
   return withFreshTransaction("job-suggestions.review", async (transaction) => {
     const lookupRows = await transaction`
       select job_id
@@ -842,6 +842,7 @@ export async function reviewJobEditSuggestionInDatabase(
       slug: updateResult.slug,
       previousSeasonSlug: updateResult.previousSeasonSlug,
       nextSeasonSlug: updateResult.nextSeasonSlug,
+      waybackSourceUrl: updateResult.waybackSourceUrl,
       appliedFields,
       declinedFields,
     };
