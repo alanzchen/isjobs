@@ -49,7 +49,7 @@ export const metadata: Metadata = {
 };
 
 // Temporary site-wide mourning styling; the memorial banner stays after this date.
-const memorialGrayscaleUntil = "2026-12-10T15:00:00Z";
+const memorialGrayscaleUntil = "2027-01-08T15:00:00Z";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
