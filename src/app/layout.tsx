@@ -4,6 +4,7 @@ import Script from "next/script";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { JackyLiangMemorialBanner } from "@/components/jacky-liang-memorial-banner";
 import {
   PublicDesktopSiteHeaderNavigation,
   SiteHeader,
@@ -67,6 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <ThemeProvider>
           <div className="flex min-h-screen flex-col">
+            <JackyLiangMemorialBanner />
             <SiteHeader
               desktopNavigation={(
                 <Suspense fallback={<PublicDesktopSiteHeaderNavigation />}>
