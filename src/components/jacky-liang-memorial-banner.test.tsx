@@ -8,9 +8,15 @@ describe("JackyLiangMemorialBanner", () => {
     render(<JackyLiangMemorialBanner />);
 
     const banner = screen.getByRole("complementary", { name: "In memory of Jacky Liang" });
-    expect(banner).toHaveTextContent("I’m Zenan Chen, the maintainer of ISJobs.");
-    expect(banner).toHaveTextContent("I’m sharing this in my own name, not on behalf of ISJobs volunteers.");
-    expect(within(banner).getByRole("link", { name: "Support Jacky’s family" })).toHaveAttribute(
+    expect(banner).toHaveTextContent(
+      "Jacky should have made it home safely. My heart goes out to his family. I stand with them as they grieve and seek justice for Jacky.",
+    );
+    expect(banner).toHaveTextContent(
+      "If ISJobs has been helpful to you, please consider donating to support Jacky’s family.",
+    );
+    expect(banner).toHaveTextContent("Zenan Chen, ISJobs maintainer");
+    expect(banner).not.toHaveTextContent("not on behalf of ISJobs volunteers");
+    expect(within(banner).getByRole("link", { name: "donating to support Jacky’s family" })).toHaveAttribute(
       "href",
       "https://www.gofundme.com/f/help-liang-jiecais-family-after-the-brutal-brooklyn-subway",
     );

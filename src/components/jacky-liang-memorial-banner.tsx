@@ -15,19 +15,20 @@ export function JackyLiangMemorialBanner() {
             In memory of Jacky Liang
           </h2>
           <p className="max-w-3xl leading-relaxed">
-            I’m Zenan Chen, the maintainer of ISJobs. I’m saddened by Jacky Liang’s death,
-            and I want his family to know that I stand with them in their grief and in their
-            call for justice. Jacky should have made it home safely.
+            Jacky should have made it home safely. My heart goes out to his family.
+            I stand with them as they grieve and seek justice for Jacky.
           </p>
-          <p className="leading-relaxed text-muted-foreground">
-            I’m sharing this in my own name, not on behalf of ISJobs volunteers.
+          <p className="max-w-3xl leading-relaxed">
+            If ISJobs has been helpful to you, please consider{" "}
+            <a
+              href="https://www.gofundme.com/f/help-liang-jiecais-family-after-the-brutal-brooklyn-subway"
+              className="font-medium text-primary underline underline-offset-2"
+            >
+              donating to support Jacky’s family
+            </a>
+            .
           </p>
-          <a
-            href="https://www.gofundme.com/f/help-liang-jiecais-family-after-the-brutal-brooklyn-subway"
-            className="inline-block font-medium text-primary underline underline-offset-2"
-          >
-            Support Jacky’s family
-          </a>
+          <p className="leading-relaxed text-muted-foreground">Zenan Chen, ISJobs maintainer</p>
         </div>
         <button
           type="button"
