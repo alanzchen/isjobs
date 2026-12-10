@@ -2688,7 +2688,8 @@ describe("db queries", () => {
     await expect(revokeApiToken("token_2", "user_1")).resolves.toBe(true);
     expect(db.calls).toHaveLength(4);
     expect(db.calls.every((call) => call.transaction)).toBe(true);
-    expect(db.calls[0].query).toContain("and user_id =");
+    expect(db.calls[0].query).toContain("and api_tokens.user_id =");
+    expect(db.calls[0].query).toContain("for update of users");
     expect(db.calls[1].query).toContain("update oauth_refresh_tokens");
     expect(db.calls[1].query).toContain("and user_id =");
     expect(db.calls[2].query).toContain("update api_tokens");
@@ -2979,7 +2980,7 @@ describe("db queries", () => {
   });
 
   it("rotates a refresh token and access token in one transaction", async () => {
-    db.rowQueue = [[makeRefreshTokenRow()], [], [], []];
+    db.rowQueue = [[{ id: "user_1" }], [makeRefreshTokenRow()], [], [], []];
     const { rotateOAuthRefreshToken } = await import("@/lib/db/queries");
 
     await expect(
@@ -2996,13 +2997,14 @@ describe("db queries", () => {
       }),
     ).resolves.toMatchObject({ familyId: "550e8400-e29b-41d4-a716-446655440099" });
 
-    expect(db.calls).toHaveLength(4);
+    expect(db.calls).toHaveLength(5);
     expect(db.calls.every((call) => call.transaction)).toBe(true);
-    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[0].query).toContain("for update of users");
     expect(db.calls[0].query).toContain("users.suspended_at is null");
-    expect(db.calls[1].query).toContain("replaced_by_hash");
-    expect(db.calls[2].query).toContain("insert into api_tokens");
-    expect(db.calls[3].query).toContain("insert into oauth_refresh_tokens");
+    expect(db.calls[1].query).toContain("for update of oauth_refresh_tokens");
+    expect(db.calls[2].query).toContain("replaced_by_hash");
+    expect(db.calls[3].query).toContain("insert into api_tokens");
+    expect(db.calls[4].query).toContain("insert into oauth_refresh_tokens");
   });
 
   it("stores OAuth authorization codes with bounded, skip-locked expiry cleanup", async () => {
@@ -3079,7 +3081,7 @@ describe("db queries", () => {
     ).resolves.toBe(true);
 
     expect(db.calls).toHaveLength(3);
-    expect(db.calls[0].query).toContain("for update");
+    expect(db.calls[0].query).toContain("for update of users");
     expect(db.calls[0].query).toContain("oauth_client_id =");
     expect(db.calls[1].query).toContain("update oauth_refresh_tokens");
     expect(db.calls[1].values).toContain(familyId);

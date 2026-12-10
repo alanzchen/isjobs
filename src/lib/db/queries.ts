@@ -2994,12 +2994,16 @@ export async function findApiTokenByHash(tokenHash: string): Promise<ApiTokenWit
 
 export async function revokeApiToken(tokenId: string, userId: string): Promise<boolean> {
   return getSql().begin(async (transaction) => {
+    // Lock the owner before touching token rows, as rotation and suspension do.
+    // A token-row lock alone cannot prevent a concurrent rotation from adding
+    // a successor outside the family UPDATE's READ COMMITTED snapshot.
     const rows = await transaction`
-      select id, token_kind, oauth_refresh_family_id
+      select api_tokens.id, api_tokens.token_kind, api_tokens.oauth_refresh_family_id
       from api_tokens
-      where id = ${tokenId}
-        and user_id = ${userId}
-      for update
+      join users on users.id = api_tokens.user_id
+      where api_tokens.id = ${tokenId}
+        and api_tokens.user_id = ${userId}
+      for update of users
     `;
     if (!rows[0]) {
       return false;
@@ -3043,12 +3047,13 @@ export async function revokeApiTokenByHash(
 ): Promise<boolean> {
   return getSql().begin(async (transaction) => {
     const rows = await transaction`
-      select id, token_kind, oauth_refresh_family_id
+      select api_tokens.id, api_tokens.token_kind, api_tokens.oauth_refresh_family_id
       from api_tokens
-      where token_hash = ${tokenHash}
-        and token_kind = 'oauth_access'
-        and oauth_client_id = ${oauthClientId}
-      for update
+      join users on users.id = api_tokens.user_id
+      where api_tokens.token_hash = ${tokenHash}
+        and api_tokens.token_kind = 'oauth_access'
+        and api_tokens.oauth_client_id = ${oauthClientId}
+      for update of users
     `;
     if (!rows[0]) {
       return false;
@@ -3252,6 +3257,26 @@ export async function rotateOAuthRefreshToken({
   refreshExpiresAt: Date;
 }): Promise<OAuthRefreshTokenRecord | undefined> {
   return getSql().begin(async (transaction) => {
+    // Serialize all token-family mutations on their existing owner row. This
+    // preserves rotation's existing per-user serialization and shares the
+    // user-first lock order with account suspension. Read mutable token state
+    // in a later statement so a waiter observes a completed revoke/rotation.
+    const owners = await transaction`
+      select users.id
+      from users
+      where users.id = (
+        select user_id
+        from oauth_refresh_tokens
+        where token_hash = ${currentTokenHash}
+          and client_id = ${clientId}
+      )
+        and users.suspended_at is null
+      for update of users
+    `;
+    if (!owners[0]) {
+      return undefined;
+    }
+
     const rows = await transaction`
       select oauth_refresh_tokens.*, oauth_clients.client_name
       from oauth_refresh_tokens
@@ -3259,7 +3284,7 @@ export async function rotateOAuthRefreshToken({
       join users on users.id = oauth_refresh_tokens.user_id
       where token_hash = ${currentTokenHash}
         and users.suspended_at is null
-      for update
+      for update of oauth_refresh_tokens
     `;
     if (!rows[0] || String(rows[0].client_id) !== clientId) {
       return undefined;
@@ -3331,11 +3356,12 @@ export async function revokeOAuthRefreshTokenByHash(
 ): Promise<boolean> {
   return getSql().begin(async (transaction) => {
     const rows = await transaction`
-      select *
+      select oauth_refresh_tokens.family_id
       from oauth_refresh_tokens
-      where token_hash = ${tokenHash}
-        and client_id = ${clientId}
-      for update
+      join users on users.id = oauth_refresh_tokens.user_id
+      where oauth_refresh_tokens.token_hash = ${tokenHash}
+        and oauth_refresh_tokens.client_id = ${clientId}
+      for update of users
     `;
     if (!rows[0]) {
       return false;
