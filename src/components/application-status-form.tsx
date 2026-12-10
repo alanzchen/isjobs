@@ -21,17 +21,21 @@ import { titleize } from "@/lib/utils";
 export function ApplicationStatusForm({
   applicationId,
   initialStatus,
+  initialUpdatedAt,
   initialState = initialApplicationStatusActionState,
 }: {
   applicationId: string;
   initialStatus: ApplicationStatus;
+  initialUpdatedAt: string;
   initialState?: ApplicationStatusActionState;
 }) {
   const [state, formAction] = useActionState(updateApplicationStatusAction, initialState);
 
   return (
-    <form action={formAction} className="rounded-md border bg-card p-4 sm:p-5">
+    <form key={initialUpdatedAt} action={formAction} className="rounded-md border bg-card p-4 sm:p-5">
       <input type="hidden" name="applicationId" value={applicationId} />
+      <input type="hidden" name="observedStatus" value={initialStatus} />
+      <input type="hidden" name="expectedUpdatedAt" value={initialUpdatedAt} />
       <div className="max-w-4xl">
         <h2 className="font-semibold">Add update or note</h2>
         {state.message ? (

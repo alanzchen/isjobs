@@ -3911,7 +3911,7 @@ export async function updateApplicationForUser({
             when ${patch.notes !== undefined} then ${patch.notes ?? ""}
             else notes
           end,
-          updated_at = now()
+          updated_at = ${nextApplicationUpdatedAtSql(transaction)}
         where id = ${applicationId}
           and user_id = ${userId}
         returning *
@@ -4015,17 +4015,20 @@ export async function updateApplicationStatus({
   applicationId,
   userId,
   requestedStatus,
+  expectedUpdatedAt,
   note,
 }: {
   applicationId: string;
   userId: string;
-  requestedStatus: ApplicationStatus;
+  requestedStatus?: ApplicationStatus;
+  expectedUpdatedAt: string;
   note: string;
 }): Promise<void> {
   await changeApplicationStatus({
     applicationId,
     userId,
     requestedStatus,
+    expectedUpdatedAt,
     note,
     auditAction: "application.status_changed",
   });
@@ -4055,12 +4058,14 @@ async function changeApplicationStatus({
   applicationId,
   userId,
   requestedStatus,
+  expectedUpdatedAt,
   note,
   auditAction,
 }: {
   applicationId: string;
   userId: string;
-  requestedStatus: ApplicationStatus;
+  requestedStatus?: ApplicationStatus;
+  expectedUpdatedAt?: string;
   note: string;
   auditAction: string;
 }): Promise<void> {
@@ -4079,14 +4084,29 @@ async function changeApplicationStatus({
     }
 
     const application = mapApplication(applicationRows[0]);
-    const status = correctApplicationStatus(application.status, requestedStatus);
+    // A note does not express a status change. Resolve its status from the
+    // locked row so an unchanged dropdown in an old tab cannot undo a move.
+    // Explicit corrections, in contrast, must use the version the form showed.
+    if (
+      requestedStatus !== undefined &&
+      expectedUpdatedAt !== undefined &&
+      application.updatedAt !== expectedUpdatedAt
+    ) {
+      throw new Error("Application changed before this update completed");
+    }
+    const status = requestedStatus === undefined
+      ? application.status
+      : correctApplicationStatus(application.status, requestedStatus);
     if (status === application.status && !note.trim()) {
       return;
     }
 
     const updatedRows = await transaction`
       update applications
-      set status = ${status}, notes = coalesce(nullif(${note}, ''), notes), updated_at = now()
+      set
+        status = ${status},
+        notes = coalesce(nullif(${note}, ''), notes),
+        updated_at = ${nextApplicationUpdatedAtSql(transaction)}
       where id = ${applicationId}
         and user_id = ${userId}
         and status = ${application.status}
@@ -4100,14 +4120,27 @@ async function changeApplicationStatus({
       transaction,
       applicationId,
       userId,
-      "status_changed",
-      buildStatusChangeBody(application.status, status, note),
+      status === application.status ? "note" : "status_changed",
+      status === application.status
+        ? note
+        : buildStatusChangeBody(application.status, status, note),
     );
-    await addAuditLogWith(transaction, userId, auditAction, "application", applicationId, {
-      from: application.status,
-      to: status,
-    });
+    await addAuditLogWith(
+      transaction,
+      userId,
+      status === application.status ? "application.note_added" : auditAction,
+      "application",
+      applicationId,
+      status === application.status ? {} : { from: application.status, to: status },
+    );
   });
+}
+
+function nextApplicationUpdatedAtSql(sql: SqlExecutor) {
+  // updatedAt crosses the JS/JSON boundary at millisecond precision. Every
+  // serialized application edit must advance that visible version, even if
+  // two writes share a transaction timestamp or the clock moves backwards.
+  return sql`greatest(now(), applications.updated_at + interval '1 millisecond')`;
 }
 
 export async function addApplicationEvent(
