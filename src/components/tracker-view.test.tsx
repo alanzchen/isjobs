@@ -310,6 +310,106 @@ describe("TrackerView", () => {
     expect(dndKit.mountCount).toBe(1);
   });
 
+  it("refreshes joined public-job fields without an application version change", async () => {
+    const { rerender } = render(trackerViewElement());
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    await screen.findByTestId("dnd-kit-provider");
+
+    const refreshedApplications = applications.map((application) =>
+      application.id === "app_public"
+        ? {
+            ...application,
+            job: {
+              ...application.job!,
+              positionName: "Revised faculty title",
+              university: "Revised University",
+              status: "archived" as const,
+            },
+          }
+        : application,
+    );
+    rerender(trackerViewElement({ applications: refreshedApplications }));
+
+    const card = screen.getByTestId("tracker-card-app_public");
+    expect(within(card).getByRole("link", { name: "Revised faculty title" })).toBeInTheDocument();
+    expect(within(card).getByText("Revised University")).toBeInTheDocument();
+    expect(within(card).getByText("Listing unpublished")).toBeInTheDocument();
+    expect(within(card).queryByText("Assistant Professor in Information Systems")).not.toBeInTheDocument();
+    expect(dndKit.mountCount).toBe(1);
+  });
+
+  it.each(["failure result", "exception"])(
+    "preserves independent pending moves and refreshed records after a %s",
+    async (failure) => {
+      let failPublicMove: (() => void) | undefined;
+      let finishExternalMove: (() => void) | undefined;
+      const onMoveStatus = vi.fn((applicationId: string) =>
+        new Promise<{ ok: true } | { ok: false; message: string }>((resolve, reject) => {
+          if (applicationId === "app_public") {
+            failPublicMove = () => failure === "exception"
+              ? reject(new Error("network detail"))
+              : resolve({ ok: false, message: "The status could not be saved." });
+          } else {
+            finishExternalMove = () => resolve({ ok: true });
+          }
+        }),
+      );
+      const { rerender } = render(trackerViewElement({ onMoveStatus }));
+      fireEvent.click(screen.getByRole("button", { name: "Board" }));
+      await screen.findByTestId("dnd-kit-provider");
+
+      fireEvent.change(
+        screen.getByRole("combobox", { name: /Change status for Assistant Professor/i }),
+        { target: { value: "applied" } },
+      );
+      fireEvent.change(
+        screen.getByRole("combobox", { name: /Change status for Open Rank Faculty/i }),
+        { target: { value: "interview" } },
+      );
+
+      // A refresh can include another client's status correction and a public
+      // listing edit while both of this board's saves are still outstanding.
+      const refreshedApplications = applications.map((application) =>
+        application.id === "app_public"
+          ? {
+              ...application,
+              status: "screening" as const,
+              updatedAt: "2026-05-03T00:00:00.000Z",
+              job: { ...application.job!, positionName: "Refreshed faculty title" },
+            }
+          : application,
+      );
+      rerender(trackerViewElement({ applications: refreshedApplications, onMoveStatus }));
+
+      const publicStatus = screen.getByRole("combobox", { name: /Change status for Refreshed faculty/i });
+      const externalStatus = screen.getByRole("combobox", { name: /Change status for Open Rank Faculty/i });
+      expect(publicStatus).toHaveValue("applied");
+      expect(externalStatus).toHaveValue("interview");
+      expect(externalStatus).toBeDisabled();
+
+      await act(async () => failPublicMove?.());
+
+      expect(publicStatus).toHaveValue("screening");
+      expect(publicStatus).not.toBeDisabled();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        failure === "exception" ? "Unable to update application status" : "The status could not be saved.",
+      );
+      expect(externalStatus).toHaveValue("interview");
+      expect(externalStatus).toBeDisabled();
+
+      rerender(trackerViewElement({
+        applications: refreshedApplications.map((application) =>
+          application.id === "app_external" ? { ...application, status: "interview" } : application,
+        ),
+        onMoveStatus,
+      }));
+      await act(async () => finishExternalMove?.());
+
+      expect(externalStatus).toHaveValue("interview");
+      expect(externalStatus).not.toBeDisabled();
+    },
+  );
+
   it("labels archived database jobs as unpublished in table and board views", async () => {
     const archived = {
       ...applications[0],
@@ -378,15 +478,44 @@ describe("TrackerView", () => {
     expect(within(submittedLane).queryByText("No cards")).not.toBeInTheDocument();
   });
 
-  it("moves a dropped card immediately and pulses until the status save settles", async () => {
+  it("keeps a successful move pending until revalidated server props commit", async () => {
     let resolveMove: ((result: { ok: true }) => void) | undefined;
-    const onMoveStatus = vi.fn(
-      () =>
-        new Promise<{ ok: true }>((resolve) => {
-          resolveMove = resolve;
-        }),
+    const moveResult = new Promise<{ ok: true }>((resolve) => {
+      resolveMove = resolve;
+    });
+    let finishRevalidation: (() => void) | undefined;
+    let revalidated = false;
+    const revalidation = new Promise<void>((resolve) => {
+      finishRevalidation = () => {
+        revalidated = true;
+        resolve();
+      };
+    });
+
+    function TrackerWithDelayedRevalidation() {
+      const [refreshStarted, setRefreshStarted] = useState(false);
+      if (refreshStarted && !revalidated) throw revalidation;
+      return trackerViewElement({
+        applications: refreshStarted
+          ? applications.map((application) =>
+              application.id === "app_public" ? { ...application, status: "applied" } : application,
+            )
+          : applications,
+        onMoveStatus: async () => {
+          const result = await moveResult;
+          // Next can resolve the action result while its RSC navigation still
+          // suspends. The old route remains visible until that refresh commits.
+          startTransition(() => setRefreshStarted(true));
+          return result;
+        },
+      });
+    }
+
+    render(
+      <Suspense fallback={<div>Refreshing tracker…</div>}>
+        <TrackerWithDelayedRevalidation />
+      </Suspense>,
     );
-    render(trackerViewElement({ onMoveStatus }));
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     await screen.findByTestId("dnd-kit-provider");
 
@@ -397,7 +526,6 @@ describe("TrackerView", () => {
       );
     });
 
-    expect(onMoveStatus).toHaveBeenCalledWith("app_public", "applied");
     expect(
       within(screen.getByRole("region", { name: "Watch & Prepare" })).queryByTestId(
         "tracker-card-app_public",
@@ -426,11 +554,25 @@ describe("TrackerView", () => {
 
     await act(async () => {
       resolveMove?.({ ok: true });
+      await moveResult;
     });
 
+    const pendingCard = within(screen.getByRole("region", { name: "Submitted" }))
+      .getByTestId("tracker-card-app_public");
+    expect(pendingCard).toHaveAttribute("aria-busy", "true");
+    expect(within(pendingCard).getByRole("combobox")).toHaveValue("applied");
+    expect(within(pendingCard).getByRole("combobox")).toBeDisabled();
+    expect(screen.queryByText("Refreshing tracker…")).not.toBeInTheDocument();
+
+    await act(async () => finishRevalidation?.());
+
     await waitFor(() => {
-      expect(movedCard).not.toHaveAttribute("aria-busy");
-      expect(movedCard).not.toHaveClass("animate-tracker-card-pending");
+      const savedCard = within(screen.getByRole("region", { name: "Submitted" }))
+        .getByTestId("tracker-card-app_public");
+      expect(savedCard).not.toHaveAttribute("aria-busy");
+      expect(savedCard).not.toHaveClass("animate-tracker-card-pending");
+      expect(within(savedCard).getByRole("combobox")).toHaveValue("applied");
+      expect(within(savedCard).getByRole("combobox")).not.toBeDisabled();
     });
   });
 
